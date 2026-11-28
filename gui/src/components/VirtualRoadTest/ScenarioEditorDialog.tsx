@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Text, Textarea, TextInput } from '@mantine/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { createScenario, fetchScenarioForEdit, updateScenario } from '../../api/roadTestService'
 import { ScenarioCategory, type RoadTestScenario, type ScenarioSummary } from '../../types/roadTest'
@@ -47,13 +47,8 @@ function Editor({ initial, onClose }: { initial?: {scene: RoadTestScenario; revi
         network:{type:'5G_NR', band:'n78', bandwidth_mhz:100, duplex_mode:'TDD', scs_khz:30},
         traffic:{type:'ftp', direction:'DL'}, kpi_definitions:[]})
     },
-    onError: async error => {
-      if (isAxiosError(error) && error.response?.status === 412)
-        await cache.invalidateQueries({queryKey:['scenario-for-edit', scene?.id]})
-    },
     onSuccess: async result => {
       cache.setQueryData(['scenario-detail', result.id], result)
-      await cache.invalidateQueries({queryKey:['scenario-for-edit', result.id]})
       await cache.invalidateQueries({queryKey:['scenarios']})
       onClose()
     },
@@ -81,14 +76,27 @@ function Editor({ initial, onClose }: { initial?: {scene: RoadTestScenario; revi
   </Stack>
 }
 
+function ExistingSceneEditor({ id, onClose }: { id: string; onClose: () => void }) {
+  const [initial, setInitial] = useState<Awaited<ReturnType<typeof fetchScenarioForEdit>>>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let open = true
+    fetchScenarioForEdit(id).then(
+      result => { if (open) setInitial(result) },
+      () => { if (open) setFailed(true) },
+    )
+    return () => { open = false }
+  }, [id])
+  if (initial) return <Editor initial={initial} onClose={onClose}/>
+  return <Text>{failed ? '读取原始路线失败，请关闭后重试。' : '正在读取原始路线…'}</Text>
+}
+
 export function ScenarioEditorDialog({ opened, onClose, scenario }: {
   opened: boolean; onClose: () => void; scenario?: ScenarioSummary
 }) {
-  const detail = useQuery({ queryKey:['scenario-for-edit',scenario?.id],
-    queryFn:()=>fetchScenarioForEdit(scenario!.id), enabled:opened && !!scenario })
   return <Modal opened={opened} onClose={onClose} title={scenario ? '编辑道路场景' : '新建简化路线'} size="lg">
-    {opened && (!scenario || detail.data)
-      ? <Editor key={scenario?.id ?? 'new'} initial={scenario ? detail.data : undefined} onClose={onClose}/>
-      : <Text>{detail.error ? '读取原始路线失败，请关闭后重试。' : '正在读取原始路线…'}</Text>}
+    {opened && (scenario
+      ? <ExistingSceneEditor key={scenario.id} id={scenario.id} onClose={onClose}/>
+      : <Editor onClose={onClose}/>)}
   </Modal>
 }
