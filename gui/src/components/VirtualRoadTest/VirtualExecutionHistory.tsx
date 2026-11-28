@@ -156,7 +156,7 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
               const StatusIcon = statusConfig.icon
               const isCompleted = exec.status === 'completed'
               const setup = exec.conducted ?? exec.ota
-              const traffic = exec.conducted?.test_settings?.traffic ?? setup?.scenario_snapshot?.traffic
+              const traffic = setup?.test_settings?.traffic ?? setup?.scenario_snapshot?.traffic
 
               return (
                 <Table.Tr key={exec.execution_id}>

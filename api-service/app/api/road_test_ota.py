@@ -7,6 +7,10 @@ from pathlib import Path
 from uuid import UUID
 from zipfile import BadZipFile
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
+from app.services.road_test.run_settings import (
+    ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
+    manifest_frequency, resolve_network,
+)
 from app.services.road_test.road_project import RoadProjectReference, manifest_clock, project_playback, registrations_for_project
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,6 +29,7 @@ router = APIRouter(prefix='/road-test/ota', tags=['Virtual Road Test'])
 
 
 class Selection(BaseModel):
+    test_settings: ConductedTestSettings | None = None
     model_config = ConfigDict(extra='forbid')
     scenario_id: str = Field(min_length=1)
     lab_profile_id: UUID | None = None
@@ -85,12 +90,13 @@ def manifest_asset(registration, playback_files, playback_clock):
         playback_clock.update(manifest_clock(doc))
     if playback_files is not None:
         playback_files['directory'] = str(directory)
-    return dict(id=registration['asset_id'], name=registration['name'], sha256=digest, links=links,
+    return dict(carrier_mhz=manifest_frequency(doc), id=registration['asset_id'], name=registration['name'], sha256=digest, links=links,
                 mock_only=True, kind='ota_manifest', mock_ref='mock-ota:'+digest)
 
 
 def resolve(db, selection, *, playback_files=None):
     ids = selection.model_dump(mode='json')
+    freeze_settings(ids, selection.test_settings)
     for key in ("road_project", "target_field_v_m"):
         if ids[key] is None:
             ids.pop(key)
@@ -100,6 +106,7 @@ def resolve(db, selection, *, playback_files=None):
     snapshot = scenario.model_dump(mode='json', exclude={'created_at','updated_at'})
     digest = scenario_digest(snapshot)
     reasons = []
+    network, frequency = resolve_network(selection, scenario, reasons)
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
     chamber = db.get(ChamberConfiguration, selection.chamber_id) if selection.chamber_id else None
     if not lab or not lab.is_active:
@@ -136,6 +143,7 @@ def resolve(db, selection, *, playback_files=None):
         else:
             try:
                 asset = manifest_asset(reg, playback_files, None if selection.road_project else playback)
+                frequency = check_asset_frequency(frequency, asset.pop("carrier_mhz"), reasons)
             except (KeyError, ValueError, TypeError, OSError) as exc:
                 reasons.append(f'OTA资产校验失败：{exc}')
         rows = reg.get('probe_mapping')
@@ -167,14 +175,13 @@ def resolve(db, selection, *, playback_files=None):
         try:
             c=calibration
             expiry=datetime.fromisoformat(c['valid_until'])
-            frequency=(scenario.step_configuration.network_config.frequency_mhz if scenario.step_configuration and scenario.step_configuration.network_config else None)
             # 频段名称只确定频率范围，不能证明本次中心频率。
             if type(frequency) not in (int, float) or not math.isfinite(frequency) or frequency <= 0:
                 raise ValueError('场景缺少可核对的中心频率，校准适用性尚未确认。')
             numeric=[c[k] for k in ('frequency_min_mhz','frequency_max_mhz','bandwidth_mhz','quiet_zone_diameter_m')]
             if any(type(v) not in (int,float) or not math.isfinite(v) or v<=0 for v in numeric):
                 raise ValueError('校准范围数值无效。')
-            if not chamber or not (c['frequency_min_mhz']<=frequency<=c['frequency_max_mhz'] and chamber.freq_min_mhz<=frequency<=chamber.freq_max_mhz) or c['bandwidth_mhz']<scenario.network.bandwidth_mhz or c['quiet_zone_diameter_m']<chamber.quiet_zone_diameter_m or expiry.tzinfo is None or expiry<=datetime.now(timezone.utc):
+            if not chamber or not (c['frequency_min_mhz']<=frequency<=c['frequency_max_mhz'] and chamber.freq_min_mhz<=frequency<=chamber.freq_max_mhz) or c['bandwidth_mhz']<network.bandwidth_mhz or c['quiet_zone_diameter_m']<chamber.quiet_zone_diameter_m or expiry.tzinfo is None or expiry<=datetime.now(timezone.utc):
                 raise ValueError('校准已过期或未覆盖频率、带宽及暗室测试区域。')
             if c.get('mock_only') is not True:
                 raise ValueError('真实 OTA 校准需要现场独立验收，不能使用传导校准代替。')
@@ -187,6 +194,11 @@ def resolve(db, selection, *, playback_files=None):
             playback = project_playback(selection.road_project, "ota", asset, matches)
         except (OSError, ValueError, TypeError, KeyError, BadZipFile) as exc:
             reasons.append(f"空口道路工程无法核对：{exc}")
+    if selection.test_settings and selection.test_settings.playback_seconds is not None:
+        reasons.append("空口模拟按整段工程播放，不能缩短播放窗口。")
+    check_downlink_band(network, frequency, reasons)
+    if frequency is not None:
+        ids["operating_frequency_mhz"] = frequency
     if playback:
         playback.update(start_s=0, duration_s=playback["full_duration_s"])
         ids["playback"] = playback
@@ -197,6 +209,7 @@ def resolve(db, selection, *, playback_files=None):
 
 
 class Preparation(Selection):
+    operating_frequency_mhz: float | None = None
     playback: dict | None = None
     scenario_version: str
     scenario_sha256: str

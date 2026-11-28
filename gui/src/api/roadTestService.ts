@@ -43,6 +43,13 @@ export async function fetchScenarioDetail(scenarioId: string): Promise<RoadTestS
   return response.data
 }
 
+export async function fetchScenarioForEdit(scenarioId: string) {
+  const response = await apiClient.get<RoadTestScenario>(`${BASE_URL}/scenarios/${scenarioId}`)
+  const revision = response.headers.etag
+  if (!revision) throw new Error('未取得场景版本，请刷新。')
+  return {scene: response.data, revision: String(revision)}
+}
+
 export async function createScenario(scenario: Partial<RoadTestScenario>): Promise<RoadTestScenario> {
   const response = await apiClient.post<RoadTestScenario>(`${BASE_URL}/scenarios`, scenario)
   return response.data
@@ -50,9 +57,10 @@ export async function createScenario(scenario: Partial<RoadTestScenario>): Promi
 
 export async function updateScenario(
   scenarioId: string,
-  updates: Partial<RoadTestScenario>
+  updates: Partial<RoadTestScenario>,
+  revision?: string
 ): Promise<RoadTestScenario> {
-  const response = await apiClient.put<RoadTestScenario>(`${BASE_URL}/scenarios/${scenarioId}`, updates)
+  const response = await apiClient.put<RoadTestScenario>(`${BASE_URL}/scenarios/${scenarioId}`, updates, {headers: revision ? {'If-Match': revision} : {}})
   return response.data
 }
 

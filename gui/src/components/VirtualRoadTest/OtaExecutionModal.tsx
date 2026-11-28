@@ -6,6 +6,7 @@ import {
   archiveExecutionReport, controlExecution, fetchOtaOptions, fetchExecutionDetail,
   fetchExecutionObservations, fetchExecutionStatus, prepareOta, saveOta,
 } from '../../api/roadTestService'
+import { ConductedBusinessSettings } from './ConductedBusinessSettings'
 import { OtaSetup } from './OtaSetup'
 import type { OtaPreparation, OtaSelection, ExecutionStatus } from '../../types/roadTest'
 import { TestReportModal } from './TestReportModal'
@@ -38,7 +39,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   const detail = useQuery({ queryKey: ['vrt-detail', id], queryFn: () => fetchExecutionDetail(id), enabled: opened && !!id })
   const missing = isAxiosError(detail.error) && detail.error.response?.status === 404
   const matches = !missing && detail.data?.mode === 'ota' && (initialId === id || detail.data.scenario_id === selection.scenario_id)
-  const preview = useQuery({ queryKey: ['vrt-ota-prepare', selection], queryFn: () => prepareOta(selection), enabled: opened && !id })
+  const preview = useQuery({ queryKey: ['vrt-ota-prepare', selection], placeholderData: previous => previous, queryFn: () => prepareOta(selection), enabled: opened && !id })
   const snapshot: OtaPreparation | undefined = id ? (matches && detail.data?.config.ota || undefined) : preview.data
   const state = useQuery({
     queryKey: ['vrt-status', id], queryFn: () => fetchExecutionStatus(id),
@@ -72,7 +73,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, road_project:snapshot.road_project, target_field_v_m:snapshot.target_field_v_m })
+      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, road_project:snapshot.road_project, test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
@@ -82,6 +83,10 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   return <Modal opened={opened} onClose={onClose} closeOnEscape={!report} closeOnClickOutside={!report} title="辐射测试准备与执行" size="xl">
     <Stack>
       <Text fw={600}>{id ? snapshot?.scenario_snapshot?.name || '已保存的辐射执行' : scenario.name} · 下行 OTA</Text>
+      <Text fw={600}>本次网络、终端和业务</Text>
+      {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
+        preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={false}/>}
+      <Text fw={600}>启动检查 · 设备、工程和校准</Text>
       {fields.map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
         disabled={!!id || save.isPending} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
@@ -92,7 +97,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
         onChange={v=>setSelection(prev=>({...prev,target_field_v_m:typeof v==='number'?v:null}))}/>}
       <Alert color="orange">本入口使用模拟基站和模拟信道仿真器。模拟样本不参与正式性能判定，真实暗室场、功率与安全停机仍待现场验收。</Alert>
       {snapshot && <OtaSetup snapshot={snapshot} />}
-      {!id && <Button disabled={!snapshot} loading={save.isPending} onClick={() => save.mutate()}>保存准备记录</Button>}
+      {!id && <Button disabled={!snapshot || preview.isFetching || preview.isError || preview.isPlaceholderData} loading={save.isPending} onClick={() => save.mutate()}>保存准备记录</Button>}
       {id && <Text>执行编号 {id} · 服务端状态 {status ? labels[status] : '尚未取得'}</Text>}
       {state.data && <Text>服务端进度 {state.data.progress_percent}% · 已用 {state.data.elapsed_time_s} 秒</Text>}
       {state.data?.last_error && <Alert color="red">{state.data.last_error}</Alert>}

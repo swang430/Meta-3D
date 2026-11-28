@@ -96,6 +96,7 @@ export function ProjectSceneLibrary() {
     {[...grouped].map(([source,versions])=><Paper key={source} withBorder p="md"><Stack gap="xs">
       <Text fw={600}>下行道路场景 · 来源 {source.slice(0,12)}</Text>
       {versions.map(v=><details key={v.version}><summary>{v.name} · {projectLabel(v)}</summary>
+        <Text>MPDB 原始轨迹（只读） · {v.source_frames} 个源帧</Text>
         <Text>载频 {v.carrier_hz/1e6} MHz · {clockLabel(v.time_source)}</Text>
         <Text>发射端口 {v.tx_ports.join('、')} · 接收端口 {v.rx_ports.join('、')}</Text>
         <Text>工程版本 {v.version} · {v.available?'已保存工程包':'工程文件缺失'}</Text>

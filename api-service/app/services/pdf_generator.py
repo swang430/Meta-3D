@@ -27,6 +27,7 @@ from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfbase.ttfonts import TTFont
 from pathlib import Path
 
+from app.services.road_test.run_settings import network_overrides
 from app.services.chart_generator import ChartGenerator
 from app.services.template_renderer import TemplateRenderer
 
@@ -1374,7 +1375,14 @@ class PDFGenerator:
             playback = setup.get("playback") or {}
             preset = setup.get("scenario_snapshot") or {}
             settings = setup.get("test_settings") or {}
-            network = preset.get("network") or {}
+            network = {**(preset.get("network") or {}), **network_overrides(settings)}
+            if settings.get("center_frequency_mhz") is not None:
+                details.append(f"本次申请中心频率 {settings['center_frequency_mhz']} MHz")
+            if setup.get("ready") is False:
+                details.extend(str(reason) for reason in setup.get("reasons", []))
+            frequency = setup.get("operating_frequency_mhz")
+            if frequency is not None:
+                details.append(f"核对用中心频率 {frequency} MHz")
             traffic = settings.get("traffic") or preset.get("traffic") or {}
             if road:
                 details.append(f"道路工程 {playback.get('project_name') or '未知'}，版本 {road.get('version') or '未知'}")
@@ -1386,7 +1394,7 @@ class PDFGenerator:
             if playback:
                 details.append(f"计划从 {playback.get('start_s', '未知')} 秒开始，播放 {playback.get('duration_s', '未知')} 秒")
             if network:
-                details.append(f"基站协议预设 {network.get('type') or '未知'}，频段 {network.get('band') or '未知'}，"
+                details.append(f"本次网络 {network.get('type') or '未知'}，频段 {network.get('band') or '未知'}，"
                                f"带宽 {network.get('bandwidth_mhz', '未知')} MHz")
             if settings.get("terminal_protocol"):
                 details.append(f"本次登记的终端协议 {settings['terminal_protocol']}")

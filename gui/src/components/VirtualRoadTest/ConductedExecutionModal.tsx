@@ -88,13 +88,15 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const reason = isAxiosError(error) ? error.response?.data?.detail : null
   return <Modal opened={opened} onClose={onClose} closeOnEscape={!report} closeOnClickOutside={!report} title="传导测试准备与执行" size="xl">
     <Stack>
-      <Text fw={600}>{id ? snapshot?.scenario_snapshot?.name || '已保存的传导执行' : scenario.name} · 下行四发二收</Text>
+      <Text fw={600}>{id ? snapshot?.scenario_snapshot?.name || '已保存的传导执行' : scenario.name} · 下行传导</Text>
+      <Text fw={600}>本次网络、终端和业务</Text>
+      {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
+        preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
+      <Text fw={600}>启动检查 · 设备、工程和校准</Text>
       {fields.map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
         disabled={!!id || save.isPending} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => setSelection(previous => ({ ...previous, [field]: value }))} />)}
-      {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings selection={selection}
-        preset={snapshot?.scenario_snapshot} onChange={setSelection} mockOnly={snapshot?.asset?.mock_only === true}/>}
       {!id && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
         onSelect={calibration_id => setSelection(previous => ({ ...previous, calibration_id }))} />}
       {!id && <Checkbox label="按接收插口功率准备" checked={!!selection.receiver_power}

@@ -6,7 +6,7 @@
 
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Modal, Card, Text, Badge, Group, Button, Stack, Tooltip, ActionIcon, Menu } from '@mantine/core'
+import { Modal, Card, Text, Badge, Group, Button, Stack, ActionIcon, Menu } from '@mantine/core'
 import { modals } from '@mantine/modals'
 import {
   IconMapPin,
@@ -14,7 +14,6 @@ import {
   IconRuler,
   IconPlayerPlay,
   IconInfoCircle,
-  IconSettings,
   IconDotsVertical,
   IconEdit,
   IconTrash,
@@ -24,7 +23,7 @@ import { notifications } from '@mantine/notifications'
 import { TestMode, type ScenarioSummary } from '../../types/roadTest'
 import { TestExecutionModal } from './TestExecutionModal'
 import { ScenarioDetailModal } from './ScenarioDetailModal'
-import { EditScenarioDialog } from './EditScenarioDialog'
+import { ScenarioEditorDialog } from './ScenarioEditorDialog'
 import { deleteScenario } from '../../api/roadTestService'
 
 interface Props {
@@ -51,25 +50,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   custom: '自定义',
 }
 
-// 统计配置了多少个步骤 (共8步)
-const countConfiguredSteps = (scenario: ScenarioSummary): number => {
-  if (!scenario.step_configuration) return 0
-  const config = scenario.step_configuration
-  let count = 0
-  if (config.chamber_init) count++
-  if (config.network_config) count++
-  if (config.base_station_setup) count++
-  if (config.ota_mapper) count++
-  if (config.route_execution) count++
-  if (config.kpi_validation) count++
-  if (config.report_generation) count++
-  if (config.environment_setup) count++  // Step 8: 环境配置
-  return count
-}
-
 export default function ScenarioCard({ scenario, onViewHistory, onRefresh }: Props) {
   const queryClient = useQueryClient()
-  const configuredStepsCount = countConfiguredSteps(scenario)
   const [executionModalOpened, setExecutionModalOpened] = useState(false)
   const [detailModalOpened, setDetailModalOpened] = useState(false)
   const [editModalOpened, setEditModalOpened] = useState(false)
@@ -132,13 +114,6 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh }: Pro
           <Badge color={CATEGORY_COLORS[scenario.category]} variant="light" size="sm">
             {CATEGORY_LABELS[scenario.category]}
           </Badge>
-          {configuredStepsCount > 0 && (
-            <Tooltip label={`已保存 ${configuredStepsCount} 项步骤预设`}>
-              <Badge color="cyan" variant="dot" size="sm" leftSection={<IconSettings size={12} />}>
-                自定义步骤
-              </Badge>
-            </Tooltip>
-          )}
         </Group>
         <Group gap="xs">
           <Badge color="gray" variant="outline" size="xs">
@@ -147,7 +122,7 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh }: Pro
           {/* Actions Menu */}
           <Menu shadow="md" width={140} position="bottom-end">
             <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" size="sm">
+              <ActionIcon aria-label="场景操作" variant="subtle" color="gray" size="sm">
                 <IconDotsVertical size={16} />
               </ActionIcon>
             </Menu.Target>
@@ -275,7 +250,7 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh }: Pro
       />
 
       {/* Edit Scenario Dialog */}
-      <EditScenarioDialog
+      <ScenarioEditorDialog
         opened={editModalOpened}
         onClose={() => {
           setEditModalOpened(false)

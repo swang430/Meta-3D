@@ -237,3 +237,65 @@ def test_ota_calibration_requires_explicit_covered_center_frequency(client, tmp_
     created = client.post(ROOT+'/ota/executions', json=sel).json()
     assert created['config']['ota']['ready'] is False
     assert client.post(ROOT+'/executions/'+created['execution_id']+'/control', json={'action': 'start'}).status_code == 409
+
+
+def test_run_frequency_overrides_legacy_frequency_for_calibration_and_report(client, tmp_path):
+    from app.models.lab_profile import LabProfile
+
+    selection, registration, lab_id = setup_ota(client, tmp_path, frequency_mhz=3600)
+    registration["calibration"].update(frequency_min_mhz=3490, frequency_max_mhz=3510)
+    with _TestingSessionLocal() as db:
+        db.get(LabProfile, lab_id).extra_metadata = {"vrt_ota": [registration]}
+        db.commit()
+    assert not client.post(ROOT + "/ota/prepare", json=selection).json()["ready"]
+    settings = {"center_frequency_mhz": 3500, "bandwidth_mhz": 40,
+                "terminal_protocol": "车载终端 A", "traffic": {"type": "video", "direction": "DL"}}
+    selection["test_settings"] = settings
+    frozen = client.post(ROOT + "/ota/executions", json=selection).json()
+    setup = frozen["config"]["ota"]
+    assert setup["ready"], setup["reasons"]
+    assert setup["operating_frequency_mhz"] == 3500
+    url = ROOT + "/executions/" + frozen["execution_id"]
+    assert client.post(url + "/control", json={"action": "start"}).is_success
+    assert client.post(url + "/control", json={"action": "stop"}).is_success
+    report = client.get(url + "/report").json()
+    assert report["network"]["bandwidth_mhz"] == 40
+    assert report["ota_setup"]["test_settings"]["traffic"]["type"] == "video"
+    assert report["pass_rate"] is None
+
+
+@pytest.mark.parametrize(("project", "registered_mhz"), [(False, 3500), (True, 3500), (True, 3600)])
+def test_selected_waveform_rejects_a_different_carrier(client, tmp_path, monkeypatch, project, registered_mhz):
+    from zipfile import ZipFile
+    from app.api import mpdb_projects
+    from app.models.lab_profile import LabProfile
+
+    selection, reg, lab_id = setup_ota(client, tmp_path)
+    path = tmp_path / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest["header"]["carrier_hz"] = 3500e6
+    raw = json.dumps(manifest).encode()
+    path.write_bytes(raw)
+    reg["sha256"] = hashlib.sha256(raw).hexdigest()
+    with _TestingSessionLocal() as db:
+        db.get(LabProfile, lab_id).extra_metadata = {"vrt_ota": [reg]}
+        db.commit()
+    if project:
+        ref = {"source_sha256": "a" * 64, "version": "b" * 64}
+        selection["road_project"] = ref
+        monkeypatch.setattr(mpdb_projects, "_scene_library", lambda: tmp_path)
+        folder = tmp_path / ref["source_sha256"] / ref["version"]
+        folder.mkdir(parents=True)
+        with ZipFile(folder / "project.zip", "w") as archive:
+            archive.writestr("dynamic/manifest.json", raw)
+        scene = dict(**ref, carrier_hz=registered_mhz * 1e6, mode="ota", name="载频不一致", direction="downlink",
+                     package_sha256=mpdb_projects._file_digest(folder / "project.zip"))
+        (folder / "scene.json").write_text(json.dumps(scene))
+    selection["test_settings"] = {"center_frequency_mhz": 3600, "traffic": {"type": "ftp", "direction": "DL"}}
+    record = client.post(ROOT + "/ota/executions", json=selection).json()
+    snapshot = record["config"]["ota"]
+    assert not snapshot["ready"] and any("载频" in reason for reason in snapshot["reasons"])
+    if project and registered_mhz == 3500:
+        assert "本次中心频率与道路工程载频不一致。" in snapshot["reasons"]
+    assert snapshot["operating_frequency_mhz"] == 3500
+    assert client.post(f"{ROOT}/executions/{record['execution_id']}/control", json={"action": "start"}).status_code == 409
