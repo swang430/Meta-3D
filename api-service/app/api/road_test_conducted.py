@@ -14,6 +14,10 @@ from sqlalchemy.orm import Session
 from app.api import vrt_port_calibration
 from app.services.road_test.port_calibration import applicability
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
+from app.services.road_test.run_settings import (
+    ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
+    manifest_frequency, resolve_network,
+)
 from app.services.road_test.road_project import RoadProjectReference, manifest_clock, project_playback, registrations_for_project
 from app.services.road_test.sinr_plan import Waveforms, Window, budget, render_waveforms
 from app.api.road_test import _get_custom_scenario
@@ -23,7 +27,6 @@ from app.models.channel_asset import ChannelAsset
 from app.models.lab_profile import LabProfile
 from app.models.topology import Topology
 from app.schemas.road_test import TestExecution, TestMode
-from app.schemas.road_test.scenario import TrafficConfig, KPIDefinition, NetworkType
 from app.services.channel_emulator_binding import resolve_channel_emulator_binding
 from app.services.instrument_hal_service import get_hal_service, is_mock_driver
 from app.services.base_station_binding import resolve_base_station_binding
@@ -40,16 +43,6 @@ class ReceiverPowerRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     reference_frame: int = Field(ge=0)
     targets_dbm: dict[int, float] = Field(default_factory=dict)
-
-
-class ConductedTestSettings(BaseModel):
-    """本次测试的业务和指标目标，随执行保存。设备采样与正式判定另有依据。"""
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    expected_network: NetworkType | None = None
-    terminal_protocol: str | None = Field(default=None, min_length=1, max_length=120)
-    playback_seconds: float | None = Field(default=None, gt=0)
-    traffic: TrafficConfig
-    kpi_definitions: list[KPIDefinition] | None = None
 
 
 class Selection(BaseModel):
@@ -98,7 +91,7 @@ def mock_asset(directory: Directory, name: str, *, playback_clock: dict | None =
     if playback_clock is not None:
         playback_clock.update(manifest_clock(manifest))
     digest = hashlib.sha256(raw).hexdigest()
-    return {"kind": "asc_manifest", "mock_only": True, "mock_ref": "mock-asc:" + digest,
+    return {"carrier_mhz": manifest_frequency(manifest), "kind": "asc_manifest", "mock_only": True, "mock_ref": "mock-asc:" + digest,
             "name": name, "sha256": digest, "links": verified}
 
 
@@ -199,8 +192,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     ids = selection.model_dump(mode="json")
     if selection.road_project is None:
         ids.pop("road_project")
-    if selection.test_settings is None:
-        ids.pop("test_settings")
+    freeze_settings(ids, selection.test_settings)
     if selection.receiver_power is None:
         ids.pop("receiver_power")
     if selection.calibration_id is None:
@@ -211,6 +203,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     scenario_snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
     scenario_sha256 = scenario_digest(scenario_snapshot)
     reasons = []
+    network, frequency = resolve_network(selection, scenario, reasons)
     if selection.direction != "downlink":
         reasons.append("当前仅有下行四发二收的准备流程。")
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
@@ -244,6 +237,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         try:
             summary = mock_asset(Directory(mock_registration["manifest_dir"]), mock_registration["name"],
                                  playback_clock=None if selection.road_project else playback)
+            frequency = check_asset_frequency(frequency, summary.pop("carrier_mhz"), reasons)
             summary["id"] = ids["asset_id"]
             if playback_files is not None:
                 playback_files["directory"] = mock_registration["manifest_dir"]
@@ -294,12 +288,14 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                          "channel_emulator_id": topology.channel_emulator.device_id if topology else None,
                          "dut_id": topology.dut.device_id if topology else None,
                          "tx_power_dbm": scenario.base_stations[0].tx_power_dbm if len(scenario.base_stations) == 1 else None}
-                steps = scenario.step_configuration
-                net_step = steps.network_config if steps else None
-                evidence, blockers = real_preflight(db, get_hal_service(), lab, asset, scenario.network,
+                if network.type != scenario.network.type:
+                    reasons.append("本次协议与已登记的真实基站配置不一致。")
+                evidence, blockers = real_preflight(db, get_hal_service(), lab, asset, network,
                                                     calibration_id=selection.calibration_id, scope=scope, mapping=mapping,
                                                     duration_s=scenario.route.duration_s, scenario_snapshot=scenario_snapshot,
-                                                    frequency_mhz=net_step.frequency_mhz if net_step else None)
+                                                    frequency_mhz=frequency)
+                if frequency is None:
+                    frequency = evidence["center_frequency_hz"] / 1e6
                 binding["real_preflight"] = evidence
                 reasons.extend(blockers)
             if (bound.status != "configured" or not asset.instrument_connection_id
@@ -315,9 +311,6 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         except (OSError, ValueError, TypeError, KeyError, BadZipFile) as exc:
             reasons.append(f"道路工程无法核对：{exc}")
 
-    if (selection.test_settings and selection.test_settings.expected_network
-            and selection.test_settings.expected_network != scenario.network.type):
-        reasons.append("本次指定的基站协议与已登记场景的协议不符。")
     if mock_registration or selection.test_settings or selection.road_project:
         requested = selection.test_settings.playback_seconds if selection.test_settings else None
         full = playback.get("full_duration_s") if mock_registration else scenario.route.duration_s
@@ -337,7 +330,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             if not summary or len(matches) != 1 or not binding:
                 raise ValueError("请先选定与当前场景、工程和端口匹配的登记")
             calibration = (binding.get("real_preflight") or {}).get("calibration") or {}
-            plan = registered_plan(matches[0], summary["sha256"], scenario.network.bandwidth_mhz,
+            plan = registered_plan(matches[0], summary["sha256"], network.bandwidth_mhz,
                                    selection.receiver_power.reference_frame,
                                    selection.receiver_power.targets_dbm, calibration)
             binding["receiver_power_plan"] = plan
@@ -345,6 +338,9 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                 reasons.append("需核对工程电平参考面、输出范围及目标平均功率工作点，方可按此预测发射。")
         except (OSError, ValueError, KeyError, TypeError) as exc:
             reasons.append(f"接收功率计划未通过核对：{exc}")
+    check_downlink_band(network, frequency, reasons)
+    if frequency is not None:
+        ids["operating_frequency_mhz"] = frequency
     if playback:
         ids["playback"] = playback
     return {**ids, "scenario_version": scenario.version, "scenario_sha256": scenario_sha256,
@@ -376,6 +372,7 @@ class ConductedBinding(BaseModel):
 
 
 class ConductedPreparation(Selection):
+    operating_frequency_mhz: float | None = None
     playback: dict | None = None
     scenario_sha256: str
     scenario_version: str

@@ -4,7 +4,7 @@ Virtual Road Test API
 REST API endpoints for virtual road test scenarios, topologies, and executions
 """
 
-from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect, Depends
+from fastapi import Response, Header, APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -68,6 +68,8 @@ from app.services.road_test.measurement_evidence import real_driver_pair, throug
 from app.services.road_test import twin_playback
 from app.services.road_test.vrt_execution_service import _utcnow
 from app.services.road_test.vrt_service import vrt_service
+from app.services.road_test.scenario_reference import scenario_digest
+from app.services.road_test.run_settings import band_duplex, network_overrides
 from app.services.road_test.network_topology_service import network_topology_service
 from app.services.road_test.vrt_execution_service import vrt_execution_service
 
@@ -289,20 +291,14 @@ async def list_scenarios(
 
 
 @router.get("/scenarios/{scenario_id}", response_model=RoadTestScenario)
-async def get_scenario(scenario_id: str, db: Session = Depends(get_db)):
+async def get_scenario(scenario_id: str, response: Response, db: Session = Depends(get_db)):
     """
     Get detailed scenario configuration
     """
-    # Check standard scenarios
-    scenario = get_scenario_by_id(scenario_id)
+    scenario = get_scenario_by_id(scenario_id) or _get_custom_scenario(db, scenario_id)
     if scenario:
+        response.headers["ETag"] = '"' + scenario_digest(scenario.model_dump(mode="json")) + '"'
         return scenario
-
-    # Check custom scenarios (DB-backed)
-    custom = _get_custom_scenario(db, scenario_id)
-    if custom is not None:
-        return custom
-
     raise HTTPException(status_code=404, detail=f"Scenario '{scenario_id}' not found")
 
 
@@ -338,6 +334,7 @@ async def create_scenario(
 async def update_scenario(
     scenario_id: str,
     scenario_update: ScenarioUpdate,
+    if_match: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ):
     """
@@ -352,7 +349,18 @@ async def update_scenario(
         existing_tc = None
 
     if existing_tc is not None:
+        # 在读取编辑依据前串行化同一行的写入。SQLite 的 FOR UPDATE 不加锁。
+        if db.get_bind().dialect.name == "sqlite":
+            table = type(existing_tc)
+            db.query(table).filter(table.id == case_uuid).update(
+                {table.id: table.id, table.updated_at: table.updated_at}, synchronize_session=False)
+        db.refresh(existing_tc, with_for_update=True)
         existing_scenario = vrt_service.vrt_test_case_to_scenario(existing_tc)
+        if if_match and if_match != '"' + scenario_digest(existing_scenario.model_dump(mode="json")) + '"':
+            raise HTTPException(412, "场景在编辑期间已更新，请重新打开后核对。")
+        if (scenario_update.route and scenario_update.route.type == "generated" and not scenario_update.route.waypoints
+                and (existing_scenario.route.type != "generated" or existing_scenario.route.waypoints)):
+            raise HTTPException(409, "已有逐点轨迹，不能用简化路线覆盖。")
         # Apply partial update onto the existing scenario shape
         update_data = scenario_update.model_dump(exclude_unset=True)
         merged = existing_scenario.model_dump()
@@ -1166,6 +1174,14 @@ async def _generate_execution_report(execution_id: str, db: Session) -> Executio
 
             # Network configuration
             net = get_attr_or_item(scenario, 'network')
+            setup = row.vrt_conducted_setup if row.mode == "conducted" else row.vrt_ota_setup if row.mode == "ota" else None
+            if isinstance(net, dict) and setup:
+                overrides = network_overrides(setup.get("test_settings") or {})
+                if (overrides.get("type", net.get("type")) != net.get("type")
+                        or overrides.get("band", net.get("band")).upper() != net.get("band", "").upper()):
+                    duplex = band_duplex(overrides.get("type", net.get("type")), overrides.get("band", net.get("band", "")))
+                    net = {**net, "duplex_mode": duplex, "scs_khz": None}
+                net = {**net, **overrides}
             if net:
                 network_info = NetworkInfo(
                     type=str(get_attr_or_item(net, 'type', '')),

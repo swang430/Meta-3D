@@ -122,6 +122,17 @@ def _preparation_matches(fresh, saved):
     current = fresh.get("playback")
     if isinstance(previous, dict) and isinstance(current, dict) and "source_frames" not in previous:
         fresh = {**fresh, "playback": {key: value for key, value in current.items() if key != "source_frames"}}
+    if "operating_frequency_mhz" not in saved and fresh.get("operating_frequency_mhz") is not None:
+        preset = saved.get("scenario_snapshot") or {}
+        old_network = (preset.get("step_configuration") or {}).get("network_config") or {}
+        previous_mhz = old_network.get("frequency_mhz")
+        if previous_mhz is None:
+            real = (saved.get("binding") or {}).get("real_preflight") or {}
+            previous_hz = real.get("center_frequency_hz")
+            previous_mhz = previous_hz / 1e6 if previous_hz else None
+        if previous_mhz != fresh["operating_frequency_mhz"]:
+            return False
+        fresh = {k: v for k, v in fresh.items() if k != "operating_frequency_mhz"}
     return fresh == saved
 
 

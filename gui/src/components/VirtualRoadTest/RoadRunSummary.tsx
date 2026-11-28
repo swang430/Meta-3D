@@ -3,10 +3,10 @@ import type { ConductedPreparation, OtaPreparation } from '../../types/roadTest'
 
 import { describeTraffic } from './roadTraffic'
 
-export function RoadRunSummary({ snapshot, settings }: {
+export function RoadRunSummary({ snapshot }: {
   snapshot: ConductedPreparation | OtaPreparation
-  settings?: ConductedPreparation['test_settings']
 }) {
+  const settings = snapshot.test_settings
   const playback = snapshot.playback
   const preset = snapshot.scenario_snapshot
   const traffic = settings?.traffic ?? preset?.traffic
@@ -17,7 +17,9 @@ export function RoadRunSummary({ snapshot, settings }: {
       <Text size="sm" style={{ overflowWrap: 'anywhere' }}>工程包 SHA-256 {playback?.package_sha256 || '未知'}</Text>
       <Text>工程登记的源帧数 {playback?.source_frames == null ? '未知' : playback.source_frames + ' 帧'}</Text>
     </>}
-    {preset?.network && <Text>基站协议预设 {preset.network.type} · {preset.network.band} · {preset.network.bandwidth_mhz} MHz</Text>}
+    {preset?.network && <Text>本次网络 {settings?.expected_network ?? preset.network.type} · {settings?.band ?? preset.network.band} · {settings?.bandwidth_mhz ?? preset.network.bandwidth_mhz} MHz</Text>}
+    {settings?.center_frequency_mhz != null && <Text>本次申请中心频率 {settings.center_frequency_mhz} MHz</Text>}
+    <Text>核对用中心频率 {snapshot.operating_frequency_mhz == null ? '未登记' : snapshot.operating_frequency_mhz + ' MHz'}</Text>
     {settings?.terminal_protocol && <Text>本次登记的终端协议 {settings.terminal_protocol}</Text>}
     <Text>业务目标 {describeTraffic(traffic)}</Text>
     {targets?.map((target, index) => <Text key={index}>指标目标 {target.kpi_type} · {target.target_value} {target.unit}

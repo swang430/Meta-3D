@@ -22,7 +22,7 @@ import { fetchScenarios } from '../../api/roadTestService'
 import type { ScenarioCategory } from '../../types/roadTest'
 import { ProjectSceneLibrary } from './ProjectSceneLibrary'
 import ScenarioCard from './ScenarioCard'
-import { CreateScenarioDialog } from './CreateScenarioDialog'
+import { ScenarioEditorDialog } from './ScenarioEditorDialog'
 
 // 场景分类
 const CATEGORIES: { value: ScenarioCategory; label: string }[] = [
@@ -166,7 +166,7 @@ export default function ScenarioLibrary({ onViewHistory }: ScenarioLibraryProps)
       )}
 
       {/* 创建场景对话框 */}
-      <CreateScenarioDialog
+      <ScenarioEditorDialog
         opened={createDialogOpened}
         onClose={() => {
           setCreateDialogOpened(false)

@@ -1030,6 +1030,9 @@ export interface ConductedCalibrationCheck {
 }
 
 export interface ConductedTestSettings {
+  center_frequency_mhz?: number | null
+  bandwidth_mhz?: number | null
+  band?: string | null
   expected_network?: "5G_NR" | "LTE" | "C-V2X" | null
   terminal_protocol?: string | null
   traffic: { type: string; direction: 'DL' | 'UL' | 'BOTH'; data_rate_mbps?: number | null }
@@ -1049,6 +1052,7 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  operating_frequency_mhz?: number | null
   playback?: { duration_s: number; full_duration_s: number; duration_source: string; source_duration_s?: number | null; project_name?: string; source_frames?: number; start_s?: number; package_sha256?: string }
 
   binding?: { receiver_power_plan?: {reference_frame:number;common_offset_db:number;predictions:{rx:number;physical_rx:number;output_port:number|null;frame:number;target_dut_dbm:number|null;f64_connector_target_dbm:number|null}[]}; execution_mode: 'simulated' | 'real' | null; real_preflight?: { calibration?: ConductedCalibrationCheck } | null } | null
@@ -1136,6 +1140,7 @@ export interface ExecutionReport {
 
 
 export interface OtaSelection {
+  test_settings?: ConductedTestSettings | null
   road_project?: ConductedSelection["road_project"]
   target_field_v_m?: number | null
   scenario_id: string
@@ -1146,6 +1151,7 @@ export interface OtaSelection {
 }
 
 export interface OtaPreparation extends OtaSelection {
+  operating_frequency_mhz?: number | null
   playback?: ConductedPreparation["playback"]
   scenario_version: string
   scenario_sha256: string

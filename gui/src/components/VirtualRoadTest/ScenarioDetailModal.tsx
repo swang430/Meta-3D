@@ -25,11 +25,9 @@ import {
   IconRoute2,
   IconAlertCircle,
   IconRefresh,
-  IconSettings,
 } from '@tabler/icons-react'
 import { fetchScenarioDetail } from '../../api/roadTestService'
 import type { ScenarioSummary } from '../../types/roadTest'
-import { StepConfigurationDisplay } from './StepConfigurationDisplay'
 
 interface Props {
   opened: boolean
@@ -156,10 +154,7 @@ export function ScenarioDetailModal({ opened, onClose, scenario }: Props) {
                 基站 ({scenarioDetail.base_stations?.length || 0})
               </Tabs.Tab>
               <Tabs.Tab value="route" leftSection={<IconRoute2 size={14} />}>
-                路由
-              </Tabs.Tab>
-              <Tabs.Tab value="steps" leftSection={<IconSettings size={14} />}>
-                测试步骤配置
+                路线
               </Tabs.Tab>
               <Tabs.Tab value="kpi">KPI</Tabs.Tab>
             </Tabs.List>
@@ -309,18 +304,18 @@ export function ScenarioDetailModal({ opened, onClose, scenario }: Props) {
               <Stack gap="md">
                 <Card withBorder p="md">
                   <Text fw={600} mb="md">
-                    路由信息
+                    路线信息
                   </Text>
                   <SimpleGrid cols={2} spacing="md">
                     <div>
                       <Text size="xs" c="dimmed" fw={500}>
-                        路由类型
+                        路线类型
                       </Text>
                       <Text size="sm">{scenarioDetail.route?.type || '-'}</Text>
                     </div>
                     <div>
                       <Text size="xs" c="dimmed" fw={500}>
-                        路由时长
+                        路线时长
                       </Text>
                       <Text size="sm">
                         {scenarioDetail.route?.duration_s || 0} s
@@ -336,7 +331,7 @@ export function ScenarioDetailModal({ opened, onClose, scenario }: Props) {
                     </div>
                     <div>
                       <Text size="xs" c="dimmed" fw={500}>
-                        路由点数
+                        路线点数
                       </Text>
                       <Text size="sm">
                         {scenarioDetail.route?.waypoints?.length || 0}
@@ -377,10 +372,6 @@ export function ScenarioDetailModal({ opened, onClose, scenario }: Props) {
               </Stack>
             </Tabs.Panel>
 
-            {/* Test Steps Configuration Tab */}
-            <Tabs.Panel value="steps" pt="md">
-              <StepConfigurationDisplay stepConfiguration={scenarioDetail.step_configuration} />
-            </Tabs.Panel>
 
             {/* KPI Tab */}
             <Tabs.Panel value="kpi" pt="md">
