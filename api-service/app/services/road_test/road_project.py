@@ -91,6 +91,8 @@ def standard_port_wiring(scene, manifest, directory, digest, candidates):
             or scene["source_sha256"] != directory.parent.name or source_digest(manifest["model_settings"]) != directory.parent.name
             or scene["model_settings"] != manifest["model_settings"]):
         raise ValueError("标准传导工程的来源、模型设定或版本与清单不一致。")
+    if not isinstance(manifest["model_settings"].get("ray_angles"), dict):
+        raise ValueError("历史工程未记录生成时采用的标准子径偏移表；仍可下载原包或查看原报告，请重新生成工程后再测试。")
     keep = ("scenario_id", "scenario_sha256", "scenario_version", "reference_scenario",
             "direction", "topology_id", "topology_sha256", "port_mapping")
     matches = []

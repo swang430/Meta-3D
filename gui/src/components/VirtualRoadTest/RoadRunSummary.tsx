@@ -16,6 +16,7 @@ export function RoadRunSummary({ snapshot }: {
       <Text style={{ overflowWrap: 'anywhere' }}>道路工程 {playback?.project_name || '名称未知'} · 工程版本 {snapshot.road_project.version}</Text>
       <Text size="sm" style={{ overflowWrap: 'anywhere' }}>工程包 SHA-256 {playback?.package_sha256 || '未知'}</Text>
       {playback?.source_kind==='standard_cdl_conducted' && playback.model_settings ? <>
+        {!playback.model_settings.ray_angles && <Text>历史工程未记录生成时的子径偏移表，无法从原包复核该表。</Text>}
         <Text>标准 CDL-C 端口信道：{playback.model_settings.standard}。目标均方根时延扩展 {playback.model_settings.delay_spread_ns} ns（{playback.model_settings.delay_spread_source}）；车速 {playback.model_settings.speed_kmh} km/h，工程时长 {playback.model_settings.duration_s} 秒，种子 {playback.model_settings.seed}。</Text>
         <Text>每路 {playback.response_count} 个响应，更新率 {playback.rate_hz} Hz。{playback.model_settings.power_reference}。</Text>
       </> : <Text>工程登记的源帧数 {playback?.source_frames == null ? '未知' : playback.source_frames + ' 帧'}</Text>}

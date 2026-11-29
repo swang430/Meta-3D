@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from fractions import Fraction
 from pathlib import Path
 from uuid import UUID, uuid5, NAMESPACE_URL
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
@@ -29,9 +30,15 @@ class StandardConductedRequest(BaseModel):
     duration_s: float = Field(ge=0.001, le=120, allow_inf_nan=False)
     seed: int = Field(ge=0, le=4294967295, strict=True)
 
+    @property
+    def clock_intervals(self):
+        # 4 × 最大多普勒 × 时长 = 车速(km/h) × 时长(s) × 350/27。
+        # 对界面实际提交的十进制值做一次精确向上取整，端点总数再加一。
+        return max(1, math.ceil(Fraction(str(self.speed_kmh))*Fraction(str(self.duration_s))*350/27))
+
     @model_validator(mode="after")
     def bounded(self):
-        if math.ceil(self.duration_s * 4 * self.speed_kmh / 3.6 * 3.5e9 / 3e8) > 140_000:
+        if self.clock_intervals > 140_000:
             raise ValueError("每条通路最多 140001 个响应，请缩短时长或降低车速。")
         return self
 
@@ -69,7 +76,7 @@ def publish(stage, waveforms, request, library):
         raise ValueError("生成的标准模型设定与本次请求不一致。")
     asset = mock_asset(waveforms, request.name)
     header = manifest["header"]
-    if (header["carrier_hz"] != 3.5e9 or header["taps"] != 24 or header["cir_count"] < 2
+    if (header["carrier_hz"] != 3.5e9 or header["taps"] != 24 or header["cir_count"] != request.clock_intervals+1
             or not math.isclose((header["cir_count"]-1)/header["rate_hz"], request.duration_s)
             or manifest["tx_ports"] != list(range(4)) or manifest["rx_ports"] != [0,1]):
         raise ValueError("生成的时钟、载频、抽头数或端口与标准工程请求不一致。")
@@ -119,7 +126,7 @@ def generate_standard_conducted(request: StandardConductedRequest):
             python = projects.ROOT / "channel-engine-service/.venv/bin/python"
             code, error = projects.run_worker([
                 str(python) if python.is_file() else sys.executable, str(projects.ROOT/"scripts/standard_cdl_conducted.py"),
-                str(waves), request.model_dump_json(exclude={"name"})], env)
+                str(waves), json.dumps({**request.model_dump(exclude={"name"}), "clock_intervals": request.clock_intervals})], env)
             if code:
                 detail = error.strip().splitlines()
                 raise HTTPException(422, "端口波形生成失败：" + (detail[-1][:500] if detail else "未得到工程文件。"))

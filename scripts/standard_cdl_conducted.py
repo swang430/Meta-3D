@@ -24,6 +24,12 @@ def generate(folder, params):
     # 此版表内以 1000 ns 为参考，故 209.9 ns 对应标准无量纲值 0.2099。
     if table_hash != "ea6d1d9ab2c1b7434b8fb622f45916e2c17fdd5b493240c1fca3e0e28951e73f":
         raise ValueError("引擎的 CDL-C 参数表不是本版本核对的标准表，不能按此时延基准生成。")
+    # TR 38.901 表 7.5-3 给定归一化偏移；export_sos_parameters 实际从
+    # 当前场景参数而非 CDL-C 表读取它。四种角扩展来自上面核对的表 7.7.1-3。
+    offsets = generator.params.get_scenario_params(generator.config.scenario_name).get("ray_angle_offsets_deg")
+    basis = (0.0447, 0.1413, 0.2492, 0.3715, 0.5129, 0.6797, 0.8844, 1.1481, 1.5195, 2.1551)
+    if offsets != [signed for a in basis for signed in (a,-a)]:
+        raise ValueError("实际子径角度偏移与 3GPP TR 38.901 表 7.5-3 不一致，未生成标准工程。")
     # TR 38.901 §7.5 步骤 8/10/11、表 7.5-3 和表 7.7.1-3。
     # 包含两端阵元空间相位、逐射线多普勒与共同初相；各端口不能独立抽相位。
     rays = generator.export_sos_parameters()
@@ -44,6 +50,8 @@ def generate(folder, params):
     order = delays.argsort()
     settings = dict(**params, model="CDL-C", standard="3GPP TR 38.901 表 7.7.1-3、§7.7.3",
                     delay_spread_source="工作台本次设定", model_table_sha256=table_hash,
+                    ray_angles=dict(reference="3GPP TR 38.901 表 7.5-3 和表 7.7.1-3",
+                                    normalized_offsets=offsets, cluster_spreads_deg=model["ray_spread_deg"]),
                     ray_generator_sha256=hashlib.sha256(Path(inspect.getfile(type(generator))).read_bytes()).hexdigest(),
                     arrays="收发均为沿 Y 轴半波长间隔的线阵；理想各向同性、同一线极化，只取共极化分量",
                     tx_positions_m=simulator.config.antenna_config.tx_positions.tolist(),
@@ -52,8 +60,8 @@ def generate(folder, params):
                     power_reference="各簇线性平均功率和归一为 1；无路径损耗、绝对接收功率或设备电平校准",
                     clock_source="从零至设定时长等间隔取样，更新率不低于最大多普勒的四倍",
                     clusters=24, rays_per_cluster=20)
-    steps = max(1, int(np.ceil(duration * 4 * (speed / 3.6) * carrier / 3e8)))
-    if steps > 140_000:
+    steps = params["clock_intervals"]  # 与服务端资源检查共用同一个整数，不再从浮点量推算。
+    if type(steps) is not int or not 1 <= steps <= 140_000:
         raise ValueError("工程超过每条通路 140001 个响应的上限，请缩短时长或降低车速。")
     rate, count = steps / duration, steps + 1
     header = dict(cir_count=count, taps=24, carrier_hz=carrier, rate_hz=rate,

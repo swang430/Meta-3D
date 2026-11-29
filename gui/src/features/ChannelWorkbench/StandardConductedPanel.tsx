@@ -4,6 +4,7 @@ import { Alert, Anchor, Button, Group, NumberInput, Paper, Stack, Text, TextInpu
 import { isAxiosError } from 'axios'
 import client from '../../api/client'
 import type { components } from '../../types/api.generated'
+import { standardResponseCount } from './standardClock'
 
 const endpoint = '/channel-assets/standard-cdl-projects'
 
@@ -22,7 +23,7 @@ export function StandardConductedPanel() {
     ['seed','随机种子',0,4294967295],
   ] as const
   const within = inputs.every(([k,,min,max])=>typeof fields[k] === 'number' && Number(fields[k])>=min && Number(fields[k])<=max)
-  const count = Math.max(1,Math.ceil(Number(fields.duration_s)*4*Number(fields.speed_kmh)/3.6*3.5e9/3e8))+1
+  const count = within ? standardResponseCount(Number(fields.speed_kmh), Number(fields.duration_s)) : NaN
   const saved = job.data
   return <Paper withBorder p="md"><Stack>
     <Title order={3}>生成标准 CDL-C 传导工程</Title>

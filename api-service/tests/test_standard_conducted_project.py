@@ -16,6 +16,36 @@ URL = "/api/v1/channel-assets/standard-cdl-projects"
 ARGS = dict(name="端口验证", delay_spread_ns=150, speed_kmh=120, duration_s=0.01, seed=11)
 
 
+@pytest.mark.skipif(not os.getenv("CHANNEL_ENGINE_PATH"), reason="需要独立安装的 ChannelEgine")
+def test_changed_ray_offsets_abort_before_writing(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(os.environ["CHANNEL_ENGINE_PATH"])
+    monkeypatch.syspath_prepend(str(mpdb_projects.ROOT/"scripts"))
+    from channel_model_38901.parameters.parameter_loader import ParameterTables
+    from standard_cdl_conducted import generate
+    original = ParameterTables.get_scenario_params
+    monkeypatch.setattr(ParameterTables, "get_scenario_params", lambda self, scenario:
+                        {**original(self,scenario), "ray_angle_offsets_deg": [0]*20})
+    with pytest.raises(ValueError, match="7.5-3"):
+        generate(tmp_path, {**ARGS, "clock_intervals":16})
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.skipif(not os.getenv("CHANNEL_ENGINE_PATH"), reason="需要独立安装的 ChannelEgine")
+def test_exact_clock_boundaries_and_recorded_ray_table(tmp_path, monkeypatch):
+    monkeypatch.setattr(mpdb_projects, "channel_data_root", lambda: tmp_path)
+    saved = TestClient(app).post(URL,json={**ARGS,"duration_s":0.9}).json()
+    assert saved["response_count"] == 1401
+    offsets = saved["model_settings"]["ray_angles"]["normalized_offsets"]
+    assert len(offsets) == 20 and offsets[0:2] == [0.0447, -0.0447] and offsets[-2:] == [2.1551,-2.1551]
+    assert saved["model_settings"]["ray_angles"]["cluster_spreads_deg"] == {
+        "c_asd_deg":2, "c_asa_deg":15, "c_zsd_deg":3, "c_zsa_deg":7}
+    from app.api.standard_cdl_projects import StandardConductedRequest
+    req = StandardConductedRequest(**{**ARGS,"duration_s":34.56,"speed_kmh":312.5})
+    assert req.clock_intervals == 140000
+    with pytest.raises(ValueError):
+        StandardConductedRequest(**{**ARGS,"duration_s":34.56000000000001,"speed_kmh":312.5})
+
+
 def test_oversize_request_rejected_before_generation():
     response = TestClient(app).post(URL, json={**ARGS, "duration_s": 120, "speed_kmh": 350})
     assert response.status_code == 422, response.text
@@ -25,6 +55,17 @@ def test_download_contract_is_a_zip_file():
     get = app.openapi()["paths"][URL+"/{source}/{version}/package"]["get"]
     assert get["responses"]["200"].get("content", {}).get("application/zip", {}).get("schema") == {
         "type":"string", "format":"binary"}
+
+
+def test_old_scene_without_verified_subray_table_cannot_prepare_again(tmp_path):
+    from app.services.road_test.road_project import standard_port_wiring
+    from app.api.standard_cdl_projects import source_digest
+    model = {"model":"CDL-C", "delay_spread_ns":300}
+    directory = tmp_path/source_digest(model)/("b"*64)
+    old = dict(source_kind="standard_cdl_conducted", source_sha256=directory.parent.name,version=directory.name,
+               package_sha256=directory.name, model_settings=model)
+    with pytest.raises(ValueError,match="重新生成"):
+        standard_port_wiring(old,{**old,"mode":"conducted","direction":"downlink"},directory,"c"*64,[])
 
 
 def test_publishing_rejects_truncated_asc_even_with_matching_checksum(tmp_path):

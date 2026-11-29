@@ -1389,6 +1389,8 @@ class PDFGenerator:
                 details.append(f"工程包 SHA-256 {playback.get('package_sha256') or '未知'}")
                 if playback.get("source_kind") == "standard_cdl_conducted":
                     model = playback["model_settings"]
+                    if not model.get("ray_angles"):
+                        details.append("历史工程未记录生成时的子径偏移表，无法从原包复核该表。")
                     details.extend([f"标准 CDL-C 端口信道：{model['standard']}；下行四发两收，仅模拟播放。",
                                     f"目标均方根时延扩展 {model['delay_spread_ns']} ns（{model['delay_spread_source']}）；"
                                     f"车速 {model['speed_kmh']} km/h，工程时长 {model['duration_s']} 秒，随机种子 {model['seed']}。",
