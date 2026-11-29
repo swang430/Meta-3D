@@ -16,7 +16,7 @@ def test_legacy_conducted_draft_cannot_start(client, sample_topology_data):
     assert client.get(url).json()["status"] == "idle"
 
 
-@pytest.mark.parametrize("outcome", ["stop", "start_rejected", "stop_unconfirmed", "mixed_drivers", "complete", "extra_file", "changed_bytes", "scenario_changed", "missing_digest"])
+@pytest.mark.parametrize("outcome", ["stop", "start_rejected", "stop_unconfirmed", "mixed_drivers", "complete", "extra_file", "changed_bytes", "scenario_changed", "missing_digest", "standard_alias", "standard_alias_with_digest"])
 def test_mock_manifest_playback_and_stop(client, sample_topology_data, tmp_path, monkeypatch, outcome):
     import hashlib
     import json
@@ -36,7 +36,8 @@ def test_mock_manifest_playback_and_stop(client, sample_topology_data, tmp_path,
         result = client.post(root + "/scenarios", json=scenario)
         assert result.status_code == 201, result.text
         scenario = result.json()
-    if os.environ.get("VRT_TEST_ASC_DIRECTORY"):
+    alias = outcome in ("standard_alias", "standard_alias_with_digest")
+    if os.environ.get("VRT_TEST_ASC_DIRECTORY") and not alias:
         directory = Path(os.environ["VRT_TEST_ASC_DIRECTORY"])
     else:
         directory = tmp_path
@@ -46,7 +47,10 @@ def test_mock_manifest_playback_and_stop(client, sample_topology_data, tmp_path,
                 name = f"fixture_TX{tx}_RX{rx}_H.asc"
                 (directory / name).write_bytes(name.encode())
                 links.append(dict(tx=tx, rx=rx, file=name, sha256=hashlib.sha256(name.encode()).hexdigest()))
-        (directory / "manifest.json").write_text(json.dumps(dict(mode="conducted", direction="downlink", links=links, header=dict(cir_count=3, rate_hz=2))))
+        manifest = dict(mode="conducted", direction="downlink", links=links, header=dict(cir_count=3, rate_hz=2))
+        if alias:
+            manifest.update(source_kind="standard_cdl_conducted", model_settings={"model":"CDL-C","delay_spread_ns":300})
+        (directory / "manifest.json").write_text(json.dumps(manifest))
     if outcome in ("extra_file", "changed_bytes") and directory != tmp_path:
         import shutil
         directory = Path(shutil.copytree(directory, tmp_path / "source"))
@@ -71,6 +75,20 @@ def test_mock_manifest_playback_and_stop(client, sample_topology_data, tmp_path,
         db.add(lab)
         db.commit()
         selection["lab_profile_id"] = str(lab.id)
+    if alias:
+        if outcome == "standard_alias_with_digest":
+            selection["channel_reference"] = {"kind":"asc_manifest","sha256":asset["sha256"]}
+        checked = client.post(root+"/conducted/prepare", json=selection).json()
+        assert checked["ready"] is False and "工程版本" in str(checked["reasons"])
+        record = client.post(root+"/conducted/executions", json=selection).json()
+        assert record["config"]["conducted"]["ready"] is False
+        url = root+"/executions/"+record["execution_id"]
+        start = client.post(url+"/control", json={"action":"start"})
+        assert start.status_code == 409 and "工程版本" in start.json()["detail"]
+        assert client.get(url).json()["status"] == "idle"
+        wrong = {**selection, "road_project":{"source_sha256":"1"*64,"version":"2"*64}}
+        assert not client.post(root+"/conducted/prepare", json=wrong).json()["ready"]
+        return
     if outcome == "complete":
         settings = {"traffic": {"type": "video", "direction": "DL"}}
         header = json.loads((directory / "manifest.json").read_bytes())["header"]

@@ -68,10 +68,13 @@ def _options(db, model):
     return [{"id": str(row.id), "name": row.name} for row in query.order_by(model.name, model.id)]
 
 
-def mock_asset(directory: Directory, name: str, *, playback_clock: dict | None = None):
+def mock_asset(directory: Directory, name: str, *, playback_clock: dict | None = None,
+               standalone_selection: bool = False):
     raw = (directory / "manifest.json").read_bytes()
     manifest = json.loads(raw)
     links = manifest["links"]
+    if standalone_selection and manifest.get("source_kind") == "standard_cdl_conducted":
+        raise ValueError("这份清单来自标准 CDL 传导工程，请从测试信道目录选择对应工程版本，以核对原包和子径依据。")
     if manifest.get("mode") != "conducted" or manifest.get("direction") != "downlink" or len(links) != 8:
         raise ValueError("清单必须包含下行传导的八路文件。")
     seen = set()
@@ -342,7 +345,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     if mock_registration:
         try:
             summary = mock_asset(Directory(mock_registration["manifest_dir"]), mock_registration["name"],
-                                 playback_clock=None if selection.road_project else playback)
+                                 playback_clock=None if selection.road_project else playback,
+                                 standalone_selection=selection.road_project is None)
             frequency = check_asset_frequency(frequency, summary.pop("carrier_mhz"), reasons)
             summary["id"] = ids["asset_id"]
             if playback_files is not None:
