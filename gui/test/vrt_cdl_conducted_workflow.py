@@ -144,7 +144,9 @@ def select_highway(page, scene, lab_name):
         picker = page.get_by_role("textbox", name=field, exact=True)
         picker.click()
         picker.fill(text)
-        page.get_by_role("option", name=re.compile(re.escape(text))).click()
+        label = (re.compile(re.escape(text)) if field == "本次测试场景" else
+                 scene["name"] + " · 传导 · " + scene["project_id"][:8])
+        page.get_by_role("option", name=label, exact=isinstance(label, str)).click()
     page.get_by_role("textbox", name="实验室", exact=True).click()
     page.get_by_role("option", name=lab_name, exact=True).click()
     page.get_by_role("button", name="配置本次传导测试", exact=True).click(timeout=120_000)
