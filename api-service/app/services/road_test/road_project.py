@@ -23,6 +23,13 @@ def manifest_clock(manifest):
     return dict(full_duration_s=(count - 1) / rate, duration_source="模拟文件首末响应间隔")
 
 
+def check_project_mode(scene, mode):
+    labels = {"conducted": "传导", "ota": "OTA"}
+    actual = scene.get("mode") if isinstance(scene, dict) else None
+    if actual != mode:
+        raise ValueError(f"所选 RT 工程模式为{labels.get(actual, '未知') if isinstance(actual, str) else '未知'}，本次测试要求{labels[mode]}。")
+
+
 def registrations_for_project(ref, mode, candidates):
     """按所选版本挑出可能的登记，实际文件仍在准备和启动时核对。"""
     if not ref:
@@ -30,11 +37,17 @@ def registrations_for_project(ref, mode, candidates):
     from app.api.mpdb_projects import _scene_library
 
     kind = "ota_manifest" if mode == "ota" else "asc_manifest"
-    digest = None
-    if any(entry.get("kind") == kind for entry in candidates):
-        member = "dynamic/manifest.json" if mode == "ota" else "manifest.json"
-        with ZipFile(_scene_library() / ref.source_sha256 / ref.version / "project.zip") as archive:
-            digest = hashlib.sha256(archive.read(member)).hexdigest()
+    directory = _scene_library() / ref.source_sha256 / ref.version
+    scene = json.loads((directory / "scene.json").read_text())
+    check_project_mode(scene, mode)
+    member = "dynamic/manifest.json" if mode == "ota" else "manifest.json"
+    with ZipFile(directory / "project.zip") as archive:
+        raw = archive.read(member)
+    manifest = json.loads(raw)
+    check_project_mode(manifest, mode)
+    if manifest.get("direction") != "downlink":
+        raise ValueError("RT 波形清单的方向与下行测试不符。")
+    digest = hashlib.sha256(raw).hexdigest()
     return [entry for entry in candidates if
             (entry.get("sha256") == digest if entry.get("kind") == kind else entry.get("road_project_version") == ref.version)]
 
@@ -44,6 +57,7 @@ def project_playback(ref, mode, asset, registrations):
 
     directory = _scene_library() / ref.source_sha256 / ref.version
     scene = json.loads((directory / "scene.json").read_text())
+    check_project_mode(scene, mode)
     package = directory / "project.zip"
     if (scene["version"] != ref.version or scene["source_sha256"] != ref.source_sha256
             or scene["mode"] != mode or scene["direction"] != "downlink"

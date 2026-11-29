@@ -4892,6 +4892,8 @@ export interface components {
              */
             direction: string;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Standard Station Id */
+            standard_station_id?: string | null;
             /** Target Field V M */
             target_field_v_m?: number | null;
             /** Operating Frequency Mhz */
@@ -4957,6 +4959,8 @@ export interface components {
              */
             direction: string;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Standard Station Id */
+            standard_station_id?: string | null;
             /** Target Field V M */
             target_field_v_m?: number | null;
         };

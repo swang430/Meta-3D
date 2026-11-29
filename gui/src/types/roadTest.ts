@@ -1140,6 +1140,7 @@ export interface ExecutionReport {
 
 
 export interface OtaSelection {
+  standard_station_id?: string | null
   test_settings?: ConductedTestSettings | null
   road_project?: ConductedSelection["road_project"]
   target_field_v_m?: number | null
@@ -1155,10 +1156,10 @@ export interface OtaPreparation extends OtaSelection {
   playback?: ConductedPreparation["playback"]
   scenario_version: string
   scenario_sha256: string
-  scenario_snapshot: NonNullable<ConductedPreparation["scenario_snapshot"]>
+  scenario_snapshot: NonNullable<ConductedPreparation["scenario_snapshot"]> & {base_stations?: BaseStationConfig[]}
   lab_name: string | null
   chamber: { id: string; name: string; quiet_zone_diameter_m: number | null } | null
-  asset: { id: string; name: string; sha256: string; mock_only: boolean; links: { file: string; sha256: string }[] } | null
+  asset: { id: string; name: string; sha256: string | null; kind?: string; model?: string; condition?: string; tx_count?: number; station_id?: string; mock_only: boolean; links: { file: string; sha256: string }[] } | null
   binding: { execution_mode: string; mock_only: boolean }
   probe_mapping: { probe_id: string; output_port: number; polarization: string; position: { azimuth: number; elevation: number; radius: number } }[]
   calibration: { mock_only: boolean; frequency_min_mhz: number; frequency_max_mhz: number; bandwidth_mhz: number; quiet_zone_diameter_m: number; valid_until: string } | null

@@ -6,7 +6,7 @@ export type SceneHistoryLink = (scene: { id: string; name: string }, execution?:
 
 export function VirtualRoadTest({ onViewHistory }: { onViewHistory: SceneHistoryLink }) {
   return <Stack>
-    <Title order={3}>道路信道场景库</Title>
+    <Title order={3}>场景测试库</Title>
     <ScenarioLibrary onViewHistory={onViewHistory} />
   </Stack>
 }

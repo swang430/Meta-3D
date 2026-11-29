@@ -22,7 +22,7 @@
     await page.getByText(detail, { exact: true }).waitFor()
     check(await button('启动传导测试').isDisabled(), '登记失败后放行了启动')
   }
-  for (const [label, name] of [['实验室',fixture.lab],['接线方案',fixture.topology],['可播放工程',fixture.asset]]) {
+  for (const [label, name] of [['实验室',fixture.lab],['接线方案',fixture.topology],['信道工程',fixture.asset]]) {
     await page.getByRole('textbox', { name: label, exact: true }).click()
     await page.getByRole('option', { name, exact: false }).click()
   }
