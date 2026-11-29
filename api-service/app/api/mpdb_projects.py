@@ -4,6 +4,7 @@ import io
 import hashlib
 import json
 import logging
+import lzma
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,7 @@ import time
 from typing import Literal
 from uuid import UUID, uuid4
 import zipfile
+import zlib
 import numpy as np
 
 from dotenv import dotenv_values
@@ -1125,13 +1127,18 @@ def _generated_scenes(errors, root):
                         raise ValueError("未包含传导或 OTA 工程清单")
                     if archive.getinfo(filename).file_size > LIMIT:
                         raise ValueError("工程清单超过读取上限")
-                    manifest = json.loads(archive.read(filename))
+                    try:
+                        raw = archive.read(filename)
+                    except (zlib.error, lzma.LZMAError, RuntimeError) as exc:
+                        # 压缩流损坏、需要密码或不支持该压缩格式：仅此包无法读取。
+                        raise ValueError(f"无法解压工程清单：{exc}") from exc
+                    manifest = json.loads(raw)
                     carrier = (manifest.get("header") or {}).get("carrier_hz")
                     if type(carrier) not in (int, float) or not 0 < carrier <= sys.float_info.max:
                         carrier = None
                 generated_at = _generated_at(package)
                 modified_at = _package_modified_at(package)
-            except (OSError, ValueError, AttributeError, EOFError, RuntimeError, zipfile.BadZipFile) as exc:
+            except (OSError, ValueError, AttributeError, EOFError, zipfile.BadZipFile) as exc:
                 errors.append(f"无法读取工程包 {package}：{exc}")
                 continue
             candidates.append(dict(source_id=str(source), project_id=str(project), mode=mode,
