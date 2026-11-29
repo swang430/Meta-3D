@@ -1561,6 +1561,54 @@ async def get_capabilities():
     }
 
 
+@router.get("/test-channels")
+def list_test_channels(db: Session = Depends(get_db)):
+    """列表表示所选信道的来源和已有模式登记；正式启动仍由执行准备核对。"""
+    from app.api import mpdb_projects, road_test_conducted, road_test_ota
+    from app.models.channel_asset import ChannelAsset
+    from app.models.lab_profile import LabProfile
+    from app.services.channel_asset_service import _has_verified_smu_project_truth
+
+    registered = {}
+    for lab in db.query(LabProfile).filter_by(is_active=True):
+        for mode, entries, mock_kind in (
+            ("conducted", road_test_conducted._registrations(lab), "asc_manifest"),
+            ("ota", road_test_ota.registrations(lab), "ota_manifest"),
+        ):
+            for entry in entries:
+                asset_id, digest = entry.get("asset_id"), entry.get("sha256")
+                if (entry.get("kind") != mock_kind and entry.get("direction") == "downlink"
+                        and isinstance(asset_id, str) and isinstance(digest, str)):
+                    registered.setdefault((asset_id, digest), set()).add(mode)
+
+    rows = []
+    for asset in db.query(ChannelAsset).filter(ChannelAsset.is_active.is_(True),
+            ChannelAsset.source_type.in_(("standard_3gpp", "vendor_file"))).order_by(ChannelAsset.name, ChannelAsset.id):
+        key = str(asset.id)
+        if asset.source_type == "standard_3gpp":
+            rows.append(dict(kind="cdl", id=key, name=asset.name, modes=["ota"]))
+        elif (asset.associated_file_path or "").lower().endswith(".smu"):
+            verified = _has_verified_smu_project_truth(asset.payload, asset.associated_file_path, asset.center_frequency_hz)
+            modes = sorted(registered.get((key, asset.payload["smu_project_truth"]["sha256"]), ())) if verified else []
+            rows.append(dict(kind="smu", id=key, name=asset.name, modes=modes, path=asset.associated_file_path,
+                             sha256=asset.payload["smu_project_truth"]["sha256"] if verified else None,
+                             reason=None if modes else ("尚无与该文件摘要一致的下行传导或 OTA 登记。" if verified
+                                                        else "已登记设备路径，尚缺与当前文件一致的扫描摘要，测试模式未核验。")))
+
+    saved = mpdb_projects.list_project_scenes()
+    projects = [*saved, *(v for v in mpdb_projects.scene_candidates()
+                          if not any(mpdb_projects.scene_has_project(row, v["source_id"], v["project_id"]) for row in saved))]
+    for project in projects:
+        mode = project["mode"]
+        identity = (project["source_sha256"] + "/" + project["version"]
+                    if "version" in project else project["source_id"] + "/" + project["project_id"])
+        rows.append(dict(kind="mpdb", id=identity, name=project.get("name") or
+                         f"下行{'传导' if mode == 'conducted' else 'OTA'} · {len(project['tx_ports'])} 发 {len(project['rx_ports'])} 收 · {project['source_frames']} 帧 · {project['project_id'][:8]}",
+                         modes=[mode], project=project,
+                         reason="已保存的工程文件缺失。" if project.get("available") is False else None))
+    return rows
+
+
 @router.get("/project-capabilities/{source}/{version}")
 def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = None,
                          db: Session = Depends(get_db)):

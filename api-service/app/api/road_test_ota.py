@@ -11,7 +11,7 @@ from app.services.road_test.run_settings import (
     ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
     manifest_frequency, resolve_network,
 )
-from app.services.road_test.road_project import RoadProjectReference, manifest_clock, project_playback, registrations_for_project
+from app.services.road_test.road_project import TestChannelReference, RoadProjectReference, manifest_clock, project_playback, registrations_for_project
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -38,6 +38,7 @@ class Selection(BaseModel):
     chamber_id: UUID | None = None
     asset_id: UUID | None = None
     direction: str = 'downlink'
+    channel_reference: TestChannelReference | None = None
     road_project: RoadProjectReference | None = None
     standard_station_id: str | None = None
     target_field_v_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
@@ -103,7 +104,7 @@ def manifest_asset(registration, playback_files, playback_clock):
 def resolve(db, selection, *, playback_files=None, generation_id=None):
     ids = selection.model_dump(mode='json')
     freeze_settings(ids, selection.test_settings)
-    for key in ("road_project", "target_field_v_m", "standard_station_id"):
+    for key in ("road_project", "target_field_v_m", "standard_station_id", "channel_reference"):
         if ids[key] is None:
             ids.pop(key)
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
@@ -124,11 +125,18 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
     if selection.direction != 'downlink':
         reasons.append('当前仅支持下行 OTA 模拟执行；其他方向需要独立资产与验证。')
     selected = db.get(ChannelAsset, selection.asset_id) if selection.asset_id else None
+    if selection.channel_reference:
+        try:
+            selection.channel_reference.verify(selected)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
     standard = selected is not None and selected.source_type == "standard_3gpp"
     if standard and not selected.is_active:
         reasons.append("所选标准模型已停用。")
     candidates = [r for r in registrations(lab) if all(r.get(k)==ids[k] for k in ('scenario_id','chamber_id','direction'))
                   and (r.get('asset_id') == ids['asset_id'] if not standard else r.get("kind") == "ota_manifest")] if lab and lab.is_active else []
+    if selected is not None and selected.source_type == "vendor_file":
+        candidates = [r for r in candidates if r.get("kind") != "ota_manifest"]
     if standard and selection.road_project:
         reasons.append("RT 场景测试必须使用对应版本的 OTA 工程；标准 CDL 请从普通场景选择。")
     try:

@@ -2,9 +2,29 @@
 import hashlib
 import json
 import math
+from typing import Literal
 from zipfile import ZipFile
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class TestChannelReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["cdl", "smu"]
+    sha256: str | None = Field(default=None, pattern="^[a-fA-F0-9]{64}$")
+
+    def verify(self, asset):
+        from app.services.channel_asset_service import _has_verified_smu_project_truth
+
+        if asset is not None and asset.is_active:
+            if self.kind == "cdl" and asset.source_type == "standard_3gpp" and self.sha256 is None:
+                return
+            if (self.kind == "smu" and asset.source_type == "vendor_file" and
+                    (asset.associated_file_path or "").lower().endswith(".smu") and
+                    _has_verified_smu_project_truth(asset.payload, asset.associated_file_path, asset.center_frequency_hz) and
+                    asset.payload["smu_project_truth"]["sha256"] == self.sha256):
+                return
+        raise ValueError("所选信道的来源、启用状态或工程文件摘要已改变，请重新选择测试信道。")
 
 
 class RoadProjectReference(BaseModel):
