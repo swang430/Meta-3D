@@ -118,6 +118,15 @@ async def _mock_playback(snapshot, staged_directory, station, channel, run):
 
 def _preparation_matches(fresh, saved):
     # 旧准备记录没有用于显示的源帧数。工程摘要、播放窗口、实际接线和校准仍须逐项相同。
+    if (saved.get("asset") or {}).get("kind") == "standard_cdl" and "calibration_id" not in saved:
+        # 旧记录按校准原文和每路接线复核，不要求当时尚不存在的选择编号。
+        fresh = {k:v for k,v in fresh.items() if k != "calibration_id"}
+        from app.services.road_test.cdl_chamber import mapping_key
+        actual = mapping_key(fresh.get("probe_mapping"))
+        if not actual or actual != mapping_key(saved.get("probe_mapping")):
+            return False
+        fresh = {**fresh, "probe_mapping": actual}
+        saved = {**saved, "probe_mapping": actual}
     previous = saved.get("playback")
     current = fresh.get("playback")
     if isinstance(previous, dict) and isinstance(current, dict) and "source_frames" not in previous:
@@ -355,6 +364,11 @@ async def control(db, row, action):
     if not isinstance(saved, dict):
         raise HTTPException(409, "请先保存本次所选模式的准备记录。")
     selected = {k: saved.get(k) for k in Selection.model_fields}
+    if (row.mode == "ota" and (saved.get("asset") or {}).get("kind") == "standard_cdl"
+            and not selected.get("calibration_id") and saved.get("calibration")):
+        from app.services.road_test.cdl_chamber import mapping_key
+        from app.services.road_test.scenario_reference import scenario_digest
+        selected["calibration_id"] = scenario_digest([mapping_key(saved.get("probe_mapping")), saved["calibration"]])
     selected.update(scenario_id=row.scenario_id)
     if row.mode == "conducted":
         selected["topology_id"] = row.topology_id

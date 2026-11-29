@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+from typing import Annotated
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
@@ -22,7 +23,7 @@ from app.models.lab_profile import LabProfile
 from app.models.chamber import ChamberConfiguration
 from app.models.probe import Probe
 from app.models.channel_asset import ChannelAsset
-from app.services.road_test import standard_cdl
+from app.services.road_test import standard_cdl, cdl_chamber
 from app.schemas.road_test import TestExecution, TestMode
 from app.services.instrument_hal_service import get_hal_service, is_mock_driver
 from app.services.road_test.vrt_execution_service import vrt_execution_service
@@ -40,6 +41,7 @@ class Selection(BaseModel):
     direction: str = 'downlink'
     channel_reference: TestChannelReference | None = None
     road_project: RoadProjectReference | None = None
+    calibration_id: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     standard_station_id: str | None = None
     target_field_v_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
@@ -103,10 +105,10 @@ def manifest_asset(registration, playback_files, playback_clock):
                 mock_only=True, kind='ota_manifest', mock_ref='mock-ota:'+digest)
 
 
-def resolve(db, selection, *, playback_files=None, generation_id=None):
+def resolve(db, selection, *, playback_files=None, generation_id=None, preview=False):
     ids = selection.model_dump(mode='json')
     freeze_settings(ids, selection.test_settings)
-    for key in ("road_project", "target_field_v_m", "standard_station_id", "channel_reference"):
+    for key in ("calibration_id", "road_project", "target_field_v_m", "standard_station_id", "channel_reference"):
         if ids[key] is None:
             ids.pop(key)
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
@@ -141,8 +143,10 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
     standard = selected is not None and selected.source_type == "standard_3gpp"
     if standard and not selected.is_active:
         reasons.append("所选标准模型已停用。")
-    candidates = [r for r in registrations(lab) if all(r.get(k)==ids[k] for k in ('scenario_id','chamber_id','direction'))
-                  and (r.get('asset_id') == ids['asset_id'] if not standard else r.get("kind") == "ota_manifest")] if lab and lab.is_active else []
+    candidates = []
+    if lab and lab.is_active and not standard:
+        candidates = [r for r in registrations(lab) if all(r.get(k) == ids[k]
+                      for k in ("asset_id", "scenario_id", "chamber_id", "direction"))]
     if selected is not None and selected.source_type == "vendor_file":
         candidates = [r for r in candidates if r.get("kind") != "ota_manifest"]
     if standard and selection.road_project:
@@ -160,10 +164,6 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
         candidates = []
         reasons.append(f"道路工程清单无法核对：{exc}")
     matches = matching_registrations(candidates, snapshot, digest)
-    if standard:
-        # 只复用同一场景与暗室的模拟探头接线和校准范围；不继承其他工程的波形、摘要或时钟。
-        scopes = {scenario_digest([r.get("probe_mapping"), r.get("calibration")]): r for r in matches}
-        matches = list(scopes.values())
     asset, mapping, calibration = None, [], None
     playback = {}
     chamber_snapshot = None
@@ -172,6 +172,49 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
                                 freq_min_mhz=chamber.freq_min_mhz, freq_max_mhz=chamber.freq_max_mhz)
     if not (lab and lab.is_active and chamber and lab.chamber_config_id == chamber.id and selection.asset_id):
         pending.append("探头接线登记和校准待核对：请先选择实验室、绑定的暗室和本次测试信道。")
+    elif standard:
+        model = (selected.payload or {}).get("cdl_model_name")
+        asset = dict(id=str(selected.id), name=selected.name, model=model, kind="standard_cdl",
+                     mock_only=True, links=[], sha256=None)
+        try:
+            asset.update(standard_cdl.model_settings(selected, scenario, selection.standard_station_id))
+        except ValueError as exc:
+            reasons.append(str(exc))
+        if selected.center_frequency_hz is not None:
+            frequency = check_asset_frequency(frequency, selected.center_frequency_hz / 1e6, reasons)
+        if selected.bandwidth_mhz is not None and selected.bandwidth_mhz != network.bandwidth_mhz:
+            reasons.append("本次带宽与标准 CDL 资产登记不符。")
+        if not model or scenario.route.duration_s <= 0:
+            reasons.append("标准模型名称和路线时长必须有效。")
+        probes = cdl_chamber.chamber_probes(db, chamber)
+        mapping, errors = cdl_chamber.wiring(chamber, probes)
+        reasons.extend(errors)
+        bw, diameter = network.bandwidth_mhz, chamber.quiet_zone_diameter_m
+        if not cdl_chamber.positive(frequency):
+            pending.append("请在本次网络设置中填写中心频率，再核对模拟校准。")
+        if not cdl_chamber.positive(diameter):
+            pending.append("请在暗室配置中填写测试区直径。")
+        if not cdl_chamber.positive(bw):
+            pending.append("请填写本次带宽。")
+        if not all(map(cdl_chamber.positive, [chamber.freq_min_mhz, chamber.freq_max_mhz])) or chamber.freq_min_mhz >= chamber.freq_max_mhz:
+            reasons.append("请在暗室配置中核对支持的频率范围。")
+        elif cdl_chamber.positive(frequency) and cdl_chamber.positive(bw):
+            gaps = cdl_chamber.band_gaps(chamber.freq_min_mhz, chamber.freq_max_mhz, frequency, bw)
+            if gaps:
+                reasons.append("暗室工作频段未覆盖 " + "、".join(gaps) + "。")
+        choice, options, issue = cdl_chamber.choose_calibration(
+            registrations(lab), chamber, selection.direction, mapping, frequency, bw, selection.calibration_id)
+        if preview:
+            ids["calibration_options"] = [{k:o[k] for k in ("id","name","reasons")} for o in options]
+            ids["chamber_probes"] = [cdl_chamber.editable_probe(p) for p in probes]
+            if not errors:
+                ids["wiring_sha256"] = cdl_chamber.mapping_key(mapping)
+        if not errors and not pending:
+            if issue:
+                reasons.append(issue)
+            else:
+                ids["calibration_id"] = choice["id"]
+                calibration = choice["calibration"]
     elif len(matches) != 1:
         if candidates and not matches:
             reasons.append('场景版本或内容已变化，请重新核对 OTA 登记。')
@@ -180,21 +223,7 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
     else:
         reg = matches[0]
 
-        if standard:
-            model = (selected.payload or {}).get("cdl_model_name")
-            asset = dict(id=str(selected.id), name=selected.name, model=model, kind="standard_cdl",
-                         mock_only=True, links=[], sha256=None)
-            try:
-                asset.update(standard_cdl.model_settings(selected, scenario, selection.standard_station_id))
-            except ValueError as exc:
-                reasons.append(str(exc))
-            if selected.center_frequency_hz is not None:
-                frequency = check_asset_frequency(frequency, selected.center_frequency_hz / 1e6, reasons)
-            if selected.bandwidth_mhz is not None and selected.bandwidth_mhz != network.bandwidth_mhz:
-                reasons.append("本次带宽与标准 CDL 资产登记不符。")
-            if not model or scenario.route.duration_s <= 0:
-                reasons.append("标准模型名称和路线时长必须有效。")
-        elif reg.get('kind') != 'ota_manifest':
+        if reg.get('kind') != 'ota_manifest':
             from app.services.channel_asset_service import _has_verified_smu_project_truth
             if (selected and selected.is_active and selected.source_type == "vendor_file"
                     and (selected.associated_file_path or "").lower().endswith(".smu")
@@ -259,14 +288,7 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
         chamber_snapshot.update(num_probes=chamber.num_probes, num_polarizations=chamber.num_polarizations,
                                 probe_distribution=chamber.probe_distribution, chamber_radius_m=chamber.chamber_radius_m)
         ports = {r["output_port"] for r in mapping}
-        if ports != set(range(1, chamber.num_probes * chamber.num_polarizations + 1)):
-            reasons.append("探头映射与标准 CDL 合成使用的暗室输出端口不一致。")
-        if not reasons:
-            try:
-                standard_cdl.verify_ports(chamber, probes)
-            except ValueError as exc:
-                reasons.append(str(exc))
-        if generation_id and not reasons:
+        if generation_id and not reasons and not pending:
             try:
                 links, playback, directory = standard_cdl.read_waveforms(
                     generation_id, asset["model"], frequency * 1e6, ports, asset["tx_count"])
@@ -297,6 +319,9 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
 
 
 class Preparation(Selection):
+    calibration_options: list[dict] = Field(default_factory=list)
+    chamber_probes: list[dict] = Field(default_factory=list)
+    wiring_sha256: str | None = None
     pending_checks: list[str] = Field(default_factory=list)
     operating_frequency_mhz: float | None = None
     playback: dict | None = None
@@ -313,9 +338,54 @@ class Preparation(Selection):
     reasons: list[str]
 
 
+Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+
+class ChamberCalibration(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    lab_profile_id: UUID
+    chamber_id: UUID
+    wiring_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    name: str = Field(min_length=1, max_length=100)
+    frequency_min_mhz: Positive
+    frequency_max_mhz: Positive
+    bandwidth_mhz: Positive
+    quiet_zone_diameter_m: Positive
+    valid_until: datetime
+
+
+@router.post('/cdl-calibrations', status_code=201)
+def register_calibration(request: ChamberCalibration, db: Session=Depends(get_db)) -> dict[str, str]:
+    lab = db.query(LabProfile).filter_by(id=request.lab_profile_id, is_active=True).with_for_update().first()
+    chamber = db.get(ChamberConfiguration, request.chamber_id)
+    if not lab or not chamber or lab.chamber_config_id != chamber.id:
+        raise HTTPException(409, "请重新选择实验室及其绑定的暗室。")
+    mapping, errors = cdl_chamber.wiring(chamber, cdl_chamber.chamber_probes(db, chamber))
+    key = cdl_chamber.mapping_key(mapping)
+    if errors or key != request.wiring_sha256:
+        raise HTTPException(409, "暗室接线已变化，请重新核对。" + " ".join(errors))
+    cal = request.model_dump(mode="json", exclude={"name","lab_profile_id","chamber_id","wiring_sha256"})
+    cal["mock_only"] = True
+    problems = cdl_chamber.coverage(cal, None, None, None)
+    if problems:
+        raise HTTPException(422, " ".join(problems))
+    entries = (lab.extra_metadata or {}).get("vrt_ota", [])
+    if not isinstance(entries, list):
+        raise HTTPException(409, "实验室原有 OTA 登记无法读取，请核对后再保存。")
+    ref = scenario_digest([key, cal])
+    _, options, _ = cdl_chamber.choose_calibration(registrations(lab), chamber, "downlink",
+                                                    mapping, None, None, ref)
+    if not any(o["id"] == ref for o in options):
+        entry = dict(kind="cdl_mock_calibration", name=request.name, direction="downlink", chamber_id=str(chamber.id),
+                     calibration=cal, probe_mapping=mapping)
+        lab.extra_metadata = {**(lab.extra_metadata or {}), "vrt_ota":[*entries, entry]}
+        db.commit()
+    return {"id":ref}
+
+
 @router.post('/prepare',response_model=Preparation, response_model_exclude_unset=True)
 def prepare(selection: Selection, db: Session=Depends(get_db)):
-    return resolve(db,selection)
+    return resolve(db,selection,preview=True)
 
 
 @router.post('/executions',response_model=TestExecution,status_code=201)
