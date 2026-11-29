@@ -1631,7 +1631,8 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
         mode = project["mode"]
         identity = (project["source_sha256"] + "/" + project["version"]
                     if "version" in project else project["source_id"] + "/" + project["project_id"])
-        rows.append(dict(kind="mpdb", id=identity, name=project.get("name") or
+        rows.append(dict(kind="standard_cdl_conducted" if project.get("source_kind") == "standard_cdl_conducted" else "mpdb",
+                         id=identity, name=project.get("name") or
                          f"下行{'传导' if mode == 'conducted' else 'OTA'} · {len(project['tx_ports'])} 发 {len(project['rx_ports'])} 收 · {project['source_frames']} 帧 · {project['project_id'][:8]}",
                          modes=[mode], project=project,
                          reason="已保存的工程文件缺失。" if project.get("available") is False else None))
@@ -1673,7 +1674,7 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
         record = json.loads((directory / "scene.json").read_text())
     except FileNotFoundError as exc:
         raise HTTPException(404, "道路场景版本不存在") from exc
-    from app.services.road_test.road_project import check_project_mode
+    from app.services.road_test.road_project import check_project_mode, standard_port_wiring
     if record.get("mode") not in ("conducted", "ota"):
         raise HTTPException(422, "RT 工程缺少有效的传导或 OTA 模式。")
     is_ota = record["mode"] == "ota"
@@ -1702,6 +1703,12 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
             reasons.append(f"无法确认已登记工程：{exc}")
         else:
             entries = ota.registrations(lab) if is_ota else conducted._registrations(lab)
+            if record.get("source_kind") == "standard_cdl_conducted" or content.get("source_kind") == "standard_cdl_conducted":
+                try:
+                    entries = standard_port_wiring(record, content, directory, manifest_digest, entries)
+                except (KeyError, ValueError, TypeError) as exc:
+                    entries = []
+                    reasons.append(f"标准传导工程无法核对：{exc}")
             checked = set()
             for entry in entries:
                 simulated = entry.get("kind") == ("ota_manifest" if is_ota else "asc_manifest")

@@ -304,9 +304,15 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         topology_ready = False
     elif not topology_ready:
         reasons.append("请先验证所选传导接线方案并处理端口冲突。")
-    registration_key = {key: ids[key] for key in ("scenario_id", "direction", "topology_id", "asset_id")}
+    registration_key = {key: ids[key] for key in ("scenario_id", "direction", "topology_id")}
     candidates = [entry for entry in _registrations(lab)
                   if all(entry.get(key) == value for key, value in registration_key.items())]
+    try:
+        candidates = registrations_for_project(selection.road_project, "conducted", candidates)
+    except (OSError, KeyError, ValueError, TypeError, BadZipFile) as exc:
+        candidates = []
+        reasons.append(f"道路工程清单无法核对：{exc}")
+    candidates = [r for r in candidates if r.get("asset_id") == ids["asset_id"]]
     asset = db.get(ChannelAsset, selection.asset_id) if selection.asset_id else None
     manifest_selected = selection.channel_reference and selection.channel_reference.kind in ("asc_manifest", "ota_manifest")
     if manifest_selected:
@@ -327,11 +333,6 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             raise HTTPException(409, str(exc)) from exc
         if not candidates and lab and selection.topology_id:
             reasons.append("所选模拟清单与该实验室的文件摘要或场景登记不匹配，请更换清单或核对登记。")
-    try:
-        candidates = registrations_for_project(selection.road_project, "conducted", candidates)
-    except (OSError, KeyError, ValueError, BadZipFile) as exc:
-        candidates = []
-        reasons.append(f"道路工程清单无法核对：{exc}")
     matches = matching_registrations(candidates, scenario_snapshot, scenario_sha256)
     if candidates and not matches:
         reasons.append("场景工作条件已变化，或旧登记缺少可核对的场景原文，请重新核对并登记。")

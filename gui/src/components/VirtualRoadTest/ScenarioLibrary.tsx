@@ -80,7 +80,7 @@ export default function ScenarioLibrary({ onViewHistory }: ScenarioLibraryProps)
         {showPicker && <TestChannelPicker choice={choice} change={setChoice} onViewHistory={onViewHistory}/>}
       </div>
       <ProjectSceneLibrary onPrepare={scene=>{
-        setChoice(previous=>({...previous,mode:scene.mode,id:'mpdb:'+scene.source_sha256+'/'+scene.version}))
+        setChoice(previous=>({...previous,mode:scene.mode,id:(scene.source_kind || 'mpdb')+':'+scene.source_sha256+'/'+scene.version}))
         setShowPicker(true)
         picker.current?.scrollIntoView({block:'start'})
       }}/>

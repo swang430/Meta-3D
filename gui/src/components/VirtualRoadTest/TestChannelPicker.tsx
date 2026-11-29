@@ -10,7 +10,7 @@ import { OtaExecutionModal } from './OtaExecutionModal'
 import { ProjectPreparation, type Scene } from './ProjectPreparation'
 
 import { useTestChannelLibrary, type Channel, type Kind, type Mode } from './useTestChannelLibrary'
-const kinds: Record<Kind, string> = { cdl: '标准 CDL', smu: '已登记的 .smu', mpdb: 'MPDB 工程', manifest:'实验室模拟清单' }
+const kinds: Record<Kind, string> = { cdl: '标准 CDL', standard_cdl_conducted:'标准 CDL 传导工程', smu: '已登记的 .smu', mpdb: 'MPDB 工程', manifest:'实验室模拟清单' }
 const modes = { conducted: '传导', ota: 'OTA' }
 const keyOf = (c: Channel) => c.kind + ':' + c.id + (c.kind === 'manifest' ? ':' + c.modes[0] + ':' + c.sha256 : c.kind === 'smu' ? ':' + (c.sha256 || '') : '')
 
@@ -73,7 +73,7 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
       {channels.data.read_errors.map(e=><Text key={e} c="red">{e}</Text>)}
       {!channels.data.channels.some(c=>c.kind==='mpdb') && <Text>{channels.data.read_errors.length
         ? '有工程读取失败，当前无法确认总数。请核对目录权限和工程清单。'
-        : '本服务在上述目录未找到工程。请核对服务使用的持久目录，或在信道工作台从 MPDB 生成工程。'}</Text>}
+        : '本服务在上述目录未找到 MPDB 工程。请核对持久目录，或在信道工作台从 MPDB 生成工程。'}</Text>}
     </details>}
     <Select label="测试信道" placeholder={channels.isPending?'正在读取信道':'按名称选择'} searchable value={id}
       disabled={archive.isPending} nothingFoundMessage="没有符合条件的信道" data={groups.filter(g => g.items.length)}

@@ -1022,7 +1022,7 @@ def list_project_scenes():
     scenes = _saved_scenes(errors)
     if errors:
         raise HTTPException(409, "；".join(errors))
-    return scenes
+    return [scene for scene in scenes if scene.get("source_kind") != "standard_cdl_conducted"]
 
 
 def _saved_scenes(errors):
@@ -1036,7 +1036,7 @@ def _saved_scenes(errors):
             if (not isinstance(record, dict) or record.get("mode") not in ("conducted", "ota")
                     or not isinstance(record.get("name"), str)
                     or not all(isinstance(record.get(k), list) and record[k] for k in ("tx_ports", "rx_ports"))
-                    or type(record.get("source_frames")) is not int or record["source_frames"] < 1):
+                    or not _valid_scene_count(record)):
                 raise ValueError("缺少工程模式、名称、端口或帧数")
             UUID(record["source_id"])
             UUID(record["project_id"])
@@ -1049,6 +1049,12 @@ def _saved_scenes(errors):
         record["available"] = (path.parent / "project.zip").is_file()
         rows.append(record)
     return rows
+
+
+def _valid_scene_count(record):
+    # 标准模型在合成时钟上产生响应，并没有外部传播轨迹的“源帧”。
+    field = "response_count" if record.get("source_kind") == "standard_cdl_conducted" else "source_frames"
+    return type(record.get(field)) is int and record[field] > 0
 
 @router.get("/scene-candidates")
 def scene_candidates():

@@ -15,7 +15,10 @@ export function RoadRunSummary({ snapshot }: {
     {snapshot.road_project && <>
       <Text style={{ overflowWrap: 'anywhere' }}>道路工程 {playback?.project_name || '名称未知'} · 工程版本 {snapshot.road_project.version}</Text>
       <Text size="sm" style={{ overflowWrap: 'anywhere' }}>工程包 SHA-256 {playback?.package_sha256 || '未知'}</Text>
-      <Text>工程登记的源帧数 {playback?.source_frames == null ? '未知' : playback.source_frames + ' 帧'}</Text>
+      {playback?.source_kind==='standard_cdl_conducted' && playback.model_settings ? <>
+        <Text>标准 CDL-C 端口信道：{playback.model_settings.standard}。目标均方根时延扩展 {playback.model_settings.delay_spread_ns} ns（{playback.model_settings.delay_spread_source}）；车速 {playback.model_settings.speed_kmh} km/h，工程时长 {playback.model_settings.duration_s} 秒，种子 {playback.model_settings.seed}。</Text>
+        <Text>每路 {playback.response_count} 个响应，更新率 {playback.rate_hz} Hz。{playback.model_settings.power_reference}。</Text>
+      </> : <Text>工程登记的源帧数 {playback?.source_frames == null ? '未知' : playback.source_frames + ' 帧'}</Text>}
     </>}
     {preset?.network && <Text>本次网络 {settings?.expected_network ?? preset.network.type} · {settings?.band ?? preset.network.band} · {settings?.bandwidth_mhz ?? preset.network.bandwidth_mhz} MHz</Text>}
     {settings?.center_frequency_mhz != null && <Text>本次申请中心频率 {settings.center_frequency_mhz} MHz</Text>}
