@@ -5,8 +5,8 @@ import type { OtaPreparation } from '../../types/roadTest'
 export function OtaSetup({ snapshot }: { snapshot: OtaPreparation }) {
   const calibration = snapshot.calibration
   return <Stack gap="xs">
-    <Text fw={600}>辐射测试（模拟硬件） · {snapshot.ready ? (snapshot.asset?.kind === 'standard_cdl' && !snapshot.asset.sha256 ? '可以生成标准 CDL 波形' : '准备检查已通过') : '准备检查尚未通过'}</Text>
-    <Alert color="orange">模拟测量不计入正式测试结论。传导校准不能代替 OTA 校准，真实暗室仍待现场验收。</Alert>
+    <Text fw={600}>辐射测试（模拟硬件） · {snapshot.ready ? (snapshot.asset?.kind === 'standard_cdl' && !snapshot.asset.sha256 ? '可以生成标准 CDL 波形' : '准备检查已通过') : (snapshot.pending_checks?.length && !snapshot.reasons.length ? '待核对' : '准备检查尚未通过')}</Text>
+    <Alert color="orange">本次使用模拟设备，测量不计入正式测试结论。真实暗室场、功率、校准与安全停发另行现场验收。</Alert>
     <Text>场景版本 {snapshot.scenario_version || '未知'} · 实验室 {snapshot.lab_name || '尚未选择'} · 暗室 {snapshot.chamber?.name || '尚未选择'}</Text>
     <Text size="sm" style={{ overflowWrap: 'anywhere' }}>场景内容摘要（SHA-256） {snapshot.scenario_sha256}</Text>
     <Text>本次测试区目标场强 {snapshot.target_field_v_m == null ? '未指定' : snapshot.target_field_v_m+' V/m（仅记录）'}</Text>

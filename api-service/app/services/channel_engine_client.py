@@ -226,6 +226,11 @@ class B2ClusterResult:
 
 # ==================== 客户端 ====================
 
+def probe_angle_key(azimuth, elevation):
+    """波形生成按万分之一度识别同一探头位置。"""
+    return round(float(azimuth), 4), round(float(elevation), 4)
+
+
 class ChannelEngineClient:
     """
     Channel Engine HTTP 客户端
@@ -835,7 +840,7 @@ class ChannelEngineClient:
                     f"no azimuth in position field; cannot build probe_positions "
                     f"for distribution={chamber.probe_distribution!r}"
                 )
-            key = (round(float(az), 4), round(float(el or 0.0), 4))
+            key = probe_angle_key(az, el or 0.0)
             if key in seen_positions:
                 continue
             seen_positions.add(key)

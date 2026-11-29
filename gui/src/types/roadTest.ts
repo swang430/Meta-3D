@@ -1142,6 +1142,7 @@ export interface ExecutionReport {
 
 
 export interface OtaSelection {
+  calibration_id?: string|null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
   standard_station_id?: string | null
   test_settings?: ConductedTestSettings | null
@@ -1155,6 +1156,10 @@ export interface OtaSelection {
 }
 
 export interface OtaPreparation extends OtaSelection {
+  calibration_options?: {id:string; name:string; reasons:string[]}[]
+  chamber_probes?: {id:string; probe_number:number; polarization:string; ring:number; channel_port:number|null
+    position:{azimuth?:number; elevation?:number; radius?:number}; is_active:boolean}[]
+  wiring_sha256?: string|null
   pending_checks?: string[]
   operating_frequency_mhz?: number | null
   playback?: ConductedPreparation["playback"]

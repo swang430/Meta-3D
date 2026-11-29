@@ -146,6 +146,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/road-test/ota/cdl-calibrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Calibration */
+        post: operations["register_calibration_api_v1_road_test_ota_cdl_calibrations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/road-test/ota/prepare": {
         parameters: {
             query?: never;
@@ -4971,8 +4988,36 @@ export interface components {
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
         };
+        ChamberCalibration: {
+            /**
+             * Lab Profile Id
+             * Format: uuid
+             */
+            lab_profile_id: string;
+            /**
+             * Chamber Id
+             * Format: uuid
+             */
+            chamber_id: string;
+            /** Wiring Sha256 */
+            wiring_sha256: string;
+            /** Name */
+            name: string;
+            /** Frequency Min Mhz */
+            frequency_min_mhz: number;
+            /** Frequency Max Mhz */
+            frequency_max_mhz: number;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number;
+            /** Quiet Zone Diameter M */
+            quiet_zone_diameter_m: number;
+            /**
+             * Valid Until
+             * Format: date-time
+             */
+            valid_until: string;
+        };
         Preparation: {
-            pending_checks?: string[];
             test_settings?: components["schemas"]["ConductedTestSettings-Output"] | null;
             /** Scenario Id */
             scenario_id: string;
@@ -4989,10 +5034,24 @@ export interface components {
             direction: string;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Calibration Id */
+            calibration_id?: string | null;
             /** Standard Station Id */
             standard_station_id?: string | null;
             /** Target Field V M */
             target_field_v_m?: number | null;
+            /** Calibration Options */
+            calibration_options?: {
+                [key: string]: unknown;
+            }[];
+            /** Chamber Probes */
+            chamber_probes?: {
+                [key: string]: unknown;
+            }[];
+            /** Wiring Sha256 */
+            wiring_sha256?: string | null;
+            /** Pending Checks */
+            pending_checks?: string[];
             /** Operating Frequency Mhz */
             operating_frequency_mhz?: number | null;
             /** Playback */
@@ -5057,6 +5116,8 @@ export interface components {
             direction: string;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Calibration Id */
+            calibration_id?: string | null;
             /** Standard Station Id */
             standard_station_id?: string | null;
             /** Target Field V M */
@@ -9834,6 +9895,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestExecution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_calibration_api_v1_road_test_ota_cdl_calibrations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChamberCalibration"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */

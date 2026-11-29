@@ -7,6 +7,7 @@ import {
   fetchExecutionObservations, fetchExecutionStatus, prepareOta, saveOta,
 } from '../../api/roadTestService'
 import { ConductedBusinessSettings } from './ConductedBusinessSettings'
+import { CdlChamberSetup } from './CdlChamberSetup'
 import { OtaSetup } from './OtaSetup'
 import type { OtaPreparation, OtaSelection, ExecutionStatus } from '../../types/roadTest'
 import { TestReportModal } from './TestReportModal'
@@ -53,7 +54,8 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   const samples = useQuery({ queryKey: ['vrt-samples', id], queryFn: () => fetchExecutionObservations(id),
     enabled: opened && matches, refetchInterval: opened && matches && !terminal ? 2000 : false })
   const save = useMutation({
-    mutationFn: () => saveOta(selection),
+    mutationFn: () => saveOta(snapshot?.asset?.kind === 'standard_cdl' && snapshot.calibration_id
+      ? {...selection, calibration_id:snapshot.calibration_id} : selection),
     onSuccess: record => {
       sessionStorage.setItem(key, record.execution_id)
       setId(record.execution_id)
@@ -75,7 +77,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, channel_reference:snapshot.channel_reference, road_project:snapshot.road_project, test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m, standard_station_id:snapshot.standard_station_id })
+      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, channel_reference:snapshot.channel_reference, road_project:snapshot.road_project, test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m, standard_station_id:snapshot.standard_station_id, calibration_id:snapshot.calibration_id })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
@@ -97,15 +99,17 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
         disabled={!!id || save.isPending || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => { save.reset(); setSelection(previous => field === 'lab_profile_id'
-          ? { ...previous, lab_profile_id: value, chamber_id: null, asset_id: lockChannel ? previous.asset_id : null }
-          : field === 'chamber_id' ? { ...previous, chamber_id: value, asset_id: lockChannel ? previous.asset_id : null } : { ...previous, asset_id: value, channel_reference:null, standard_station_id: null }) }} />)}
+          ? { ...previous, lab_profile_id: value, calibration_id:null, chamber_id: null, asset_id: lockChannel ? previous.asset_id : null }
+          : field === 'chamber_id' ? { ...previous, chamber_id: value, calibration_id:null, asset_id: lockChannel ? previous.asset_id : null } : { ...previous, asset_id: value, calibration_id:null, channel_reference:null, standard_station_id: null }) }} />)}
       {!id && snapshot?.asset?.kind === 'standard_cdl' && <Select label="标准 CDL 发射基站"
         value={selection.standard_station_id ?? snapshot.asset.station_id ?? null}
         data={(snapshot.scenario_snapshot.base_stations ?? []).map(bs => ({value:bs.bs_id,label:bs.name+' · '+bs.antenna_config}))}
         onChange={value=>setSelection(previous=>({...previous,standard_station_id:value}))}/>}
       {!id && <NumberInput label="本次测试区目标场强（V/m，仅记录）" min={0} value={selection.target_field_v_m ?? ''}
         onChange={v=>setSelection(prev=>({...prev,target_field_v_m:typeof v==='number'?v:null}))}/>}
-      <Alert color="orange">本入口使用模拟基站和模拟信道仿真器。模拟样本不参与正式性能判定，真实暗室场、功率与安全停机仍待现场验收。</Alert>
+      {!id && snapshot?.asset?.kind === 'standard_cdl' && !preview.isPlaceholderData && !preview.isError &&
+        <CdlChamberSetup key={[selection.lab_profile_id,selection.chamber_id,selection.asset_id].join('/')} snapshot={snapshot}
+          selectCalibration={calibration_id=>setSelection(previous=>({...previous,calibration_id}))} />}
       {snapshot && <OtaSetup snapshot={snapshot} />}
       {!id && <Button disabled={!snapshot || preview.isFetching || preview.isError || preview.isPlaceholderData} loading={save.isPending} onClick={() => save.mutate()}>保存准备记录</Button>}
       {id && <Text>执行编号 {id} · 服务端状态 {status ? labels[status] : '尚未取得'}</Text>}

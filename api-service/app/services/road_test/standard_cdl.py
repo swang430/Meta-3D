@@ -34,10 +34,15 @@ def verify_ports(chamber, probes):
     if not 8 <= chamber.num_probes <= 64 or chamber.num_polarizations not in (1, 2):
         raise ValueError("标准 CDL 生成器需要 8 至 64 个探头，采用单极化或双极化。")
     positions = []
+    by_angle = {}
     for probe in sorted(probes, key=lambda p: p.probe_number):
         angle = (probe.position["azimuth"], probe.position["elevation"])
-        if angle not in positions:
+        key = ce.probe_angle_key(*angle)
+        if key in by_angle and by_angle[key][0] != angle and chamber.probe_distribution != "ring":
+            raise ValueError(f"输出口 {by_angle[key][1]} 和 {probe.channel_port} 的位置在生成精度内重合，请核对方位角和仰角。")
+        if key not in by_angle:
             positions.append(angle)
+            by_angle[key] = angle, probe.channel_port
     if chamber.probe_distribution == "ring":
         positions = [(i * 360 / chamber.num_probes, 0) for i in range(chamber.num_probes)]
     if len(positions) != chamber.num_probes:
