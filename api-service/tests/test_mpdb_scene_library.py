@@ -91,8 +91,9 @@ def test_project_conditions_distinguish_port_limit_lab_and_missing_calibration(t
     folder = tmp_path / 'data/road-scenes' / source / version
     folder.mkdir(parents=True)
     record = dict(mode='conducted', tx_ports=[0,1], rx_ports=[0,1])
+    raw = json.dumps({'mode': 'conducted', 'direction': 'downlink'}).encode()
     with ZipFile(folder/'project.zip','w') as archive:
-        archive.writestr('manifest.json', b'{}')
+        archive.writestr('manifest.json', raw)
     record['package_sha256'] = projects._file_digest(folder/'project.zip')
     (folder/'scene.json').write_text(json.dumps(record))
     check = project_capabilities(source, version, None, None)
@@ -104,7 +105,7 @@ def test_project_conditions_distinguish_port_limit_lab_and_missing_calibration(t
     (folder/'scene.json').write_text(json.dumps(record))
     monkeypatch.setattr(conducted,'resolve',lambda db, selection:dict(
         scenario_id=selection.scenario_id, scenario_snapshot={'name':'传导道路'},
-        asset={'sha256':hashlib.sha256(b'{}').hexdigest()}, ready=False,reasons=['尚未选择已采用的逐路校准']))
+        asset={'sha256':hashlib.sha256(raw).hexdigest()}, ready=False,reasons=['尚未选择已采用的逐路校准']))
     check = project_capabilities(source, version, lab.id, db)
     assert check['registrations'][0]['ready'] is False
     assert '逐路校准' in check['registrations'][0]['reasons'][0]
@@ -112,10 +113,10 @@ def test_project_conditions_distinguish_port_limit_lab_and_missing_calibration(t
     entries = lab.extra_metadata['vrt_conducted']
     entries[0]['road_project_version'] = 'c' * 64
     assert not project_capabilities(source, version, lab.id, db)['registrations']
-    entries[0].update(kind='asc_manifest', sha256=hashlib.sha256(b'{}').hexdigest())
+    entries[0].update(kind='asc_manifest', sha256=hashlib.sha256(raw).hexdigest())
     monkeypatch.setattr(conducted, 'resolve', lambda db, selection: dict(
         scenario_id=selection.scenario_id, scenario_snapshot={'name':'模拟道路'},
-        asset={'mock_only':True, 'sha256':hashlib.sha256(b'{}').hexdigest()}, ready=True, reasons=[]))
+        asset={'mock_only':True, 'sha256':hashlib.sha256(raw).hexdigest()}, ready=True, reasons=[]))
     entries.append(dict(entries[0], receiver_power=None))
     assert len(project_capabilities(source, version, lab.id, db)['registrations']) == 1
     entries.pop()
@@ -142,7 +143,8 @@ def test_project_simulation_keeps_source_and_playback_clocks_separate(tmp_path, 
     ref = RoadProjectReference(source_sha256='a' * 64, version='b' * 64)
     root = projects._scene_library() / ref.source_sha256 / ref.version
     root.mkdir(parents=True)
-    raw = json.dumps({"header": {"cir_count": 38, "rate_hz": 1}}).encode()
+    raw = json.dumps({"mode": "conducted", "direction": "downlink",
+                      "header": {"cir_count": 38, "rate_hz": 1}}).encode()
     with ZipFile(root / "project.zip", "w") as archive:
         archive.writestr("manifest.json", raw)
     metadata = dict(mode="conducted", direction="downlink", name="道路", source_sha256=ref.source_sha256,
@@ -158,5 +160,5 @@ def test_project_simulation_keeps_source_and_playback_clocks_separate(tmp_path, 
     assert project_playback(ref, "conducted", asset, [{}])["source_duration_s"] == pytest.approx(.8)
     with pytest.raises(ValueError, match="实际采用的播放清单"):
         project_playback(ref, "conducted", dict(asset, sha256="c" * 64), [{}])
-    with pytest.raises(ValueError, match="内容、方向或版本"):
+    with pytest.raises(ValueError, match="模式为传导，本次测试要求OTA"):
         project_playback(ref, "ota", asset, [{}])

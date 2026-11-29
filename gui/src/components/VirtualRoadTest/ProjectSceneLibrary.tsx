@@ -90,7 +90,7 @@ export function ProjectSceneLibrary() {
         nothingFoundMessage="请先在信道工作台生成工程"
         data={(candidates.data ?? []).map(p=>({value:p.project_id,label:projectLabel(p)+' · '+p.project_id}))}/>
       <TextInput label="场景版本名称" maxLength={160} value={name} onChange={e=>setName(e.currentTarget.value)}/>
-      <Button disabled={!chosen || !name.trim()} loading={save.isPending} onClick={()=>save.mutate()}>保存到道路场景库</Button>
+      <Button disabled={!chosen || !name.trim()} loading={save.isPending} onClick={()=>save.mutate()}>保存到场景测试库</Button>
     </Stack></Paper>}
     {error && <Alert color="red">{isAxiosError(error) && typeof error.response?.data?.detail==='string'?error.response.data.detail:error.message}</Alert>}
     {[...grouped].map(([source,versions])=><Paper key={source} withBorder p="md"><Stack gap="xs">

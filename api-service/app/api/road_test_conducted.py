@@ -63,7 +63,7 @@ def _options(db, model):
     if model is Topology:
         query = query.filter(Topology.topology_type == "conducted")
     if model is ChannelAsset:
-        query = query.filter(ChannelAsset.source_type == "vendor_file")
+        query = query.filter(ChannelAsset.source_type == "vendor_file", ChannelAsset.associated_file_path.ilike("%.smu"))
     return [{"id": str(row.id), "name": row.name} for row in query.order_by(model.name, model.id)]
 
 
@@ -253,7 +253,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                    "instrument_path": asset.associated_file_path,
                    "instrument_connection_id": str(asset.instrument_connection_id) if asset.instrument_connection_id else None}
     else:
-        reasons.append("请选择已扫描并保存文件摘要的可播放工程。")
+        reasons.append("请选择已扫描并保存文件摘要的传导 .smu 工程，或登记的传导模拟工程。")
     mapping = []
     if len(matches) != 1 or not summary or matches[0].get("sha256") != summary["sha256"]:
         reasons.append("实验室缺少唯一匹配场景版本、方向、拓扑和工程文件摘要的八路登记。")

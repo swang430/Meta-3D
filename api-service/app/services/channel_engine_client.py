@@ -206,6 +206,7 @@ class HardwarePipelineResult:
     computation_time_ms: float = 0.0
     # PAS 旋转 (GCM 合规性)
     pas_rotation: Optional[PASRotationResult] = None
+    mock_waveform: Optional[bool] = None
 
 
 @dataclass
@@ -436,6 +437,7 @@ class ChannelEngineClient:
             message=f"Generated {total_files} .asc files for [{resp_cdl_name}]",
             cdl_model_name=resp_cdl_name,
             asc_files_path=asc_path,
+            mock_waveform=result_data.get("mock_mode"),
             total_files=total_files,
             calibration_application=result_data.get('calibration_application','control'),
             f64_baseband_power_dbm=control.get("f64_baseband_power_dbm", 0.0),

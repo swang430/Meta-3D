@@ -1376,7 +1376,7 @@ async def _generate_execution_report(execution_id: str, db: Session) -> Executio
                         ))
 
         # Build trajectory from route waypoints if no real trajectory
-        if execution.mode != TestMode.CONDUCTED and not trajectory_data and scenario:
+        if execution.mode not in (TestMode.CONDUCTED, TestMode.OTA) and not trajectory_data and scenario:
             route = get_attr_or_item(scenario, 'route')
             if route:
                 waypoints = get_attr_or_item(route, 'waypoints', [])
@@ -1578,6 +1578,9 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
         record = json.loads((directory / "scene.json").read_text())
     except FileNotFoundError as exc:
         raise HTTPException(404, "道路场景版本不存在") from exc
+    from app.services.road_test.road_project import check_project_mode
+    if record.get("mode") not in ("conducted", "ota"):
+        raise HTTPException(422, "RT 工程缺少有效的传导或 OTA 模式。")
     is_ota = record["mode"] == "ota"
     reasons = []
     registrations = []
@@ -1595,6 +1598,10 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                 raise ValueError("工程包与入库摘要不一致")
             with ZipFile(package) as archive:
                 manifest = archive.read("dynamic/manifest.json" if is_ota else "manifest.json")
+                content = json.loads(manifest)
+                check_project_mode(content, record["mode"])
+                if content.get("direction") != "downlink":
+                    raise ValueError("RT 工程的方向与本次下行测试不符。")
                 manifest_digest = hashlib.sha256(manifest).hexdigest()
         except (ValueError, OSError, KeyError, BadZipFile) as exc:
             reasons.append(f"无法确认已登记工程：{exc}")
@@ -1606,7 +1613,7 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                 if simulated:
                     if entry.get("sha256") != manifest_digest:
                         continue
-                elif is_ota or entry.get("road_project_version") != version:
+                elif entry.get("road_project_version") != version:
                     continue
                 api = ota if is_ota else conducted
                 try:

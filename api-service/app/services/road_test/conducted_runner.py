@@ -363,7 +363,12 @@ async def control(db, row, action):
         selection = Selection.model_validate(selected)
     except ValidationError as exc:
         raise HTTPException(409, "保存的准备记录不完整，请重新准备。") from exc
-    fresh = resolve(db, selection, playback_files=playback_files)
+    kwargs = {}
+    if row.mode == "ota" and (saved.get("asset") or {}).get("kind") == "standard_cdl":
+        kwargs["generation_id"] = saved["asset"].get("generation_id")
+        if not kwargs["generation_id"]:
+            raise HTTPException(409, "标准 CDL 尚未生成，请重新准备。")
+    fresh = resolve(db, selection, playback_files=playback_files, **kwargs)
     if not fresh["ready"] or not _preparation_matches(fresh, saved):
         raise HTTPException(409, "；".join(fresh["reasons"]) or "准备记录已变化，请重新保存。")
     physical = (fresh.get("binding") or {}).get("execution_mode") == "real"

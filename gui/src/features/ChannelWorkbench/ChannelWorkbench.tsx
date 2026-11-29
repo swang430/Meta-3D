@@ -86,7 +86,7 @@ export function ChannelWorkbench() {
     queryKey: ['channel-assets', filter, includeInactive, ownerKey],
     queryFn: () =>
       fetchChannelAssets({
-        sourceType: filter === 'all' || filter === 'rt_dynamic' ? undefined : filter,
+        sourceType: filter === 'all' ? undefined : filter === 'rt_dynamic' ? 'vendor_file' : filter,
         includeInactive,
       }),
   })
@@ -176,8 +176,7 @@ export function ChannelWorkbench() {
             <Group gap="xs"><IconBroadcast size={22} /> 信道工作台</Group>
           </Title>
           <Text size="sm" c="dimmed">
-            统一管理多态信道资产 (ChannelAsset)：标准 3GPP / 自定义 CDL / RT 动态 / 厂商文件。
-            四源统一，供测试例按 source_type 引用注入。
+            在这里管理测试用的标准模型、自定义模型和仪器工程。
           </Text>
         </div>
         <Group gap="sm">
@@ -217,8 +216,8 @@ export function ChannelWorkbench() {
       />
 
       {filter === 'rt_dynamic' && <>
-        <Title order={4}>RT 场景</Title>
-        <Text size="sm">这里引用信道库中的原记录。已有 .smu 可在「厂商文件」中选择「列为 RT 场景」。离线生成的工程包不是已编辑的 .smu。</Text>
+        <Title order={4}>RT 场景的 .smu 工程</Title>
+        <Text size="sm">下表列出已登记为 RT 场景的 .smu。原始射线来自 MPDB；在下方选择传导或空口，生成用于构建 .smu 的 ASC 文件。</Text>
       </>}
       {assetsQuery.isError && <Alert color="red">信道资产读取失败，请刷新后重试。</Alert>}
       <Paper withBorder pos="relative">
@@ -229,7 +228,7 @@ export function ChannelWorkbench() {
               {filter === 'all'
                 ? '暂无信道资产'
                 : `暂无「${SOURCE_LABEL[filter as ChannelSourceType]}」资产`}
-              。点「新建」创建：标准 3GPP / 自定义 CDL（簇）/ RT 动态（多快照射线）/ 厂商文件。
+              {filter === 'rt_dynamic' ? '。可在厂商文件中将已有 .smu 列为 RT 场景。' : '。可以选择新建。'}
             </Text>
           </Box>
         ) : (

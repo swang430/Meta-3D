@@ -21,6 +21,8 @@ from app.db.database import get_db
 from app.models.lab_profile import LabProfile
 from app.models.chamber import ChamberConfiguration
 from app.models.probe import Probe
+from app.models.channel_asset import ChannelAsset
+from app.services.road_test import standard_cdl
 from app.schemas.road_test import TestExecution, TestMode
 from app.services.instrument_hal_service import get_hal_service, is_mock_driver
 from app.services.road_test.vrt_execution_service import vrt_execution_service
@@ -37,6 +39,7 @@ class Selection(BaseModel):
     asset_id: UUID | None = None
     direction: str = 'downlink'
     road_project: RoadProjectReference | None = None
+    standard_station_id: str | None = None
     target_field_v_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
 
@@ -56,7 +59,10 @@ def options(db: Session = Depends(get_db)):
                 key = str(UUID(r['asset_id']))
             except (KeyError, ValueError, TypeError):
                 continue
-            assets[key] = dict(id=key, name=r.get('name') or 'OTA工程', mock_only=True)
+            simulated = r.get("kind") == "ota_manifest"
+            assets[key] = dict(id=key, name=r.get("name") or "OTA 工程", mock_only=simulated)
+    for model in db.query(ChannelAsset).filter_by(is_active=True, source_type="standard_3gpp"):
+        assets[str(model.id)] = dict(id=str(model.id), name="标准 CDL · " + model.name, mock_only=True)
     return dict(labs=[dict(id=str(x.id), name=x.name) for x in labs],
                 chambers=[dict(id=str(x.id), name=x.name) for x in db.query(ChamberConfiguration).all()],
                 assets=list(assets.values()))
@@ -94,10 +100,10 @@ def manifest_asset(registration, playback_files, playback_clock):
                 mock_only=True, kind='ota_manifest', mock_ref='mock-ota:'+digest)
 
 
-def resolve(db, selection, *, playback_files=None):
+def resolve(db, selection, *, playback_files=None, generation_id=None):
     ids = selection.model_dump(mode='json')
     freeze_settings(ids, selection.test_settings)
-    for key in ("road_project", "target_field_v_m"):
+    for key in ("road_project", "target_field_v_m", "standard_station_id"):
         if ids[key] is None:
             ids.pop(key)
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
@@ -117,13 +123,24 @@ def resolve(db, selection, *, playback_files=None):
         reasons.append('所选暗室与实验室实际绑定不一致。')
     if selection.direction != 'downlink':
         reasons.append('当前仅支持下行 OTA 模拟执行；其他方向需要独立资产与验证。')
-    candidates = [r for r in registrations(lab) if all(r.get(k)==ids[k] for k in ('scenario_id','chamber_id','asset_id','direction'))] if lab and lab.is_active else []
+    selected = db.get(ChannelAsset, selection.asset_id) if selection.asset_id else None
+    standard = selected is not None and selected.source_type == "standard_3gpp"
+    if standard and not selected.is_active:
+        reasons.append("所选标准模型已停用。")
+    candidates = [r for r in registrations(lab) if all(r.get(k)==ids[k] for k in ('scenario_id','chamber_id','direction'))
+                  and (r.get('asset_id') == ids['asset_id'] if not standard else r.get("kind") == "ota_manifest")] if lab and lab.is_active else []
+    if standard and selection.road_project:
+        reasons.append("RT 场景测试必须使用对应版本的 OTA 工程；标准 CDL 请从普通场景选择。")
     try:
         candidates = registrations_for_project(selection.road_project, "ota", candidates)
     except (OSError, KeyError, ValueError, BadZipFile) as exc:
         candidates = []
         reasons.append(f"道路工程清单无法核对：{exc}")
     matches = matching_registrations(candidates, snapshot, digest)
+    if standard:
+        # 只复用同一场景与暗室的模拟探头接线和校准范围；不继承其他工程的波形、摘要或时钟。
+        scopes = {scenario_digest([r.get("probe_mapping"), r.get("calibration")]): r for r in matches}
+        matches = list(scopes.values())
     asset, mapping, calibration = None, [], None
     playback = {}
     chamber_snapshot = None
@@ -138,7 +155,31 @@ def resolve(db, selection, *, playback_files=None):
     else:
         reg = matches[0]
 
-        if reg.get('kind') != 'ota_manifest':
+        if standard:
+            model = (selected.payload or {}).get("cdl_model_name")
+            asset = dict(id=str(selected.id), name=selected.name, model=model, kind="standard_cdl",
+                         mock_only=True, links=[], sha256=None)
+            try:
+                asset.update(standard_cdl.model_settings(selected, scenario, selection.standard_station_id))
+            except ValueError as exc:
+                reasons.append(str(exc))
+            if selected.center_frequency_hz is not None:
+                frequency = check_asset_frequency(frequency, selected.center_frequency_hz / 1e6, reasons)
+            if selected.bandwidth_mhz is not None and selected.bandwidth_mhz != network.bandwidth_mhz:
+                reasons.append("本次带宽与标准 CDL 资产登记不符。")
+            if not model or scenario.route.duration_s <= 0:
+                reasons.append("标准模型名称和路线时长必须有效。")
+        elif reg.get('kind') != 'ota_manifest':
+            from app.services.channel_asset_service import _has_verified_smu_project_truth
+            if (selected and selected.is_active and selected.source_type == "vendor_file"
+                    and (selected.associated_file_path or "").lower().endswith(".smu")
+                    and _has_verified_smu_project_truth(selected.payload, selected.associated_file_path, selected.center_frequency_hz)
+                    and selected.payload["smu_project_truth"]["sha256"] == reg.get("sha256")):
+                asset = dict(id=str(selected.id), name=selected.name, instrument_path=selected.associated_file_path,
+                             sha256=reg["sha256"], mock_only=False, kind="vendor_file", links=[])
+                frequency = check_asset_frequency(frequency, selected.center_frequency_hz / 1e6, reasons)
+            else:
+                reasons.append("OTA 设备工程尚未取得与登记一致的 .smu 文件摘要。")
             reasons.append('真实 OTA 执行仍待暗室场、功率和安全停机现场验收。')
         else:
             try:
@@ -189,6 +230,26 @@ def resolve(db, selection, *, playback_files=None):
             reasons.append(f'OTA校准不适用：{exc}')
     if not all(is_mock_driver(get_hal_service().drivers.get(k)) for k in ('baseStation','channelEmulator')):
         reasons.append('当前 OTA 工程和校准仅限模拟，基站和信道仿真器必须同时使用模拟驱动。')
+    if standard and asset and chamber:
+        chamber_snapshot.update(num_probes=chamber.num_probes, num_polarizations=chamber.num_polarizations,
+                                probe_distribution=chamber.probe_distribution, chamber_radius_m=chamber.chamber_radius_m)
+        ports = {r["output_port"] for r in mapping}
+        if ports != set(range(1, chamber.num_probes * chamber.num_polarizations + 1)):
+            reasons.append("探头映射与标准 CDL 合成使用的暗室输出端口不一致。")
+        if not reasons:
+            try:
+                standard_cdl.verify_ports(chamber, probes)
+            except ValueError as exc:
+                reasons.append(str(exc))
+        if generation_id and not reasons:
+            try:
+                links, playback, directory = standard_cdl.read_waveforms(
+                    generation_id, asset["model"], frequency * 1e6, ports, asset["tx_count"])
+                asset.update(links=links, generation_id=generation_id, sha256=scenario_digest(links))
+                if playback_files is not None:
+                    playback_files["directory"] = str(directory)
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                reasons.append(f"标准 CDL 波形无法核对：{exc}")
     if selection.road_project:
         try:
             playback = project_playback(selection.road_project, "ota", asset, matches)
@@ -230,6 +291,19 @@ def prepare(selection: Selection, db: Session=Depends(get_db)):
 
 
 @router.post('/executions',response_model=TestExecution,status_code=201)
-def create(selection: Selection,db: Session=Depends(get_db)):
-    row=vrt_execution_service.create(db,mode=TestMode.OTA,scenario_id=selection.scenario_id,ota_setup=resolve(db,selection))
+async def create(selection: Selection,db: Session=Depends(get_db)):
+    setup = resolve(db, selection)
+    if setup["ready"] and (setup["asset"] or {}).get("kind") == "standard_cdl":
+        try:
+            generation_id = await standard_cdl.generate(db, setup)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        db.expire_all()
+        current = resolve(db, selection)
+        if current != setup:
+            raise HTTPException(409, "生成期间模型或测试条件已变化，请重新准备。")
+        setup = resolve(db, selection, generation_id=generation_id)
+        if not setup["ready"]:
+            raise HTTPException(409, "；".join(setup["reasons"]))
+    row=vrt_execution_service.create(db,mode=TestMode.OTA,scenario_id=selection.scenario_id,ota_setup=setup)
     return vrt_execution_service.to_test_execution(row)

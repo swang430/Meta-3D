@@ -19,7 +19,7 @@ const labels: Record<ExecutionStatus, string> = {
   paused: '已暂停', stopped: '已停止', failed: '执行失败', completed: '执行完成',
 }
 const fields = [
-  ['实验室', 'labs', 'lab_profile_id'], ['接线方案', 'topologies', 'topology_id'], ['可播放工程', 'assets', 'asset_id'],
+  ['实验室', 'labs', 'lab_profile_id'], ['接线方案', 'topologies', 'topology_id'], ['信道工程', 'assets', 'asset_id'],
 ] as const
 
 export function ConductedExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution }: {
