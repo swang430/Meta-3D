@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/channel-assets/standard-cdl-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Standard Conducted */
+        post: operations["generate_standard_conducted_api_v1_channel_assets_standard_cdl_projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel-assets/standard-cdl-projects/{source}/{version}/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Standard Conducted */
+        get: operations["download_standard_conducted_api_v1_channel_assets_standard_cdl_projects__source___version__package_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/road-test/conducted/wiring": {
         parameters: {
             query?: never;
@@ -3914,6 +3948,60 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** StandardConductedRequest */
+        StandardConductedRequest: {
+            /** Name */
+            name: string;
+            /** Delay Spread Ns */
+            delay_spread_ns: number;
+            /** Speed Kmh */
+            speed_kmh: number;
+            /** Duration S */
+            duration_s: number;
+            /** Seed */
+            seed: number;
+        };
+        /** StandardConductedScene */
+        StandardConductedScene: {
+            /** Name */
+            name: string;
+            /** Source Kind */
+            source_kind: string;
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Version */
+            version: string;
+            /** Package Sha256 */
+            package_sha256: string;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Mode */
+            mode: string;
+            /** Direction */
+            direction: string;
+            /** Tx Ports */
+            tx_ports: number[];
+            /** Rx Ports */
+            rx_ports: number[];
+            /** Carrier Hz */
+            carrier_hz: number;
+            /** Response Count */
+            response_count: number;
+            /** Time Source */
+            time_source: string;
+            /** Model Settings */
+            model_settings: {
+                [key: string]: unknown;
+            };
+        };
         TestChannelReference: {
             /**
              * Kind
@@ -9615,6 +9703,71 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    generate_standard_conducted_api_v1_channel_assets_standard_cdl_projects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandardConductedRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardConductedScene"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_standard_conducted_api_v1_channel_assets_standard_cdl_projects__source___version__package_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     conducted_wiring_api_v1_road_test_conducted_wiring_post: {
         parameters: {
             query?: never;

@@ -68,10 +68,13 @@ def _options(db, model):
     return [{"id": str(row.id), "name": row.name} for row in query.order_by(model.name, model.id)]
 
 
-def mock_asset(directory: Directory, name: str, *, playback_clock: dict | None = None):
+def mock_asset(directory: Directory, name: str, *, playback_clock: dict | None = None,
+               standalone_selection: bool = False):
     raw = (directory / "manifest.json").read_bytes()
     manifest = json.loads(raw)
     links = manifest["links"]
+    if standalone_selection and manifest.get("source_kind") == "standard_cdl_conducted":
+        raise ValueError("这份清单来自标准 CDL 传导工程，请从测试信道目录选择对应工程版本，以核对原包和子径依据。")
     if manifest.get("mode") != "conducted" or manifest.get("direction") != "downlink" or len(links) != 8:
         raise ValueError("清单必须包含下行传导的八路文件。")
     seen = set()
@@ -304,9 +307,15 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         topology_ready = False
     elif not topology_ready:
         reasons.append("请先验证所选传导接线方案并处理端口冲突。")
-    registration_key = {key: ids[key] for key in ("scenario_id", "direction", "topology_id", "asset_id")}
+    registration_key = {key: ids[key] for key in ("scenario_id", "direction", "topology_id")}
     candidates = [entry for entry in _registrations(lab)
                   if all(entry.get(key) == value for key, value in registration_key.items())]
+    try:
+        candidates = registrations_for_project(selection.road_project, "conducted", candidates)
+    except (OSError, KeyError, ValueError, TypeError, BadZipFile) as exc:
+        candidates = []
+        reasons.append(f"道路工程清单无法核对：{exc}")
+    candidates = [r for r in candidates if r.get("asset_id") == ids["asset_id"]]
     asset = db.get(ChannelAsset, selection.asset_id) if selection.asset_id else None
     manifest_selected = selection.channel_reference and selection.channel_reference.kind in ("asc_manifest", "ota_manifest")
     if manifest_selected:
@@ -327,11 +336,6 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             raise HTTPException(409, str(exc)) from exc
         if not candidates and lab and selection.topology_id:
             reasons.append("所选模拟清单与该实验室的文件摘要或场景登记不匹配，请更换清单或核对登记。")
-    try:
-        candidates = registrations_for_project(selection.road_project, "conducted", candidates)
-    except (OSError, KeyError, ValueError, BadZipFile) as exc:
-        candidates = []
-        reasons.append(f"道路工程清单无法核对：{exc}")
     matches = matching_registrations(candidates, scenario_snapshot, scenario_sha256)
     if candidates and not matches:
         reasons.append("场景工作条件已变化，或旧登记缺少可核对的场景原文，请重新核对并登记。")
@@ -341,7 +345,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     if mock_registration:
         try:
             summary = mock_asset(Directory(mock_registration["manifest_dir"]), mock_registration["name"],
-                                 playback_clock=None if selection.road_project else playback)
+                                 playback_clock=None if selection.road_project else playback,
+                                 standalone_selection=selection.road_project is None)
             frequency = check_asset_frequency(frequency, summary.pop("carrier_mhz"), reasons)
             summary["id"] = ids["asset_id"]
             if playback_files is not None:

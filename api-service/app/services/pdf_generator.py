@@ -1387,10 +1387,19 @@ class PDFGenerator:
             if road:
                 details.append(f"道路工程 {playback.get('project_name') or '未知'}，版本 {road.get('version') or '未知'}")
                 details.append(f"工程包 SHA-256 {playback.get('package_sha256') or '未知'}")
-                frames = playback.get("source_frames")
-                details.append(f"工程登记的源帧数 {frames} 帧" if frames is not None else "工程登记的源帧数未知")
-                span = playback.get("source_duration_s")
-                details.append(f"源轨迹时长 {span} 秒" if span is not None else "源轨迹时长未核验")
+                if playback.get("source_kind") == "standard_cdl_conducted":
+                    model = playback["model_settings"]
+                    if not model.get("ray_angles"):
+                        details.append("历史工程未记录生成时的子径偏移表，无法从原包复核该表。")
+                    details.extend([f"标准 CDL-C 端口信道：{model['standard']}；下行四发两收，仅模拟播放。",
+                                    f"目标均方根时延扩展 {model['delay_spread_ns']} ns（{model['delay_spread_source']}）；"
+                                    f"车速 {model['speed_kmh']} km/h，工程时长 {model['duration_s']} 秒，随机种子 {model['seed']}。",
+                                    f"每路 {playback['response_count']} 个响应，更新率 {playback['rate_hz']} Hz。{model['power_reference']}。"])
+                else:
+                    frames = playback.get("source_frames")
+                    details.append(f"工程登记的源帧数 {frames} 帧" if frames is not None else "工程登记的源帧数未知")
+                    span = playback.get("source_duration_s")
+                    details.append(f"源轨迹时长 {span} 秒" if span is not None else "源轨迹时长未核验")
             if playback:
                 details.append(f"计划从 {playback.get('start_s', '未知')} 秒开始，播放 {playback.get('duration_s', '未知')} 秒")
             if network:

@@ -75,8 +75,36 @@ def registrations_for_project(ref, mode, candidates):
     if manifest.get("direction") != "downlink":
         raise ValueError("RT 波形清单的方向与下行测试不符。")
     digest = hashlib.sha256(raw).hexdigest()
+    if scene.get("source_kind") == "standard_cdl_conducted" or manifest.get("source_kind") == "standard_cdl_conducted":
+        return standard_port_wiring(scene, manifest, directory, digest, candidates)
     return [entry for entry in candidates if
             (entry.get("sha256") == digest if entry.get("kind") == kind else entry.get("road_project_version") == ref.version)]
+
+
+def standard_port_wiring(scene, manifest, directory, digest, candidates):
+    """只复用已登记的模拟接线；未写实验室，也不转移另一工程的电平、校准或设备路径。"""
+    from app.api.standard_cdl_projects import source_digest
+
+    if (scene.get("source_kind") != "standard_cdl_conducted" or manifest.get("source_kind") != scene["source_kind"]
+            or manifest.get("mode") != "conducted" or manifest.get("direction") != "downlink"
+            or scene["version"] != directory.name or scene["package_sha256"] != directory.name
+            or scene["source_sha256"] != directory.parent.name or source_digest(manifest["model_settings"]) != directory.parent.name
+            or scene["model_settings"] != manifest["model_settings"]):
+        raise ValueError("标准传导工程的来源、模型设定或版本与清单不一致。")
+    if not isinstance(manifest["model_settings"].get("ray_angles"), dict):
+        raise ValueError("历史工程未记录生成时采用的标准子径偏移表；仍可下载原包或查看原报告，请重新生成工程后再测试。")
+    keep = ("scenario_id", "scenario_sha256", "scenario_version", "reference_scenario",
+            "direction", "topology_id", "topology_sha256", "port_mapping")
+    matches = []
+    for entry in candidates:
+        if entry.get("kind") != "asc_manifest" or entry.get("direction") != "downlink":
+            continue
+        resolved = {k:entry[k] for k in keep if k in entry}
+        resolved.update(kind="asc_manifest", asset_id=scene["project_id"], name=scene["name"],
+                        manifest_dir=str(directory/"waveforms"), sha256=digest)
+        if resolved not in matches:
+            matches.append(resolved)
+    return matches
 
 
 def project_playback(ref, mode, asset, registrations):
@@ -106,7 +134,14 @@ def project_playback(ref, mode, asset, registrations):
             raw = archive.read(member)
         if hashlib.sha256(raw).hexdigest() != asset["sha256"]:
             raise ValueError("实际采用的播放清单与所选工程不符")
-        evidence.update(manifest_clock(json.loads(raw)))
+        manifest = json.loads(raw)
+        if scene.get("source_kind") == "standard_cdl_conducted" or manifest.get("source_kind") == "standard_cdl_conducted":
+            standard_port_wiring(scene, manifest, directory, asset["sha256"], [])
+            evidence.update(source_kind=manifest["source_kind"], model_settings=manifest["model_settings"],
+                            response_count=manifest["header"]["cir_count"], rate_hz=manifest["header"]["rate_hz"])
+        evidence.update(manifest_clock(manifest))
+    elif scene.get("source_kind") == "standard_cdl_conducted":
+        raise ValueError("标准传导波形仅可用于模拟测试，不是已加载的设备工程。")
     elif registrations[0].get("road_project_version") != ref.version:
         raise ValueError("设备工程登记未对应所选道路版本")
     return evidence

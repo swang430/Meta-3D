@@ -12,7 +12,9 @@ export interface Project {
   mode: 'ota' | 'conducted'
   tx_ports: number[]
   rx_ports: number[]
-  source_frames: number
+  source_frames?: number
+  source_kind?: 'standard_cdl_conducted'
+  response_count?: number
 }
 export interface Scene extends Project {
   version: string
@@ -29,7 +31,8 @@ export function clockLabel(source: string | null) {
   return '时间来源：' + source
 }
 export function projectLabel(p: Project) {
-  return (p.mode === 'ota' ? '空口' : '传导') + ' · ' + p.tx_ports.length + ' 发 ' + p.rx_ports.length + ' 收 · ' + p.source_frames + ' 个源帧'
+  return (p.mode === 'ota' ? '空口' : '传导') + ' · ' + p.tx_ports.length + ' 发 ' + p.rx_ports.length + ' 收 · ' +
+    (p.source_kind==='standard_cdl_conducted' ? p.response_count+' 个生成响应' : p.source_frames+' 个源帧')
 }
 interface Conditions {
   reasons: string[]
@@ -48,7 +51,7 @@ export function ProjectPreparation({scene, initiallyExpanded=false, scenarioId, 
   const registrations = check.data?.registrations.filter(r=>!scenarioId || r.scenario_id===scenarioId)
   return <Stack gap="xs">
     <Button variant="light" onClick={()=>expand(!expanded)}>{expanded?'收起准备条件':'准备测试'}</Button>
-    {chosen && "topology_id" in chosen && <ConductedExecutionModal opened lockChannel channelName={scene.name + " · MPDB 工程"} onViewExecution={onViewExecution && (id=>onViewExecution(id,chosen.scenario_id))} onClose={()=>configure(null)} initialSelection={chosen} scenario={{id:chosen.scenario_id,name:scene.name}}/>}
+    {chosen && "topology_id" in chosen && <ConductedExecutionModal opened lockChannel channelName={scene.name + (scene.source_kind==='standard_cdl_conducted'?' · 标准 CDL 传导工程':' · MPDB 工程')} onViewExecution={onViewExecution && (id=>onViewExecution(id,chosen.scenario_id))} onClose={()=>configure(null)} initialSelection={chosen} scenario={{id:chosen.scenario_id,name:scene.name}}/>}
     {chosen && "chamber_id" in chosen && <OtaExecutionModal opened lockChannel channelName={scene.name + " · MPDB 工程"} onViewExecution={onViewExecution && (id=>onViewExecution(id,chosen.scenario_id))} onClose={()=>configure(null)} initialSelection={chosen} scenario={{id:chosen.scenario_id,name:scene.name}}/>}
     {expanded && <>
       <Text>{scene.mode==='ota'?'辐射测试 · 当前仅支持模拟硬件':'传导测试 · 核对实验室登记后确定播放方式'}</Text>

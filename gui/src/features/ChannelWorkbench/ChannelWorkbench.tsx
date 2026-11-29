@@ -35,6 +35,7 @@ import { MpdbPurposePanel } from './MpdbPurposePanel'
 import { MpdbBudgetPanel } from './MpdbBudgetPanel'
 import { MpdbComparisonPanel } from './MpdbComparisonPanel'
 import { MpdbProjectPanel } from './MpdbProjectPanel'
+import { StandardConductedPanel } from './StandardConductedPanel'
 import { ImtBundlePanel } from './ImtBundlePanel'
 import { ClusterVerificationPanel } from './ClusterVerificationPanel'
 import { ClusterResponsePanel } from './ClusterResponsePanel'
@@ -326,6 +327,7 @@ export function ChannelWorkbench() {
         {viewing && <AssetDetail asset={viewing} />}
       </Modal>
 
+      <div hidden={filter !== 'standard_3gpp'}><StandardConductedPanel /></div>
       <div hidden={filter !== 'rt_dynamic'}>
       <MpdbProjectPanel />
       <details>
