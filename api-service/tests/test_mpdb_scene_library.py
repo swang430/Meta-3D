@@ -1,14 +1,48 @@
 import hashlib
 import json
+import lzma
 from app.config import settings
 import shutil
 from uuid import uuid4
 from zipfile import ZipFile
+import zlib
+import pytest
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import mpdb_projects as projects
+
+
+@pytest.mark.parametrize("failure", [zlib.error, lzma.LZMAError, RuntimeError, NotImplementedError])
+def test_unreadable_manifest_does_not_hide_other_projects(tmp_path, monkeypatch, failure):
+    folder = tmp_path / str(uuid4())
+    folder.mkdir()
+    (folder / "timing.json").write_text(json.dumps(dict(tx_ports=[0], rx_ports=[0], frame_ids=[0])))
+    broken, healthy = sorted(folder / f"{uuid4()}.zip" for _ in range(2))
+    for path in (broken, healthy):
+        with ZipFile(path, "w") as archive:
+            archive.writestr("manifest.json", '{"header":{"carrier_hz":2000000000}}')
+    read = ZipFile.read
+    def read_manifest(archive, filename):
+        if archive.filename == str(broken):
+            raise failure("无法解码清单")
+        return read(archive, filename)
+    monkeypatch.setattr(ZipFile, "read", read_manifest)
+    errors = []
+    row, = projects._generated_scenes(errors, tmp_path)
+    assert row["project_id"] == healthy.stem and row["carrier_hz"] == 2e9
+    assert len(errors) == 1 and str(broken) in errors[0] and "无法解码清单" in errors[0]
+
+
+def test_generated_project_keeps_unusable_carrier_unknown(tmp_path):
+    folder = tmp_path / str(uuid4())
+    folder.mkdir()
+    (folder / "timing.json").write_text(json.dumps(dict(tx_ports=[0], rx_ports=[0], frame_ids=[0])))
+    with ZipFile(folder / f"{uuid4()}.zip", "w") as archive:
+        archive.writestr("manifest.json", '{"header":{"carrier_hz":1e500}}')
+    row, = projects._generated_scenes([], tmp_path)
+    assert row["carrier_hz"] is None
 
 
 def test_scene_reference_survives_workbench_cleanup_and_rejects_wrong_file(tmp_path, monkeypatch):

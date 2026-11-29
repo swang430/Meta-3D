@@ -12,7 +12,7 @@ from typing import Annotated, Optional
 from pydantic import PlainSerializer
 
 
-def _serialize_utc(dt: Optional[datetime]) -> Optional[str]:
+def serialize_utc(dt: Optional[datetime]) -> Optional[str]:
     if dt is None:
         return None
     if dt.tzinfo is None:
@@ -24,5 +24,5 @@ def _serialize_utc(dt: Optional[datetime]) -> Optional[str]:
 
 UTCDateTime = Annotated[
     datetime,
-    PlainSerializer(_serialize_utc, return_type=str, when_used="json"),
+    PlainSerializer(serialize_utc, return_type=str, when_used="json"),
 ]

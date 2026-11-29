@@ -7,12 +7,32 @@ import { fetchScenarios } from '../../api/roadTestService'
 import { ConductedWiring } from './ConductedWiring'
 import { ConductedExecutionModal } from './ConductedExecutionModal'
 import { OtaExecutionModal } from './OtaExecutionModal'
-import { ProjectPreparation, type Scene } from './ProjectPreparation'
+import { ProjectPreparation, type Project, type Scene } from './ProjectPreparation'
 
 import { useTestChannelLibrary, type Channel, type Kind, type Mode } from './useTestChannelLibrary'
 const kinds: Record<Kind, string> = { cdl: '标准 CDL', standard_cdl_conducted:'标准 CDL 传导工程', smu: '已登记的 .smu', mpdb: 'MPDB 工程', manifest:'实验室模拟清单' }
 const modes = { conducted: '传导', ota: 'OTA' }
 const keyOf = (c: Channel) => c.kind + ':' + c.id + (c.kind === 'manifest' ? ':' + c.modes[0] + ':' + c.sha256 : c.kind === 'smu' ? ':' + (c.sha256 || '') : '')
+
+function utcTime(value?: string | null) {
+  if (!value || !/(Z|[+-]\d\d:\d\d)$/i.test(value)) return null
+  const date = new Date(value)
+  return Number.isFinite(date.valueOf()) ? date.toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : null
+}
+
+function projectOption(name: string, project: Project) {
+  const frequency = project.carrier_hz
+  const delay = project.model_settings?.delay_spread_ns
+  const generated = utcTime(project.generated_at)
+  const modified = utcTime(project.package_modified_at)
+  return [name, modes[project.mode], project.project_id.slice(0, 8),
+    typeof frequency === 'number' && Number.isFinite(frequency) && frequency > 0 ? '载频 ' + frequency / 1e9 + ' GHz' : '载频未记录',
+    project.source_kind !== 'standard_cdl_conducted' ? '时延扩展无单一模型设定'
+      : typeof delay === 'number' && Number.isFinite(delay) && delay > 0 ? '时延扩展 ' + delay + ' ns' : '时延扩展未记录',
+    generated ? '首次生成时间 ' + generated : '生成时间未记录',
+    !generated && (modified ? '本机文件修改时间 ' + modified : '本机文件修改时间不可用'),
+  ].filter(Boolean).join(' · ')
+}
 
 export type Choice = {mode:Mode; id:string|null; scenarioId:string|null}
 function limitations(channel:Channel, mode:Mode) {
@@ -57,7 +77,7 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
   }})
   const error = channels.error || scenarios.error || archive.error
   const groups = Object.entries(kinds).map(([kind, label]) => {
-    const items = (channels.data?.channels || []).filter(c => c.kind === kind).map(c => ({value:keyOf(c), label:c.project ? c.name + ' · ' + modes[c.project.mode] + ' · ' + c.project.project_id.slice(0, 8) : c.kind==='manifest' ? c.name+' · '+modes[c.modes[0]]+' · '+c.sha256?.slice(0,8) : c.name}))
+    const items = (channels.data?.channels || []).filter(c => c.kind === kind).map(c => ({value:keyOf(c), label:c.project ? projectOption(c.name,c.project) : c.kind==='manifest' ? c.name+' · '+modes[c.modes[0]]+' · '+c.sha256?.slice(0,8) : c.name}))
     return {group:label + '（' + items.length + '）', items}
   })
   const issues = selected ? limitations(selected,mode) : []

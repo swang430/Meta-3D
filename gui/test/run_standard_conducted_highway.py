@@ -1,6 +1,8 @@
 """用可见 Chrome 对实开工作台验收。分段可单独运行，避免因报告断言重复启动执行。"""
 import argparse
+from datetime import datetime
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -39,7 +41,7 @@ def main():
             else:
                 scene = json.loads((out/"scene.json").read_text())
                 manifest = json.loads((out/"manifest-verified.json").read_text())
-                dialog = select_highway(page, scene, args.lab_name)
+                dialog = select_highway(page, scene, args.lab_name, out/"01-channel-picker.png")
                 page.screenshot(path=str(out/"02-preparation.png"))
                 record, report, receipt, download = run_and_archive(page, dialog, scene, manifest["links"], args.lab_id)
                 for name, data in (("execution", record), ("report", report), ("archive", receipt)):
@@ -51,6 +53,16 @@ def main():
                 assert scene["package_sha256"] in compact and "300.0ns" in compact
                 assert scene["model_settings"]["delay_spread_source"] in compact
                 assert all(link["sha256"] in compact for link in manifest["links"])
+                archived = page.request.get("http://localhost:5173/api/v1/reports/" + receipt["id"])
+                assert archived.ok
+                metadata = archived.json()
+                assert metadata["road_test_execution_id"] == record["execution_id"]
+                stamp = re.search(r"归档时间[（(]UTC[）)][:：](\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)", compact)
+                assert stamp, text[:220]
+                assert datetime.fromisoformat(stamp[1].replace("Z", "+00:00")) == datetime.fromisoformat(
+                    metadata["generated_at"].replace("Z", "+00:00")), (stamp[1], metadata["generated_at"])
+                save("archive-clock.json", {"pdf_time": stamp[1], "stored_time": metadata["generated_at"],
+                                            "execution": record["execution_id"], "archive": receipt["id"]})
                 page.screenshot(path=str(out/"03-archive.png"))
         except Exception:
             page.screenshot(path=str(out/(args.phase+"-error.png")))

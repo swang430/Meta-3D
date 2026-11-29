@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import zipfile
+from datetime import datetime, timezone
 from uuid import uuid4
 
 import numpy as np
@@ -93,9 +94,11 @@ def test_publishing_rejects_truncated_asc_even_with_matching_checksum(tmp_path):
 def test_standard_port_project_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(mpdb_projects, "channel_data_root", lambda: tmp_path)
     client = TestClient(app)
+    before = datetime.now(timezone.utc)
     response = client.post(URL, json=ARGS)
     assert response.status_code == 201, response.text
     scene = response.json()
+    assert before <= datetime.fromisoformat(scene["generated_at"]) <= datetime.now(timezone.utc)
     assert "source_frames" not in scene and scene["source_kind"] == "standard_cdl_conducted"
     directory = tmp_path / "road-scenes" / scene["source_sha256"] / scene["version"]
     package = directory / "project.zip"
@@ -119,6 +122,16 @@ def test_standard_port_project_roundtrip(tmp_path, monkeypatch):
     assert client.get(f"{URL}/{scene['source_sha256']}/{scene['version']}/package").content == package.read_bytes()
     again = client.post(URL, json=ARGS)
     assert again.status_code == 201 and again.json()["version"] == scene["version"]
+    assert again.json()["generated_at"] == scene["generated_at"]
+    # 模拟同一版本在旧系统首次生成：重算不能改变包、补填时间或改写旧登记。
+    path = directory / "scene.json"
+    legacy = json.loads(path.read_text())
+    del legacy["generated_at"]
+    path.write_text(json.dumps(legacy))
+    old_record = path.read_bytes()
+    repeated = client.post(URL, json=ARGS)
+    assert repeated.status_code == 201 and repeated.json()["generated_at"] is None
+    assert path.read_bytes() == old_record and mpdb_projects._file_digest(package) == scene["version"]
 
 
 @pytest.mark.skipif(not os.getenv("CHANNEL_ENGINE_PATH"), reason="需要独立安装的 ChannelEgine")

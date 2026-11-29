@@ -982,7 +982,6 @@ async def _archive_execution_report(execution_id: str, db: Session):
         content_data[VRT_ARCHIVE_TRUST_FIELD] = VRT_ARCHIVE_TRUST_SCHEMA_VERSION
         
         # 3. Create TestReport entry
-        from datetime import datetime, timezone
         import uuid
         
         report_kind = "数字孪生模拟报告" if report_data.mode == TestMode.DIGITAL_TWIN else "虚拟路测报告"
@@ -1015,7 +1014,7 @@ async def _archive_execution_report(execution_id: str, db: Session):
                 # no artifact.
                 status=ReportStatus.PENDING,
                 generated_by="System (Auto-Archive)",
-                generated_at=datetime.now(timezone.utc),
+                generated_at=report_data.generated_at,
                 content_data=content_data,
                 road_test_execution_id=execution_id,
                 # Metadata
@@ -1451,7 +1450,7 @@ async def _generate_execution_report(execution_id: str, db: Session) -> Executio
             # NEW: Logs (from execution_logs JSONB column)
             logs=row.execution_logs or [],
             # Metadata
-            generated_at=datetime.now(),
+            generated_at=_utcnow(),
             notes=execution.notes
         )
 

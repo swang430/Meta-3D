@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import datetime, timezone
 from app.config import settings
 import os
 from uuid import uuid4
@@ -65,14 +66,23 @@ def test_saved_and_generated_project_listed_once_after_working_directory_changes
     broken.mkdir()
     (broken / "timing.json").write_text("null")
     os.utime(folder, (1,1))
+    os.utime(folder / f"{project}.zip", (100,100))
     monkeypatch.chdir(tmp_path)
     assert len(rows()) == 1 and rows()[0]["project"]["project_id"] == str(project)
+    candidate = rows()[0]["project"]
+    assert candidate["carrier_hz"] == 2e9 and candidate.get("generated_at") is None
+    assert datetime.fromisoformat(candidate["package_modified_at"]) == datetime.fromtimestamp(100, timezone.utc)
     saved = mpdb_projects.register_scene(source,project,mpdb_projects.SceneName(name="固定版本"))
     assert saved["source_times_s"] is None
     assert [(r["name"],r["modes"]) for r in rows()] == [("固定版本",["conducted"])]
     archived = mpdb_projects._scene_library() / saved["source_sha256"] / saved["version"] / "project.zip"
+    os.utime(archived, (101,101))
+    listed = rows()[0]["project"]
+    assert listed.get("generated_at") is None
+    assert datetime.fromisoformat(listed["package_modified_at"]) == datetime.fromtimestamp(101, timezone.utc)
     archived.unlink()
     assert rows()[0]["reason"] == "已保存的工程文件缺失。"
+    assert rows()[0]["project"].get("package_modified_at") is None
     mpdb_projects.register_scene(source, project, mpdb_projects.SceneName(name="固定版本"))
     assert rows()[0]["reason"] is None
     assert mpdb_projects._file_digest(archived) == saved["package_sha256"]
