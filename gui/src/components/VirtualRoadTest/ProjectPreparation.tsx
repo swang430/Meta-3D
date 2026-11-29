@@ -15,6 +15,10 @@ export interface Project {
   source_frames?: number
   source_kind?: 'standard_cdl_conducted'
   response_count?: number
+  carrier_hz?: number | null
+  model_settings?: {delay_spread_ns?: number | null}
+  generated_at?: string | null
+  package_modified_at?: string | null
 }
 export interface Scene extends Project {
   version: string

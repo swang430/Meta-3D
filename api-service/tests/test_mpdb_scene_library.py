@@ -11,6 +11,16 @@ from fastapi.testclient import TestClient
 from app.api import mpdb_projects as projects
 
 
+def test_generated_project_keeps_unusable_carrier_unknown(tmp_path):
+    folder = tmp_path / str(uuid4())
+    folder.mkdir()
+    (folder / "timing.json").write_text(json.dumps(dict(tx_ports=[0], rx_ports=[0], frame_ids=[0])))
+    with ZipFile(folder / f"{uuid4()}.zip", "w") as archive:
+        archive.writestr("manifest.json", '{"header":{"carrier_hz":1e500}}')
+    row, = projects._generated_scenes([], tmp_path)
+    assert row["carrier_hz"] is None
+
+
 def test_scene_reference_survives_workbench_cleanup_and_rejects_wrong_file(tmp_path, monkeypatch):
     source, project = uuid4(), uuid4()
     pending = tmp_path / "workbench"

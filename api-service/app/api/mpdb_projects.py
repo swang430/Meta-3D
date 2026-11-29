@@ -5,8 +5,10 @@ import hashlib
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 import signal
+import stat
 import shutil
 import subprocess
 import sys
@@ -388,6 +390,10 @@ def build_project(source_id: UUID, params: BuildParameters):
                     if isinstance(document, dict):
                         result[key] = document
             package = shutil.make_archive(str(stage / "package"), "zip", output)
+            # 生成记录在包外，不改变任何工程内容或版本摘要。先发布记录，再使包可见。
+            stamp = stage / "generated-at"
+            stamp.write_text(datetime.now(timezone.utc).isoformat(), encoding="ascii")
+            stamp.replace(folder / f"{ident}.generated-at")
             Path(package).replace(folder / f"{ident}.zip")
             return result
         except subprocess.TimeoutExpired as exc:
@@ -799,6 +805,26 @@ def _file_digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _generated_at(package):
+    try:
+        stamp = datetime.fromisoformat(package.with_suffix(".generated-at").read_text(encoding="ascii"))
+    except FileNotFoundError:
+        return None  # 旧包没有首次生成记录。登记时间和文件时间均不是它的替代值。
+    if stamp.tzinfo is None:
+        raise ValueError("工程生成时间缺少时区")
+    return stamp.astimezone(timezone.utc).isoformat()
+
+
+def _package_modified_at(package):
+    try:
+        info = package.stat()
+    except FileNotFoundError:
+        return None
+    if stat.S_ISREG(info.st_mode):
+        return datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat()
+    return None
+
+
 @router.post("/{source_id}/{project_id}/scene")
 def register_scene(source_id: UUID, project_id: UUID, request: SceneName):
     """从已生成的包登记一个持久版本。来源摘要相同的版本归入同一道路场景。"""
@@ -972,7 +998,7 @@ def archive_scene(folder, source_id, project_id, name, *, keep_existing_name=Fal
                           source_frames=len(timing["frame_ids"]), carrier_hz=manifest["header"]["carrier_hz"],
                           time_source=clock.get("time_source"),
                           source_times_s=clock.get("source_times_s"), package_sha256=package_digest,
-                          source_id=str(source_id), project_id=str(project_id))
+                          source_id=str(source_id), project_id=str(project_id), generated_at=_generated_at(package))
             (stage / "scene.json").write_text(json.dumps(record, ensure_ascii=False))
             target = root / source / key
             target.parent.mkdir(exist_ok=True)
@@ -982,7 +1008,7 @@ def archive_scene(folder, source_id, project_id, name, *, keep_existing_name=Fal
                 if not (target / "scene.json").is_file():
                     raise
             saved = json.loads((target / "scene.json").read_text())
-            if any(saved.get(k) != record[k] for k in record if k not in ("source_id", "project_id", "name")):
+            if any(saved.get(k) != record[k] for k in record if k not in ("source_id", "project_id", "name", "generated_at")):
                 raise ValueError("已有登记与核对过的工程身份不一致")
             installed = target / "project.zip"
             if not installed.exists() and archived.is_file():
@@ -1042,11 +1068,12 @@ def _saved_scenes(errors):
             UUID(record["project_id"])
             if record["version"] != path.parent.name or record["source_sha256"] != path.parent.parent.name:
                 raise ValueError("目录与来源不一致")
+            record["package_modified_at"] = _package_modified_at(folder / "project.zip")
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             errors.append(f"无法读取场景版本 {path}：{exc}")
             logger.error("道路场景登记损坏：%s (%s)", path, exc)
             continue
-        record["available"] = (path.parent / "project.zip").is_file()
+        record["available"] = record["package_modified_at"] is not None
         rows.append(record)
     return rows
 
@@ -1090,17 +1117,25 @@ def _generated_scenes(errors, root):
             try:
                 with zipfile.ZipFile(package) as archive:
                     names = archive.namelist()
-            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                    if "manifest.json" in names:
+                        mode, filename = "conducted", "manifest.json"
+                    elif {"baseline/manifest.json", "dynamic/manifest.json"}.issubset(names):
+                        mode, filename = "ota", "dynamic/manifest.json"
+                    else:
+                        raise ValueError("未包含传导或 OTA 工程清单")
+                    if archive.getinfo(filename).file_size > LIMIT:
+                        raise ValueError("工程清单超过读取上限")
+                    manifest = json.loads(archive.read(filename))
+                    carrier = (manifest.get("header") or {}).get("carrier_hz")
+                    if type(carrier) not in (int, float) or not 0 < carrier <= sys.float_info.max:
+                        carrier = None
+                generated_at = _generated_at(package)
+                modified_at = _package_modified_at(package)
+            except (OSError, ValueError, AttributeError, EOFError, RuntimeError, zipfile.BadZipFile) as exc:
                 errors.append(f"无法读取工程包 {package}：{exc}")
                 continue
-            if "manifest.json" in names:
-                mode = "conducted"
-            elif "baseline/manifest.json" in names and "dynamic/manifest.json" in names:
-                mode = "ota"
-            else:
-                errors.append(f"工程包 {package} 未包含传导或 OTA 工程清单。")
-                continue
             candidates.append(dict(source_id=str(source), project_id=str(project), mode=mode,
+                                   carrier_hz=carrier, generated_at=generated_at, package_modified_at=modified_at,
                                    tx_ports=timing["tx_ports"], rx_ports=timing["rx_ports"],
                                    source_frames=len(timing["frame_ids"])))
     return candidates

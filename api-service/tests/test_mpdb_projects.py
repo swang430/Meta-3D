@@ -67,12 +67,14 @@ def test_same_import_can_build_twice_and_download_independent_archives(
     tmp_path, monkeypatch
 ):
     import json
+    from datetime import datetime, timezone
     from pathlib import Path
     from app.api import mpdb_projects
 
     base = tmp_path / "storage"
     base.mkdir()
     monkeypatch.setattr(mpdb_projects, "project_storage", lambda: base)
+    monkeypatch.setattr(mpdb_projects, "channel_data_root", lambda: tmp_path)
     (tmp_path / "mimo_ota_simulator").mkdir()
     monkeypatch.setenv("CHANNEL_ENGINE_PATH", str(tmp_path))
 
@@ -94,10 +96,15 @@ def test_same_import_can_build_twice_and_download_independent_archives(
                 (directory / name).write_text(mode)
             if role in mutations:
                 mutations[role](directory, names)
-            manifest = {"build": output.parent.name, "role": role,
+            manifest = {"build": output.parent.name, "role": role, "header": {"carrier_hz": 2.65e9},
                         "links": [dict(file=name, tx=0, **({"rx":0} if mode == "conducted" else {"probe":i//2, "polarization":("theta","phi")[i%2]})) for i,name in enumerate(names)]}
             if mode == "ota":
                 manifest["geometry"] = json.loads(Path(args[-1]).read_text())
+            else:
+                manifest.update(mode=mode, direction="downlink", frames=[0,1],
+                                source={"mpdb": hashlib.sha256(inner.getvalue()).hexdigest()})
+                for link in manifest["links"]:
+                    link["sha256"] = hashlib.sha256(b"conducted").hexdigest()
             (directory / "manifest.json").write_text(json.dumps(manifest))
         if mode == "conducted":
             if include_evidence:
@@ -188,13 +195,23 @@ def test_same_import_can_build_twice_and_download_independent_archives(
     assert client.post(build_url,json={"mode":"ota","speed_m_s":5,"rate_hz":100}).status_code == 422
     explicit = {"speed_m_s":5,"rate_quality":"dense","chamber_sha256":"fixture-digest"}
     for mode, count in [("conducted", 1), ("ota", 4)]:
+        before = datetime.now(timezone.utc)
         response = client.post(
             build_url, json={"mode": mode, **(explicit if mode == "ota" else {})}
         )
         assert response.status_code == 200, response.text
         data = response.json()
+        row, = [item for item in client.get(url+"/scene-candidates").json()
+                if item["project_id"] == Path(data["download_url"]).stem]
+        assert row["carrier_hz"] == 2.65e9
+        assert before <= datetime.fromisoformat(row["generated_at"]) <= datetime.now(timezone.utc)
         assert data["asc_count"] == count
         if mode == "conducted":
+            save_url = f"{url}/{source['source_id']}/{row['project_id']}/scene"
+            saved = client.post(save_url, json={"name":"测试工程"})
+            assert saved.status_code == 200, saved.text
+            assert saved.json()["generated_at"] == row["generated_at"]
+            assert client.post(save_url, json={"name":"测试工程"}).json() == saved.json()
             assert (
                 data["results"]["schema"] == "results"
                 and data["evidence"]["schema"] == "evidence"

@@ -1168,6 +1168,7 @@ def test_sanitized_mimo_report_rejects_non_mimo_execution_before_claim(
 
 def _vrt_archive_payload():
     return SimpleNamespace(
+        generated_at=datetime(2026, 1, 1),
         model_dump=lambda mode: {
             "logs": [],
             "time_series": [],

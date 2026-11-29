@@ -136,17 +136,34 @@ def run_and_archive(page, dialog, scene, links, lab_id):
     return record, report, receipt, downloaded.value
 
 
-def select_highway(page, scene, lab_name):
+def select_highway(page, scene, lab_name, picker_capture=None):
     page.get_by_role("tab", name="测试管理", exact=True).click()
     page.get_by_role("tab", name="虚拟路测", exact=True).click()
     page.get_by_role("button", name="选择测试信道", exact=True).click()
-    for field, text in (("本次测试场景", "Highway High Speed"), ("测试信道", scene["name"])):
+    for field, text in (("测试信道", scene["name"]), ("本次测试场景", "Highway High Speed")):
         picker = page.get_by_role("textbox", name=field, exact=True)
         picker.click()
         picker.fill(text)
-        label = (re.compile(re.escape(text)) if field == "本次测试场景" else
-                 scene["name"] + " · 传导 · " + scene["project_id"][:8])
-        page.get_by_role("option", name=label, exact=isinstance(label, str)).click()
+        if field == "本次测试场景":
+            option = page.get_by_role("option", name=re.compile(re.escape(text)))
+        else:
+            option = page.get_by_role("option", name=re.compile(
+                re.escape(text) + ".*" + re.escape(scene["project_id"][:8]), re.S))
+            expect(option).to_have_count(1)
+            label = option.inner_text()
+            assert re.search(r"(?:3\.5\s*GHz|3500\s*MHz)", label, re.I), label
+            assert re.search(r"300(?:\.0+)?\s*ns", label), label
+            if scene.get("generated_at"):
+                assert "生成时间未记录" not in label and "生成时间" in label, label
+            else:
+                assert "生成时间未记录" in label and "本机文件修改时间" in label, label
+            if picker_capture:
+                picker_capture.with_suffix(".json").write_text(json.dumps({
+                    "selected": label,
+                    "matching_options": page.get_by_role("option", name=re.compile(re.escape(text))).all_inner_texts(),
+                }, ensure_ascii=False, indent=2), encoding="utf-8")
+                page.screenshot(path=str(picker_capture))
+        option.click()
     page.get_by_role("textbox", name="实验室", exact=True).click()
     page.get_by_role("option", name=lab_name, exact=True).click()
     page.get_by_role("button", name="配置本次传导测试", exact=True).click(timeout=120_000)

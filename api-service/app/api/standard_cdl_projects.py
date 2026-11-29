@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
 from uuid import UUID, uuid5, NAMESPACE_URL
@@ -14,7 +15,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from app.api import mpdb_projects as projects
 
@@ -59,6 +60,7 @@ class StandardConductedScene(BaseModel):
     response_count: int
     time_source: str
     model_settings: dict
+    generated_at: AwareDatetime | None = None
 
 
 def source_digest(settings):
@@ -96,7 +98,9 @@ def publish(stage, waveforms, request, library):
                   source_id=str(uuid5(NAMESPACE_URL, "cdl-source:"+source)), project_id=str(uuid5(NAMESPACE_URL, "cdl-project:"+version)),
                   tx_ports=manifest["tx_ports"], rx_ports=manifest["rx_ports"], carrier_hz=manifest["header"]["carrier_hz"],
                   response_count=manifest["header"]["cir_count"], time_source=model["clock_source"], model_settings=model)
-    (stage / "scene.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+    # 首次发布的旁证不进入包或版本摘要；相同内容再次生成时以首份登记为准。
+    saved = {**record, "generated_at": datetime.now(timezone.utc).isoformat()}
+    (stage / "scene.json").write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     target = library / source / version
     target.parent.mkdir(exist_ok=True)
     try:
@@ -104,11 +108,12 @@ def publish(stage, waveforms, request, library):
     except OSError:
         if not target.is_dir():
             raise
-        if (record != json.loads((target / "scene.json").read_text())
+        saved = json.loads((target / "scene.json").read_text())
+        if (record != {k: v for k, v in saved.items() if k != "generated_at"}
                 or version != projects._file_digest(target / "project.zip")
                 or asset != mock_asset(target / "waveforms", request.name)):
             raise HTTPException(409, "相同版本已登记，名称或原文件不一致；请核对已有工程。")
-    return record
+    return saved
 
 
 @router.post("", status_code=201, response_model=StandardConductedScene)

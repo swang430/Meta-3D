@@ -4001,6 +4001,8 @@ export interface components {
             model_settings: {
                 [key: string]: unknown;
             };
+            /** Generated At */
+            generated_at?: string | null;
         };
         TestChannelReference: {
             /**

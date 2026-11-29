@@ -21,6 +21,7 @@ from app.models.report import (
     ReportFormat,
 )
 from app.models.test_plan import TestPlan, TestCase, TestExecution
+from app.schemas._datetime import serialize_utc
 from app.services.road_test.measurement_evidence import calibrated_setup, measured_item, throughput_summary
 from app.services.pdf_generator import PDFGenerator
 from app.services.report_data_collector import ReportDataCollector
@@ -1067,7 +1068,10 @@ class ReportService:
                     report_data_dict['title'] = report.title
                 if 'generated_by' not in report_data_dict:
                     report_data_dict['generated_by'] = report.generated_by
-                if 'generated_at' not in report_data_dict:
+                if report.road_test_execution_id:
+                    # 首次生成和重试都认归档记录；旧摘要可能把本地时间误标成 UTC。
+                    report_data_dict['generated_at'] = serialize_utc(report.generated_at)
+                elif 'generated_at' not in report_data_dict:
                     report_data_dict['generated_at'] = datetime.now(timezone.utc).isoformat()
                 # P1-22 (Codex #256 R2): 封面按 report_type 分流用例/计划口径,
                 # VRT 归档 override (ExecutionReport.model_dump) 没有该键 — 从

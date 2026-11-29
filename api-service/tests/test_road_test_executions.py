@@ -595,6 +595,65 @@ def test_mock_only_snapshot_rejects_non_mock_observation():
         assert service.query_kpi_samples(db, eid) == []
 
 
+def test_vrt_pdf_keeps_archive_time_on_reopen(client, tmp_path, monkeypatch):
+    from datetime import datetime
+    from io import BytesIO
+    from pypdf import PdfReader
+    from app.api import road_test
+    from app.schemas.road_test.execution import TestMode
+    from app.services.road_test.vrt_execution_service import vrt_execution_service as service
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(road_test, "_utcnow", lambda: datetime(2026, 11, 29, 23, 59, 58, 123456))
+    with _TestingSessionLocal() as db:
+        row = service.create(db, mode=TestMode.CONDUCTED, scenario_id="sample")
+        eid = str(row.id)
+        service.start(db, eid)
+        service.complete(db, eid)
+    execution_url = f"/api/v1/road-test/executions/{eid}"
+    receipt = client.post(execution_url + "/archive-report")
+    assert receipt.status_code == 200, receipt.text
+    report_url = "/api/v1/reports/" + receipt.json()["id"]
+    detail = client.get(report_url).json()
+    stamp = "2026-11-29T23:59:58.123456Z"
+    assert detail["generated_at"] == detail["content_data"]["generated_at"] == stamp
+    pdf = client.get(report_url + "/download").content
+    cover = PdfReader(BytesIO(pdf)).pages[0].extract_text()
+    assert "归档时间" in cover and "UTC" in cover and stamp in cover
+
+    monkeypatch.setattr(road_test, "_utcnow", lambda: datetime(2026, 11, 30, 0, 1))
+    assert client.get(execution_url + "/report").is_success
+    assert client.post(execution_url + "/archive-report").json()["id"] == receipt.json()["id"]
+    assert client.get(report_url).json()["generated_at"] == stamp
+    assert client.get(report_url + "/download").content == pdf
+
+
+def test_vrt_pdf_retry_uses_row_time_not_old_payload_or_retry_time(client, tmp_path, monkeypatch):
+    from datetime import datetime
+    from io import BytesIO
+    from pypdf import PdfReader
+    from app.models.report import TestReport
+
+    monkeypatch.chdir(tmp_path)
+    with _TestingSessionLocal() as db:
+        report = TestReport(
+            title="等待重新生成的虚拟路测报告", report_type="single_execution", format="pdf",
+            generated_by="System (Auto-Archive)", status="failed", road_test_execution_id="retry",
+            generated_at=datetime(2026, 11, 20, 21, 22, 23, 456789),
+            content_data={"vrt_archive_trust_schema_version": 2, "generated_at": "2026-11-21T05:22:23Z"},
+        )
+        db.add(report)
+        db.commit()
+        report_url = f"/api/v1/reports/{report.id}"
+    retry = client.post(report_url + "/generate")
+    assert retry.status_code == 200, retry.text
+    record = retry.json()
+    stamp = "2026-11-20T21:22:23.456789Z"
+    assert record["content_data"]["generated_at"] == record["generated_at"] == stamp
+    cover = PdfReader(BytesIO(client.get(report_url + "/download").content)).pages[0].extract_text()
+    assert stamp in cover
+
+
 def test_legacy_client_setup_cannot_authorize_or_describe_a_conducted_run(client, monkeypatch):
     from app.api import road_test_conducted
     from app.schemas.road_test.execution import TestMode
