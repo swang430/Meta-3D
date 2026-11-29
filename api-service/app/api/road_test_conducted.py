@@ -228,6 +228,9 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
     return dict(preview=token, port_mapping=rows, registered=bool(existing or request.confirmed_preview))
 
 
+_PENDING_CALIBRATION = "逐端口传导校准待核对：请先完成八路接线核对。"
+
+
 def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None):
     """核对真实设备所需的已登记证据；此处不取得控制权。"""
     scd = asset.payload["scd_config"]
@@ -258,7 +261,7 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
     calibration = (applicability(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
                    if mapping else dict(id=None, applicable=False, reasons=[], scope=scope, ports=[]))
     evidence["calibration"] = calibration
-    reasons.extend(calibration["reasons"])
+    reasons.extend(calibration["reasons"] if mapping else [_PENDING_CALIBRATION])
     return evidence, reasons
 
 
@@ -409,9 +412,11 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                 if frequency is None:
                     frequency = evidence["center_frequency_hz"] / 1e6
                 binding["real_preflight"] = evidence
-                reasons.extend(blockers)
-                if not mapping:
-                    pending.append("逐端口校准待核对：请先完成八路接线核对。")
+                for blocker in blockers:
+                    if blocker == _PENDING_CALIBRATION:
+                        pending.append(blocker)
+                    else:
+                        reasons.append(blocker)
             if (bound.status != "configured" or not asset.instrument_connection_id
                     or not asset.instrument_model_id
                     or str(asset.instrument_connection_id) != bound.instrument_connection_id
