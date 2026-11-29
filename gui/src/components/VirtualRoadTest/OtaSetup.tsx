@@ -25,6 +25,7 @@ export function OtaSetup({ snapshot }: { snapshot: OtaPreparation }) {
     </Table.Tr>)}</Table.Tbody></Table>}
     {calibration && <Text>校准范围（{calibration.mock_only ? '仅模拟' : '资格待核验'}）：{calibration.frequency_min_mhz}–{calibration.frequency_max_mhz} MHz，
       带宽 {calibration.bandwidth_mhz} MHz，测试区域直径 {calibration.quiet_zone_diameter_m} m；有效至 {calibration.valid_until}</Text>}
+    {snapshot.pending_checks?.map(reason=><Text key={reason} c="dimmed">{reason}</Text>)}
     {snapshot.reasons?.map((reason, index) => <Text c="red" key={index}>{reason}</Text>)}
   </Stack>
 }

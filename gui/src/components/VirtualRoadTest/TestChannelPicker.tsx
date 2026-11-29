@@ -1,72 +1,103 @@
-import { useState } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Button, Paper, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
 import { isAxiosError } from 'axios'
 import client from '../../api/client'
 import { fetchScenarios } from '../../api/roadTestService'
+import { ConductedWiring } from './ConductedWiring'
 import { ConductedExecutionModal } from './ConductedExecutionModal'
 import { OtaExecutionModal } from './OtaExecutionModal'
-import { ProjectPreparation, type Project, type Scene } from './ProjectPreparation'
+import { ProjectPreparation, type Scene } from './ProjectPreparation'
 
-type Mode = 'conducted' | 'ota'
-type Kind = 'cdl' | 'smu' | 'mpdb'
-type Channel = { kind: Kind; id: string; name: string; modes: Mode[]; path?: string; sha256?:string; reason?: string; project?: Project | Scene }
-const kinds: Record<Kind, string> = { cdl: '标准 CDL', smu: '已登记的 .smu', mpdb: 'MPDB 工程' }
+import { useTestChannelLibrary, type Channel, type Kind, type Mode } from './useTestChannelLibrary'
+const kinds: Record<Kind, string> = { cdl: '标准 CDL', smu: '已登记的 .smu', mpdb: 'MPDB 工程', manifest:'实验室模拟清单' }
 const modes = { conducted: '传导', ota: 'OTA' }
-const keyOf = (c: Channel) => c.kind + ':' + c.id + (c.kind === 'smu' ? ':' + (c.sha256 || '') : '')
+const keyOf = (c: Channel) => c.kind + ':' + c.id + (c.kind === 'manifest' ? ':' + c.modes[0] + ':' + c.sha256 : c.kind === 'smu' ? ':' + (c.sha256 || '') : '')
 
-export function TestChannelPicker() {
+export type Choice = {mode:Mode; id:string|null; scenarioId:string|null}
+function limitations(channel:Channel, mode:Mode) {
+  const issues:string[] = []
+  if (!channel.modes.includes(mode) && channel.modes.length) {
+    issues.push(channel.kind === 'cdl' ? '当前标准 CDL 生成的是暗室探头波形。请选择 OTA，或选择下行四发两收的传导工程。'
+      : '该工程登记用于' + channel.modes.map(m=>modes[m]).join('、') + '。请切换模式或更换工程。')
+  }
+  if (channel.reason) issues.push(channel.reason + (channel.kind === 'smu'
+    ? (channel.sha256 ? ' 请核对所选实验室的接线登记。' : ' 请在信道工作台扫描 F64 工程并确认同步。')
+    : ' 请恢复已保存的工程包。'))
+  if (mode === 'conducted' && channel.project?.mode === 'conducted' &&
+      (channel.project.tx_ports.length !== 4 || channel.project.rx_ports.length !== 2))
+    issues.push('该工程有 ' + channel.project.tx_ports.length + ' 个发射口和 ' + channel.project.rx_ports.length + ' 个接收口。当前下行传导执行需要四发两收，请更换工程。')
+  if (mode === 'conducted' && channel.kind === 'smu' && channel.mimo && channel.mimo.toLowerCase() !== '4x2')
+    issues.push('该设备工程登记为 ' + channel.mimo + '。当前下行传导执行需要四发两收，请更换工程。')
+  if (mode==='conducted' && channel.kind==='smu' && channel.sha256 && !channel.mimo)
+    issues.push('设备工程的端口规模待核对。请补齐工程配置并重新扫描。')
+  return issues
+}
+
+export function TestChannelPicker({choice, change, onViewHistory}: {
+  choice:Choice; change:Dispatch<SetStateAction<Choice>>; onViewHistory:import('./index').SceneHistoryLink
+}) {
   const cache = useQueryClient()
-  const [mode, setMode] = useState<Mode>('conducted')
-  const [id, setId] = useState<string | null>(null)
-  const [scenarioId, setScenarioId] = useState<string | null>(null)
+  const {mode,id,scenarioId} = choice
+  const setId = (id:string|null) => change(prev=>({...prev,id}))
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
-  const channels = useQuery({queryKey:['vrt-test-channels'], queryFn:async () =>
-    (await client.get<Channel[]>('/road-test/test-channels')).data})
-  const selected = channels.data?.find(c => keyOf(c) === id)
+  const channels = useTestChannelLibrary(scenarioId)
+  const selected = channels.data?.channels.find(c => keyOf(c) === id)
   const project = selected?.project
   const scene = project && 'version' in project ? project : undefined
-  const scenarios = useQuery({queryKey:['scenarios', null, null], queryFn:() => fetchScenarios(), enabled:!!selected && !project})
+  const scenarios = useQuery({queryKey:['scenarios', null, null], queryFn:() => fetchScenarios()})
   const scenario = scenarios.data?.find(s => s.id === scenarioId)
   const archive = useMutation({mutationFn:async () => {
     if (!project) throw new Error('请选择 MPDB 工程')
     return (await client.post<Scene>(`/channel-assets/mpdb-projects/${project.source_id}/${project.project_id}/scene`, {name:name.trim()})).data
   }, onSuccess:async saved => {
-    await Promise.all([cache.invalidateQueries({queryKey:['vrt-test-channels']}), cache.invalidateQueries({queryKey:['mpdb-road-scenes']})])
+    await cache.invalidateQueries({queryKey:['vrt-test-channels']})
     setId('mpdb:' + saved.source_sha256 + '/' + saved.version)
   }})
   const error = channels.error || scenarios.error || archive.error
   const groups = Object.entries(kinds).map(([kind, label]) => {
-    const items = (channels.data || []).filter(c => c.kind === kind).map(c => ({value:keyOf(c), label:c.project ? c.name + ' · ' + modes[c.project.mode] + ' · ' + c.project.project_id.slice(0, 8) : c.name}))
+    const items = (channels.data?.channels || []).filter(c => c.kind === kind).map(c => ({value:keyOf(c), label:c.project ? c.name + ' · ' + modes[c.project.mode] + ' · ' + c.project.project_id.slice(0, 8) : c.kind==='manifest' ? c.name+' · '+modes[c.modes[0]]+' · '+c.sha256?.slice(0,8) : c.name}))
     return {group:label + '（' + items.length + '）', items}
   })
-  const mismatch = selected && !selected.modes.includes(mode)
-  const reason = selected?.reason || (mismatch && selected
-    ? (selected.kind === 'cdl' ? '标准 CDL 生成的是暗室探头波形，本次传导测试需要车载接收口工程。'
-      : '该工程登记用于' + selected.modes.map(m => modes[m]).join('、') + '，本次选择的是' + modes[mode] + '。') : null)
+  const issues = selected ? limitations(selected,mode) : []
+  const history = (executionId:string, sceneId:string, sceneName:string) => onViewHistory({id:sceneId,name:sceneName},{id:executionId,mode})
   return <Paper withBorder p="md"><Stack gap="sm">
     <SegmentedControl aria-label="本次测试模式" value={mode} disabled={archive.isPending}
-      onChange={value => {setMode(value as Mode);setOpen(false)}} data={[{value:'conducted',label:'传导'},{value:'ota',label:'OTA'}]}/>
-    {channels.isSuccess && <Text size="sm">{groups.map(g => g.group).join(' · ')}</Text>}
+      onChange={value => {change(prev=>({...prev,mode:value as Mode}));setOpen(false)}} data={[{value:'conducted',label:'传导'},{value:'ota',label:'OTA'}]}/>
+    {channels.isSuccess && <Text size="sm">{channels.data.read_errors.length ? '已读取' : '已登记'}：{groups.map(g => g.group).join(' · ')}。本模式可进入准备：{channels.data.channels.filter(c=>!limitations(c,mode).length).length} 项。</Text>}
+    {channels.data && <details open={!!channels.data.read_errors.length || !channels.data.channels.some(c=>c.kind==='mpdb')}>
+      <summary>工程读取位置</summary>
+      <Text size="sm">页面服务 {window.location.origin} · 数据库 {channels.data.database}</Text>
+      <Text size="sm">MPDB 工程目录 {channels.data.directory}（已生成包在 mpdb-projects，已保存版本在 road-scenes）</Text>
+      {channels.data.read_errors.map(e=><Text key={e} c="red">{e}</Text>)}
+      {!channels.data.channels.some(c=>c.kind==='mpdb') && <Text>{channels.data.read_errors.length
+        ? '有工程读取失败，当前无法确认总数。请核对目录权限和工程清单。'
+        : '本服务在上述目录未找到工程。请核对服务使用的持久目录，或在信道工作台从 MPDB 生成工程。'}</Text>}
+    </details>}
     <Select label="测试信道" placeholder={channels.isPending?'正在读取信道':'按名称选择'} searchable value={id}
       disabled={archive.isPending} nothingFoundMessage="没有符合条件的信道" data={groups.filter(g => g.items.length)}
       onChange={value=>{setId(value);setName('');setOpen(false);archive.reset()}}/>
     {id && !selected && channels.isSuccess && <Alert color="orange">所选信道的文件或登记已改变，请重新选择。</Alert>}
     {selected?.path && <Text size="sm">登记的设备路径：{selected.path}</Text>}
-    {reason && <Alert color="orange">{reason}</Alert>}
-    {selected && !reason && (project ? (scene ? <ProjectPreparation key={id} scene={scene} initiallyExpanded/> : <>
+      <Select label="本次测试场景" searchable value={scenarioId} clearable onChange={scenarioId=>{change(prev=>({...prev,scenarioId}));setOpen(false)}}
+        data={(scenarios.data || []).map(s=>({value:s.id,label:s.name + ' · ' + (s.source === 'standard' ? '标准场景' : '自定义场景') + ' · ' + s.id.slice(0, 8)}))}/>
+    {selected?.center_mhz != null && <Text size="sm">设备工程中心频率 {selected.center_mhz} MHz · 带宽 {selected.bandwidth_mhz ?? '未登记'} MHz</Text>}
+    {!!selected?.network_notes?.length && <Alert color="orange">{selected.network_notes.join(' ')} 请核对场景预设；如需采用该工程，请在本次网络设置中填写匹配的工作点。</Alert>}
+    {issues.map(issue=><Alert key={issue} color="orange">{issue}</Alert>)}
+    {mode==='conducted' && selected?.kind==='smu' && selected.sha256 && selected.mimo?.toLowerCase()==='4x2' &&
+      (scenarioId ? <ConductedWiring key={selected.id+selected.sha256+scenarioId} scenarioId={scenarioId} assetId={selected.id} sha256={selected.sha256}/>
+        : <Text size="sm">接线登记待核对：请先选择本次测试场景。</Text>)}
+    {selected && !issues.length && (project ? (scene ? <ProjectPreparation key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/> : <>
       <TextInput label="场景版本名称" value={name} onChange={e=>setName(e.currentTarget.value)}/>
       <Button disabled={!name.trim()} loading={archive.isPending} onClick={()=>archive.mutate()}>保存版本并准备测试</Button>
     </>) : <>
-      <Select label="本次测试场景" searchable value={scenarioId} onChange={setScenarioId}
-        data={(scenarios.data || []).map(s=>({value:s.id,label:s.name + ' · ' + (s.source === 'standard' ? '标准场景' : '自定义场景') + ' · ' + s.id.slice(0, 8)}))}/>
       <Button disabled={!scenario} onClick={()=>setOpen(true)}>用此信道准备测试</Button>
       {open && scenario && (mode === 'ota'
-        ? <OtaExecutionModal opened lockChannel onClose={()=>setOpen(false)} scenario={scenario}
-            initialSelection={{scenario_id:scenario.id,asset_id:selected.id,channel_reference:{kind:selected.kind === 'smu'?'smu':'cdl', sha256:selected.sha256},lab_profile_id:null,chamber_id:null,direction:'downlink'}}/>
-        : <ConductedExecutionModal opened lockChannel onClose={()=>setOpen(false)} scenario={scenario}
-            initialSelection={{scenario_id:scenario.id,asset_id:selected.id,channel_reference:{kind:selected.kind === 'smu'?'smu':'cdl', sha256:selected.sha256},lab_profile_id:null,topology_id:null,direction:'downlink'}}/>)}
+        ? <OtaExecutionModal opened lockChannel channelName={kinds[selected.kind]+" · "+selected.name} onViewExecution={executionId=>history(executionId,scenario.id,scenario.name)} onClose={()=>setOpen(false)} scenario={scenario}
+            initialSelection={{scenario_id:scenario.id,asset_id:selected.id,channel_reference:{kind:selected.kind==='manifest'?'ota_manifest':selected.kind==='smu'?'smu':'cdl', sha256:selected.sha256},lab_profile_id:null,chamber_id:null,direction:'downlink'}}/>
+        : <ConductedExecutionModal opened lockChannel channelName={kinds[selected.kind]+" · "+selected.name} onViewExecution={executionId=>history(executionId,scenario.id,scenario.name)} onClose={()=>setOpen(false)} scenario={scenario}
+            initialSelection={{scenario_id:scenario.id,asset_id:selected.id,channel_reference:{kind:selected.kind==='manifest'?'asc_manifest':selected.kind==='smu'?'smu':'cdl', sha256:selected.sha256},lab_profile_id:null,topology_id:null,direction:'downlink'}}/>)}
     </>)}
     {error && <Alert color="red">{isAxiosError(error) && typeof error.response?.data?.detail === 'string' ? error.response.data.detail : error.message}</Alert>}
   </Stack></Paper>

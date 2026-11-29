@@ -471,7 +471,10 @@ async def get_topology(topology_id: str, db: Session = Depends(get_db)):
     """
     Get detailed topology configuration
     """
-    topology = network_topology_service.get(db, topology_id)
+    try:
+        topology = network_topology_service.get(db, topology_id)
+    except (TypeError, KeyError, ValueError) as exc:
+        raise HTTPException(422, "所选拓扑缺少路测设备或有效电缆，请选择传导接线方案。") from exc
     if topology is None:
         raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
     return topology
@@ -501,7 +504,10 @@ async def validate_topology(topology_id: str, db: Session = Depends(get_db)):
     - Device compatibility
     - RF link budget
     """
-    topology = network_topology_service.get(db, topology_id)
+    try:
+        topology = network_topology_service.get(db, topology_id)
+    except (TypeError, KeyError, ValueError) as exc:
+        raise HTTPException(422, "所选拓扑缺少路测设备或有效电缆，请选择传导接线方案。") from exc
     if topology is None:
         raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
 
@@ -1564,12 +1570,20 @@ async def get_capabilities():
 @router.get("/test-channels")
 def list_test_channels(db: Session = Depends(get_db)):
     """列表表示所选信道的来源和已有模式登记；正式启动仍由执行准备核对。"""
+    return test_channel_library(db)["channels"]
+
+
+@router.get("/test-channel-library")
+def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None = None):
+    """列出信道以及本服务读取的数据库和持久目录，省略连接凭据。"""
     from app.api import mpdb_projects, road_test_conducted, road_test_ota
     from app.models.channel_asset import ChannelAsset
     from app.models.lab_profile import LabProfile
     from app.services.channel_asset_service import _has_verified_smu_project_truth
 
+    import re
     registered = {}
+    mock_channels = {}
     for lab in db.query(LabProfile).filter_by(is_active=True):
         for mode, entries, mock_kind in (
             ("conducted", road_test_conducted._registrations(lab), "asc_manifest"),
@@ -1577,11 +1591,19 @@ def list_test_channels(db: Session = Depends(get_db)):
         ):
             for entry in entries:
                 asset_id, digest = entry.get("asset_id"), entry.get("sha256")
+                if (entry.get("kind") == mock_kind and entry.get("direction") == "downlink"
+                        and isinstance(asset_id, str) and isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest)):
+                    try:
+                        UUID(asset_id)
+                    except ValueError:
+                        continue
+                    mock_channels[(mode,asset_id,digest)] = dict(kind="manifest", id=asset_id,
+                        name=entry.get("name") or "实验室模拟清单", modes=[mode], sha256=digest)
                 if (entry.get("kind") != mock_kind and entry.get("direction") == "downlink"
                         and isinstance(asset_id, str) and isinstance(digest, str)):
                     registered.setdefault((asset_id, digest), set()).add(mode)
 
-    rows = []
+    rows = list(mock_channels.values())
     for asset in db.query(ChannelAsset).filter(ChannelAsset.is_active.is_(True),
             ChannelAsset.source_type.in_(("standard_3gpp", "vendor_file"))).order_by(ChannelAsset.name, ChannelAsset.id):
         key = str(asset.id)
@@ -1589,14 +1611,21 @@ def list_test_channels(db: Session = Depends(get_db)):
             rows.append(dict(kind="cdl", id=key, name=asset.name, modes=["ota"]))
         elif (asset.associated_file_path or "").lower().endswith(".smu"):
             verified = _has_verified_smu_project_truth(asset.payload, asset.associated_file_path, asset.center_frequency_hz)
+            scd = (asset.payload or {}).get("scd_config") if isinstance(asset.payload, dict) else None
             modes = sorted(registered.get((key, asset.payload["smu_project_truth"]["sha256"]), ())) if verified else []
             rows.append(dict(kind="smu", id=key, name=asset.name, modes=modes, path=asset.associated_file_path,
                              sha256=asset.payload["smu_project_truth"]["sha256"] if verified else None,
+                             mimo=scd["mimo"] if isinstance(scd, dict) and isinstance(scd.get("mimo"), str) else None,
+                             band=scd.get("band") if isinstance(scd, dict) else None,
+                             center_mhz=asset.center_frequency_hz / 1e6 if asset.center_frequency_hz else None,
+                             bandwidth_mhz=asset.bandwidth_mhz,
                              reason=None if modes else ("尚无与该文件摘要一致的下行传导或 OTA 登记。" if verified
                                                         else "已登记设备路径，尚缺与当前文件一致的扫描摘要，测试模式未核验。")))
 
-    saved = mpdb_projects.list_project_scenes()
-    projects = [*saved, *(v for v in mpdb_projects.scene_candidates()
+    read_errors = []
+    root = mpdb_projects.channel_data_root().resolve()
+    saved = mpdb_projects._saved_scenes(read_errors)
+    projects = [*saved, *(v for v in mpdb_projects._generated_scenes(read_errors, root / "mpdb-projects")
                           if not any(mpdb_projects.scene_has_project(row, v["source_id"], v["project_id"]) for row in saved))]
     for project in projects:
         mode = project["mode"]
@@ -1606,7 +1635,25 @@ def list_test_channels(db: Session = Depends(get_db)):
                          f"下行{'传导' if mode == 'conducted' else 'OTA'} · {len(project['tx_ports'])} 发 {len(project['rx_ports'])} 收 · {project['source_frames']} 帧 · {project['project_id'][:8]}",
                          modes=[mode], project=project,
                          reason="已保存的工程文件缺失。" if project.get("available") is False else None))
-    return rows
+    if scenario_id:
+        from app.services.road_test.run_settings import check_downlink_band
+        scenario = get_scenario_by_id(scenario_id) or _get_custom_scenario(db, scenario_id)
+        if not scenario:
+            raise HTTPException(404, "所选场景不存在，请重新选择。")
+        for row in rows:
+            if row["kind"] != "smu":
+                continue
+            notes = []
+            check_downlink_band(scenario.network, row["center_mhz"], notes)
+            if isinstance(row["band"], str) and row["band"].casefold() != scenario.network.band.casefold():
+                notes.append(f"工程登记频段 {row['band']}，场景预设 {scenario.network.band}。")
+            bandwidth = row["bandwidth_mhz"]
+            if bandwidth and bandwidth != scenario.network.bandwidth_mhz:
+                notes.append(f"工程带宽 {bandwidth:g} MHz，场景预设 {scenario.network.bandwidth_mhz:g} MHz。")
+            row["network_notes"] = notes
+    url = db.get_bind().url
+    return dict(channels=rows, directory=str(root), read_errors=read_errors,
+                database=f"{url.get_backend_name()} · {url.host or '本机'} · {url.database or '内存'}")
 
 
 @router.get("/project-capabilities/{source}/{version}")

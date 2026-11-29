@@ -20,12 +20,13 @@ const fields = [
   ['实验室', 'labs', 'lab_profile_id'], ['暗室', 'chambers', 'chamber_id'], ['信道工程', 'assets', 'asset_id'],
 ] as const
 
-export function OtaExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution, lockChannel = false }: {
+export function OtaExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution, channelName, lockChannel = false }: {
   opened: boolean
   onClose: () => void
   scenario: { id: string; name: string }
   onViewExecution?: (id: string) => void
   initialSelection?: OtaSelection
+  channelName?: string
   lockChannel?: boolean
   initialId?: string
 }) {
@@ -88,7 +89,11 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
       {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={false}/>}
       <Text fw={600}>启动检查 · 设备、工程和校准</Text>
-      {fields.map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
+      {lockChannel && <Group>
+        <Text>本次测试信道：{id ? snapshot?.asset?.name || channelName : channelName}</Text>
+        {!id && <Button variant="subtle" disabled={save.isPending} onClick={onClose}>更换测试信道</Button>}
+      </Group>}
+      {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
         disabled={!!id || save.isPending || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => { save.reset(); setSelection(previous => field === 'lab_profile_id'

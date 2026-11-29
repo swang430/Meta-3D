@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/road-test/conducted/wiring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Conducted Wiring
+         * @description 先预览八路端口，仅在操作员确认同一份预览后登记。
+         */
+        post: operations["conducted_wiring_api_v1_road_test_conducted_wiring_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/test-channel-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Test Channel Library
+         * @description 列出信道以及本服务读取的数据库和持久目录，省略连接凭据。
+         */
+        get: operations["test_channel_library_api_v1_road_test_test_channel_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/road-test/scenarios/{scenario_id}": {
         parameters: {
             query?: never;
@@ -3862,7 +3902,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "cdl" | "smu";
+            kind: "cdl" | "smu" | "asc_manifest" | "ota_manifest";
             /** Sha256 */
             sha256?: string | null;
         };
@@ -4758,7 +4798,31 @@ export interface components {
             /** Output Port */
             output_port: number;
         };
+        WiringRequest: {
+            /** Scenario Id */
+            scenario_id: string;
+            /**
+             * Lab Profile Id
+             * Format: uuid
+             */
+            lab_profile_id: string;
+            /**
+             * Topology Id
+             * Format: uuid
+             */
+            topology_id: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Sha256 */
+            sha256: string;
+            /** Confirmed Preview */
+            confirmed_preview?: string | null;
+        };
         ConductedPreparation: {
+            pending_checks?: string[];
             /** Scenario Id */
             scenario_id: string;
             /**
@@ -4908,6 +4972,7 @@ export interface components {
             road_project?: components["schemas"]["RoadProjectReference"] | null;
         };
         Preparation: {
+            pending_checks?: string[];
             test_settings?: components["schemas"]["ConductedTestSettings-Output"] | null;
             /** Scenario Id */
             scenario_id: string;
@@ -9489,6 +9554,70 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    conducted_wiring_api_v1_road_test_conducted_wiring_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WiringRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_channel_library_api_v1_road_test_test_channel_library_get: {
+        parameters: {
+            query?: {
+                scenario_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_scenario_api_v1_road_test_scenarios__scenario_id__delete: {
         parameters: {
             query?: never;

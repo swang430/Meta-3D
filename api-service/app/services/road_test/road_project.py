@@ -10,8 +10,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class TestChannelReference(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["cdl", "smu"]
+    kind: Literal["cdl", "smu", "asc_manifest", "ota_manifest"]
     sha256: str | None = Field(default=None, pattern="^[a-fA-F0-9]{64}$")
+
+    def manifest_entries(self, entries, kind):
+        if self.kind not in ("asc_manifest", "ota_manifest"):
+            return entries
+        if self.kind != kind or not self.sha256:
+            raise ValueError("所选模拟清单的模式或文件摘要不适用于本次测试，请重新选择。")
+        return [r for r in entries if r.get("kind")==kind and r.get("sha256")==self.sha256]
 
     def verify(self, asset):
         from app.services.channel_asset_service import _has_verified_smu_project_truth

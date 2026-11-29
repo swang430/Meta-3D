@@ -1005,10 +1005,32 @@ def archive_scene(folder, source_id, project_id, name, *, keep_existing_name=Fal
         raise HTTPException(422, f"道路场景登记失败：{exc}") from exc
 
 
+def _directories(root, errors):
+    """列出实际可读的目录；空目录与没有读取权限分别报告。"""
+    try:
+        return sorted(Path(item.path) for item in os.scandir(root) if item.is_dir(follow_symlinks=False))
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        errors.append(f"无法读取工程目录 {root}：{exc.strerror}")
+        return []
+
+
 @router.get("/scenes")
 def list_project_scenes():
+    errors = []
+    scenes = _saved_scenes(errors)
+    if errors:
+        raise HTTPException(409, "；".join(errors))
+    return scenes
+
+
+def _saved_scenes(errors):
     rows = []
-    for path in sorted(_scene_library().glob("[0-9a-f]*/*/scene.json")):
+    folders = (version for source in _directories(_scene_library(), errors)
+               if len(source.name) == 64 for version in _directories(source, errors) if len(version.name) == 64)
+    for folder in folders:
+        path = folder / "scene.json"
         try:
             record = json.loads(path.read_text())
             if (not isinstance(record, dict) or record.get("mode") not in ("conducted", "ota")
@@ -1021,6 +1043,7 @@ def list_project_scenes():
             if record["version"] != path.parent.name or record["source_sha256"] != path.parent.parent.name:
                 raise ValueError("目录与来源不一致")
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            errors.append(f"无法读取场景版本 {path}：{exc}")
             logger.error("道路场景登记损坏：%s (%s)", path, exc)
             continue
         record["available"] = (path.parent / "project.zip").is_file()
@@ -1029,26 +1052,47 @@ def list_project_scenes():
 
 @router.get("/scene-candidates")
 def scene_candidates():
+    return _generated_scenes([], project_storage())
+
+
+def _generated_scenes(errors, root):
     candidates = []
-    for timing_path in sorted(project_storage().glob("*/timing.json")):
+    for folder in _directories(root, errors):
+        try:
+            UUID(folder.name)
+            files = sorted(folder.iterdir())
+        except ValueError:
+            continue
+        except OSError as exc:
+            errors.append(f"无法读取工程目录 {folder}：{exc.strerror}")
+            continue
+        timing_path = folder / "timing.json"
+        if timing_path not in files and not any(f.suffix == ".zip" and f.stem != "source" for f in files):
+            continue
         try:
             source = UUID(timing_path.parent.name)
             timing = _source_layout(json.loads(timing_path.read_text()))
         except (OSError, ValueError) as exc:
+            errors.append(f"无法读取工程时间清单 {timing_path}：{exc}")
             logger.warning("跳过损坏的工程时间清单 %s：%s", timing_path, exc)
             continue
-        for package in sorted(timing_path.parent.glob("*.zip")):
+        for package in (path for path in files if path.suffix == ".zip"):
             try:
                 project = UUID(package.stem)
+            except ValueError:
+                continue
+            try:
                 with zipfile.ZipFile(package) as archive:
                     names = archive.namelist()
-            except (ValueError, FileNotFoundError, zipfile.BadZipFile):
+            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                errors.append(f"无法读取工程包 {package}：{exc}")
                 continue
             if "manifest.json" in names:
                 mode = "conducted"
             elif "baseline/manifest.json" in names and "dynamic/manifest.json" in names:
                 mode = "ota"
             else:
+                errors.append(f"工程包 {package} 未包含传导或 OTA 工程清单。")
                 continue
             candidates.append(dict(source_id=str(source), project_id=str(project), mode=mode,
                                    tx_ports=timing["tx_ports"], rx_ports=timing["rx_ports"],
