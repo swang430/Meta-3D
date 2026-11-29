@@ -29,6 +29,7 @@ import { deleteScenario } from '../../api/roadTestService'
 interface Props {
   scenario: ScenarioSummary
   onViewHistory: import('./index').SceneHistoryLink
+  onPrepare: (mode: 'conducted' | 'ota') => void
   onRefresh?: () => void
 }
 
@@ -50,7 +51,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   custom: '自定义',
 }
 
-export default function ScenarioCard({ scenario, onViewHistory, onRefresh }: Props) {
+export default function ScenarioCard({ scenario, onViewHistory, onRefresh, onPrepare }: Props) {
   const queryClient = useQueryClient()
   const [executionModalOpened, setExecutionModalOpened] = useState(false)
   const [detailModalOpened, setDetailModalOpened] = useState(false)
@@ -228,10 +229,11 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh }: Pro
           <Button key={mode} onClick={() => {
             setTestMode(mode as TestMode)
             setChoosingMode(false)
-            setExecutionModalOpened(true)
+            if (mode === TestMode.CONDUCTED || mode === TestMode.OTA) onPrepare(mode)
+            else setExecutionModalOpened(true)
           }}>{label}</Button>)}</Stack>
       </Modal>
-      <TestExecutionModal
+      {executionModalOpened && <TestExecutionModal
         opened={executionModalOpened}
         onClose={() => setExecutionModalOpened(false)}
         scenario={scenario}
@@ -240,7 +242,7 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh }: Pro
           onViewHistory(scenario, { id, mode: testMode })
         }}
         testMode={testMode}
-      />
+      />}
 
       {/* Scenario Detail Modal */}
       <ScenarioDetailModal

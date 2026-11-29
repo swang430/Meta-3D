@@ -75,6 +75,8 @@ def manifest_asset(registration, playback_files, playback_clock):
         raise ValueError('OTA工程目录必须是服务端绝对路径。')
     raw = (directory/'manifest.json').read_bytes()
     doc = json.loads(raw)
+    if not isinstance(doc, dict):
+        raise ValueError('OTA 工程清单顶层必须是对象，请恢复与登记摘要一致的清单。')
     if doc.get('mode') != 'ota' or doc.get('direction') != 'downlink':
         raise ValueError('资产必须是下行 OTA 工程，传导工程不能代用。')
     links = doc['links']
@@ -112,12 +114,15 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
         raise HTTPException(404, '所选场景不存在。')
     snapshot = scenario.model_dump(mode='json', exclude={'created_at','updated_at'})
     digest = scenario_digest(snapshot)
+    pending = []
     reasons = []
     network, frequency = resolve_network(selection, scenario, reasons)
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
     chamber = db.get(ChamberConfiguration, selection.chamber_id) if selection.chamber_id else None
     if not lab or not lab.is_active:
         reasons.append('请选择已启用的实验室。')
+    if not selection.asset_id:
+        reasons.append("请选择本次测试信道。")
     if not chamber:
         reasons.append('请选择本次 OTA 使用的暗室。')
     elif lab and lab.chamber_config_id != chamber.id:
@@ -125,7 +130,10 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
     if selection.direction != 'downlink':
         reasons.append('当前仅支持下行 OTA 模拟执行；其他方向需要独立资产与验证。')
     selected = db.get(ChannelAsset, selection.asset_id) if selection.asset_id else None
-    if selection.channel_reference:
+    manifest_selected = selection.channel_reference and selection.channel_reference.kind in ("asc_manifest", "ota_manifest")
+    if manifest_selected:
+        selected = None
+    elif selection.channel_reference:
         try:
             selection.channel_reference.verify(selected)
         except ValueError as exc:
@@ -139,6 +147,13 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
         candidates = [r for r in candidates if r.get("kind") != "ota_manifest"]
     if standard and selection.road_project:
         reasons.append("RT 场景测试必须使用对应版本的 OTA 工程；标准 CDL 请从普通场景选择。")
+    if manifest_selected:
+        try:
+            candidates = selection.channel_reference.manifest_entries(candidates, "ota_manifest")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if not candidates and lab and selection.chamber_id:
+            reasons.append("所选模拟清单与该实验室的文件摘要或场景登记不匹配，请更换清单或核对登记。")
     try:
         candidates = registrations_for_project(selection.road_project, "ota", candidates)
     except (OSError, KeyError, ValueError, BadZipFile) as exc:
@@ -155,7 +170,9 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
     if chamber:
         chamber_snapshot = dict(id=str(chamber.id), name=chamber.name, quiet_zone_diameter_m=chamber.quiet_zone_diameter_m,
                                 freq_min_mhz=chamber.freq_min_mhz, freq_max_mhz=chamber.freq_max_mhz)
-    if len(matches) != 1:
+    if not (lab and lab.is_active and chamber and lab.chamber_config_id == chamber.id and selection.asset_id):
+        pending.append("探头接线登记和校准待核对：请先选择实验室、绑定的暗室和本次测试信道。")
+    elif len(matches) != 1:
         if candidates and not matches:
             reasons.append('场景版本或内容已变化，请重新核对 OTA 登记。')
         else:
@@ -271,13 +288,16 @@ def resolve(db, selection, *, playback_files=None, generation_id=None):
     if playback:
         playback.update(start_s=0, duration_s=playback["full_duration_s"])
         ids["playback"] = playback
+    if pending:
+        ids["pending_checks"] = pending
     return dict(**ids,scenario_version=scenario.version,scenario_sha256=digest,scenario_snapshot=snapshot,
                 lab_name=lab.name if lab else None,chamber=chamber_snapshot,asset=asset,
                 binding=dict(execution_mode='simulated',mock_only=True),probe_mapping=mapping,calibration=calibration,
-                ready=not reasons,reasons=reasons)
+                ready=not reasons and not pending,reasons=reasons)
 
 
 class Preparation(Selection):
+    pending_checks: list[str] = Field(default_factory=list)
     operating_frequency_mhz: float | None = None
     playback: dict | None = None
     scenario_version: str

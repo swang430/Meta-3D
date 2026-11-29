@@ -66,6 +66,8 @@ def _devices_blob(
 def _orm_to_network_topology(orm: TopologyORM) -> NetworkTopology:
     """Read a Topology ORM row and project it onto the NetworkTopology shape."""
     raw = json.loads(orm.devices) if orm.devices else {}
+    if not isinstance(raw, dict) or not {"base_station","channel_emulator","dut"} <= raw.keys():
+        raise ValueError("该拓扑缺少传导测试的基站、信道仿真器或接收设备。")
     return NetworkTopology(
         id=str(orm.id),
         name=orm.name,
@@ -93,14 +95,21 @@ def _resolve_uuid(topology_id: str) -> Optional[UUID]:
 class NetworkTopologyService:
     """CRUD over the `topologies` table for VRT network topologies."""
 
-    def list(self, db: Session) -> List[NetworkTopology]:
-        rows = (
+    def list(self, db: Session, *, active_only=False) -> List[NetworkTopology]:
+        query = (
             db.query(TopologyORM)
             .filter(TopologyORM.topology_type == ORMTopologyType.CONDUCTED.value)
             .order_by(TopologyORM.created_at.desc())
-            .all()
         )
-        return [_orm_to_network_topology(r) for r in rows]
+        if active_only:
+            query = query.filter(TopologyORM.is_active.is_(True))
+        result = []
+        for row in query:
+            try:
+                result.append(_orm_to_network_topology(row))
+            except (TypeError, ValueError, KeyError) as exc:
+                logger.debug("跳过不适用于路测的拓扑 %s：%s", row.id, exc)
+        return result
 
     def get(self, db: Session, topology_id: str) -> Optional[NetworkTopology]:
         uid = _resolve_uuid(topology_id)

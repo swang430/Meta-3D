@@ -62,7 +62,7 @@ class Selection(BaseModel):
 def _options(db, model):
     query = db.query(model).filter(model.is_active.is_(True))
     if model is Topology:
-        query = query.filter(Topology.topology_type == "conducted")
+        return [{"id": t.id, "name": t.name} for t in network_topology_service.list(db, active_only=True)]
     if model is ChannelAsset:
         query = query.filter(ChannelAsset.source_type == "vendor_file", ChannelAsset.associated_file_path.ilike("%.smu"))
     return [{"id": str(row.id), "name": row.name} for row in query.order_by(model.name, model.id)]
@@ -156,6 +156,78 @@ def _mapping(rows, topology):
     return [p.model_dump() for p in paths], None
 
 
+def _wiring_digest(topology):
+    return scenario_digest(topology.model_dump(mode="json", include={"base_station","channel_emulator","dut","connections"}))
+
+
+class WiringRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario_id: str
+    lab_profile_id: UUID
+    topology_id: UUID
+    asset_id: UUID
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    confirmed_preview: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+
+@router.post("/wiring")
+def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
+    """先预览八路端口，仅在操作员确认同一份预览后登记。"""
+    lab = db.query(LabProfile).filter_by(id=request.lab_profile_id, is_active=True).with_for_update().first()
+    topology_row = db.query(Topology).filter_by(id=request.topology_id, is_active=True, topology_type="conducted").with_for_update().first()
+    try:
+        topology = network_topology_service.get(db, str(topology_row.id)) if topology_row else None
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(409, "所选拓扑缺少路测所需的设备或电缆。请更换传导接线方案。") from exc
+    if not lab or not topology or not topology.is_validated or topology.validation_errors:
+        raise HTTPException(409, "请选择启用的实验室和已验证的传导接线方案。")
+    asset = db.query(ChannelAsset).filter_by(id=request.asset_id).with_for_update().first()
+    try:
+        TestChannelReference(kind="smu", sha256=request.sha256).verify(asset)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if str(asset.payload["scd_config"].get("mimo", "")).lower() != "4x2":
+        raise HTTPException(409, "当前下行传导登记需要四发两收的设备工程。")
+    scenario = get_scenario_by_id(request.scenario_id) or _get_custom_scenario(db, request.scenario_id)
+    if not scenario:
+        raise HTTPException(404, "所选场景不存在。")
+    snapshot = scenario.model_dump(mode="json", exclude={"created_at","updated_at"})
+    inputs = [(c.source_port,c.target_port) for c in topology.connections
+              if c.source_device_id == topology.base_station.device_id and c.target_device_id == topology.channel_emulator.device_id]
+    outputs = [(c.source_port,c.target_port) for c in topology.connections
+               if c.source_device_id == topology.channel_emulator.device_id and c.target_device_id == topology.dut.device_id]
+    rows, error = _mapping([dict(tx=tx, rx=rx, input_port=i, output_port=o)
+                            for tx,i in sorted(inputs) for o,rx in sorted(outputs, key=lambda output:output[1])], topology)
+    if error:
+        raise HTTPException(409, error + " 请核对接线方案中的四条输入电缆和两条输出电缆。")
+    key = dict(asset_id=str(asset.id), topology_id=str(topology_row.id), scenario_id=request.scenario_id, direction="downlink")
+    entry = dict(**key, sha256=request.sha256, scenario_sha256=scenario_digest(snapshot),
+                 scenario_version=scenario.version, reference_scenario=snapshot, port_mapping=rows, topology_sha256=_wiring_digest(topology))
+    token = scenario_digest([str(lab.id), entry])
+    metadata = dict(lab.extra_metadata or {})
+    entries = metadata.get("vrt_conducted", [])
+    if not isinstance(entries, list):
+        raise HTTPException(409, "已有传导登记无法读取，请先修复实验室记录。")
+    matching = matching_registrations([r for r in entries if isinstance(r,dict) and r.get("kind") != "asc_manifest" and all(r.get(k)==v for k,v in key.items())],
+                                      snapshot, entry["scenario_sha256"])
+    previous = matching[0] if len(matching) == 1 else {}
+    old_rows, _ = _mapping(previous.get("port_mapping", []), topology)
+    equivalent = (len(matching) == 1 and previous.get("kind") != "asc_manifest"
+                  and previous.get("sha256") == request.sha256
+                  and sorted(old_rows, key=lambda row:(row["tx"],row["rx"])) == rows)
+    if matching and not equivalent:
+        raise HTTPException(409, "已有登记与八路预览冲突，请核对原登记。")
+    existing = equivalent and previous.get("topology_sha256") == entry["topology_sha256"]
+    if request.confirmed_preview:
+        if request.confirmed_preview != token:
+            raise HTTPException(409, "预览后场景、文件或接线已改变，请重新核对八路。")
+        if not existing:
+            updated = ([{**r, **entry} if r is previous else r for r in entries] if equivalent else [*entries,entry])
+            lab.extra_metadata = {**metadata,"vrt_conducted":updated}
+            db.commit()
+    return dict(preview=token, port_mapping=rows, registered=bool(existing or request.confirmed_preview))
+
+
 def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None):
     """核对真实设备所需的已登记证据；此处不取得控制权。"""
     scd = asset.payload["scd_config"]
@@ -183,7 +255,8 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
     scope = {**(scope or {}), "center_frequency_hz": working_point.center_frequency_hz,
              "bandwidth_mhz": working_point.bandwidth_mhz,
              "base_station_binding_digest": evidence.get("base_station_binding_digest")}
-    calibration = applicability(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
+    calibration = (applicability(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
+                   if mapping else dict(id=None, applicable=False, reasons=[], scope=scope, ports=[]))
     evidence["calibration"] = calibration
     reasons.extend(calibration["reasons"])
     return evidence, reasons
@@ -206,6 +279,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     scenario_snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
     scenario_sha256 = scenario_digest(scenario_snapshot)
     reasons = []
+    pending = []
     network, frequency = resolve_network(selection, scenario, reasons)
     if selection.direction != "downlink":
         reasons.append("当前仅有下行四发二收的准备流程。")
@@ -219,13 +293,22 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             topology = network_topology_service.get(db, str(record.id))
         except (ValueError, KeyError, TypeError):
             reasons.append("接线拓扑的设备或电缆登记不完整。")
-    if not topology or not topology.is_validated or topology.validation_errors:
-        reasons.append("请选择已验证的传导接线拓扑。")
+    topology_ready = bool(topology and topology.is_validated and not topology.validation_errors)
+    if not topology:
+        reasons.append("请选择下行四发两收的传导接线方案。")
+    elif topology.base_station.tx_ports < 4 or topology.dut.antenna_ports < 2:
+        reasons.append(f"接线方案有 {topology.base_station.tx_ports} 个发射口、{topology.dut.antenna_ports} 个接收口；请更换支持四发两收的方案。")
+        topology_ready = False
+    elif not topology_ready:
+        reasons.append("请先验证所选传导接线方案并处理端口冲突。")
     registration_key = {key: ids[key] for key in ("scenario_id", "direction", "topology_id", "asset_id")}
     candidates = [entry for entry in _registrations(lab)
                   if all(entry.get(key) == value for key, value in registration_key.items())]
     asset = db.get(ChannelAsset, selection.asset_id) if selection.asset_id else None
-    if selection.channel_reference:
+    manifest_selected = selection.channel_reference and selection.channel_reference.kind in ("asc_manifest", "ota_manifest")
+    if manifest_selected:
+        asset = None
+    elif selection.channel_reference:
         try:
             selection.channel_reference.verify(asset)
         except ValueError as exc:
@@ -234,6 +317,13 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             raise HTTPException(409, "标准 CDL 探头波形不能用于传导测试。")
     if asset is not None and asset.source_type == "vendor_file":
         candidates = [r for r in candidates if r.get("kind") != "asc_manifest"]
+    if manifest_selected:
+        try:
+            candidates = selection.channel_reference.manifest_entries(candidates, "asc_manifest")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if not candidates and lab and selection.topology_id:
+            reasons.append("所选模拟清单与该实验室的文件摘要或场景登记不匹配，请更换清单或核对登记。")
     try:
         candidates = registrations_for_project(selection.road_project, "conducted", candidates)
     except (OSError, KeyError, ValueError, BadZipFile) as exc:
@@ -264,12 +354,24 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         summary = {"id": str(asset.id), "name": asset.name, "sha256": asset.payload["smu_project_truth"]["sha256"],
                    "instrument_path": asset.associated_file_path,
                    "instrument_connection_id": str(asset.instrument_connection_id) if asset.instrument_connection_id else None}
-    else:
-        reasons.append("请选择已扫描并保存文件摘要的传导 .smu 工程，或登记的传导模拟工程。")
+    elif asset and asset.source_type == "vendor_file":
+        reasons.append("请到信道工作台扫描 F64 工程并确认同步，核对文件摘要及工作频率。")
+    elif not selection.asset_id:
+        reasons.append("请选择本次测试信道。")
+    elif lab and topology_ready:
+        reasons.append("所选信道未匹配到有效的设备文件或传导模拟清单，请核对实验室登记。")
     mapping = []
-    if len(matches) != 1 or not summary or matches[0].get("sha256") != summary["sha256"]:
-        reasons.append("实验室缺少唯一匹配场景版本、方向、拓扑和工程文件摘要的八路登记。")
-    elif topology:
+    if not (lab and lab.is_active and topology_ready and summary):
+        pending.append("八路接线登记待核对：先确认实验室、传导接线方案和所选信道文件。")
+    elif not matches and not candidates:
+        reasons.append("没有与本次场景及接线相符的八路登记，请核对后登记。")
+    elif len(matches) > 1:
+        reasons.append("匹配到多条八路登记，请核对实验室配置并保留唯一适用项。")
+    elif matches and matches[0].get("sha256") != summary["sha256"]:
+        reasons.append("八路登记的文件摘要已改变，请确认实际工程后重新登记。")
+    elif matches and "topology_sha256" in matches[0] and matches[0]["topology_sha256"] != _wiring_digest(topology):
+        reasons.append("接线设备或电缆已改变，请重新预览八路端口并确认登记。")
+    elif topology and matches:
         mapping, error = _mapping(matches[0].get("port_mapping"), topology)
         if error:
             reasons.append(error)
@@ -289,9 +391,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                        "instrument_model_id": bound.instrument_model_id}
             if bound.execution_mode == "real":
                 # 接线标识和实际电缆资料均参与比对，改接或更换电缆会使旧记录失效。
-                wiring = topology.model_dump(mode="json", include={"base_station", "channel_emulator", "dut", "connections"}) if topology else {}
-                wiring_digest = hashlib.sha256(json.dumps(wiring, sort_keys=True, separators=(",", ":"),
-                                                          ensure_ascii=False).encode()).hexdigest()
+                wiring_digest = _wiring_digest(topology) if topology else None
                 scope = {"lab_profile_id": str(lab.id), "topology_id": ids["topology_id"],
                          "topology_sha256": wiring_digest if topology else None, "scenario_sha256": scenario_sha256,
                          "asset_sha256": summary["sha256"], "channel_emulator_binding_digest": bound.binding_digest,
@@ -310,6 +410,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                     frequency = evidence["center_frequency_hz"] / 1e6
                 binding["real_preflight"] = evidence
                 reasons.extend(blockers)
+                if not mapping:
+                    pending.append("逐端口校准待核对：请先完成八路接线核对。")
             if (bound.status != "configured" or not asset.instrument_connection_id
                     or not asset.instrument_model_id
                     or str(asset.instrument_connection_id) != bound.instrument_connection_id
@@ -355,9 +457,13 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         ids["operating_frequency_mhz"] = frequency
     if playback:
         ids["playback"] = playback
+    if binding is None:
+        pending.append("仪器绑定和逐端口校准待核对：先确认实验室和信道文件。")
+    if pending:
+        ids["pending_checks"] = pending
     return {**ids, "scenario_version": scenario.version, "scenario_sha256": scenario_sha256,
             "scenario_snapshot": scenario_snapshot, "lab_name": lab.name if lab else None,
-            "asset": summary, "binding": binding, "port_mapping": mapping, "ready": not reasons, "reasons": reasons}
+            "asset": summary, "binding": binding, "port_mapping": mapping, "ready": not reasons and not pending, "reasons": reasons}
 
 
 class CalibrationApplicability(BaseModel):
@@ -384,6 +490,7 @@ class ConductedBinding(BaseModel):
 
 
 class ConductedPreparation(Selection):
+    pending_checks: list[str] = Field(default_factory=list)
     operating_frequency_mhz: float | None = None
     playback: dict | None = None
     scenario_sha256: str

@@ -1040,7 +1040,7 @@ export interface ConductedTestSettings {
   playback_seconds?: number | null
 }
 export interface ConductedSelection {
-  channel_reference?: {kind:'cdl'|'smu'; sha256?:string | null} | null
+  channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
   road_project?: {source_sha256: string; version: string} | null
   test_settings?: ConductedTestSettings | null
   receiver_power?: {reference_frame: number; targets_dbm: Record<string,number>} | null
@@ -1053,6 +1053,7 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  pending_checks?: string[]
   operating_frequency_mhz?: number | null
   playback?: { duration_s: number; full_duration_s: number; duration_source: string; source_duration_s?: number | null; project_name?: string; source_frames?: number; start_s?: number; package_sha256?: string }
 
@@ -1141,7 +1142,7 @@ export interface ExecutionReport {
 
 
 export interface OtaSelection {
-  channel_reference?: {kind:'cdl'|'smu'; sha256?:string | null} | null
+  channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
   standard_station_id?: string | null
   test_settings?: ConductedTestSettings | null
   road_project?: ConductedSelection["road_project"]
@@ -1154,6 +1155,7 @@ export interface OtaSelection {
 }
 
 export interface OtaPreparation extends OtaSelection {
+  pending_checks?: string[]
   operating_frequency_mhz?: number | null
   playback?: ConductedPreparation["playback"]
   scenario_version: string
