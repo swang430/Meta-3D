@@ -72,7 +72,7 @@ def test_same_import_can_build_twice_and_download_independent_archives(
 
     base = tmp_path / "storage"
     base.mkdir()
-    monkeypatch.setattr(mpdb_projects, "storage", lambda: base)
+    monkeypatch.setattr(mpdb_projects, "project_storage", lambda: base)
     (tmp_path / "mimo_ota_simulator").mkdir()
     monkeypatch.setenv("CHANNEL_ENGINE_PATH", str(tmp_path))
 

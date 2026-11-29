@@ -22,12 +22,13 @@ const fields = [
   ['实验室', 'labs', 'lab_profile_id'], ['接线方案', 'topologies', 'topology_id'], ['信道工程', 'assets', 'asset_id'],
 ] as const
 
-export function ConductedExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution }: {
+export function ConductedExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution, lockChannel = false }: {
   opened: boolean
   onClose: () => void
   scenario: { id: string; name: string }
   onViewExecution?: (id: string) => void
   initialSelection?: ConductedSelection
+  lockChannel?: boolean
   initialId?: string
 }) {
   const cache = useQueryClient()
@@ -79,7 +80,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, road_project: snapshot.road_project, test_settings: snapshot.test_settings })
+      topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, channel_reference:snapshot.channel_reference, road_project: snapshot.road_project, test_settings: snapshot.test_settings })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
@@ -94,9 +95,9 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
       <Text fw={600}>启动检查 · 设备、工程和校准</Text>
       {fields.map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
-        disabled={!!id || save.isPending} placeholder={'请选择' + label} clearable searchable
+        disabled={!!id || save.isPending || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
-        onChange={value => setSelection(previous => ({ ...previous, [field]: value }))} />)}
+        onChange={value => setSelection(previous => ({ ...previous, [field]: value, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
       {!id && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
         onSelect={calibration_id => setSelection(previous => ({ ...previous, calibration_id }))} />}
       {!id && <Checkbox label="按接收插口功率准备" checked={!!selection.receiver_power}

@@ -1040,6 +1040,7 @@ export interface ConductedTestSettings {
   playback_seconds?: number | null
 }
 export interface ConductedSelection {
+  channel_reference?: {kind:'cdl'|'smu'; sha256?:string | null} | null
   road_project?: {source_sha256: string; version: string} | null
   test_settings?: ConductedTestSettings | null
   receiver_power?: {reference_frame: number; targets_dbm: Record<string,number>} | null
@@ -1140,6 +1141,7 @@ export interface ExecutionReport {
 
 
 export interface OtaSelection {
+  channel_reference?: {kind:'cdl'|'smu'; sha256?:string | null} | null
   standard_station_id?: string | null
   test_settings?: ConductedTestSettings | null
   road_project?: ConductedSelection["road_project"]

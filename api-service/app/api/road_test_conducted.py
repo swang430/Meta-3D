@@ -18,7 +18,7 @@ from app.services.road_test.run_settings import (
     ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
     manifest_frequency, resolve_network,
 )
-from app.services.road_test.road_project import RoadProjectReference, manifest_clock, project_playback, registrations_for_project
+from app.services.road_test.road_project import TestChannelReference, RoadProjectReference, manifest_clock, project_playback, registrations_for_project
 from app.services.road_test.sinr_plan import Waveforms, Window, budget, render_waveforms
 from app.api.road_test import _get_custom_scenario
 from app.data.scenario_library import get_scenario_by_id
@@ -55,6 +55,7 @@ class Selection(BaseModel):
     calibration_id: UUID | None = None
     receiver_power: ReceiverPowerRequest | None = None
     test_settings: ConductedTestSettings | None = None
+    channel_reference: TestChannelReference | None = None
     road_project: RoadProjectReference | None = None
 
 
@@ -190,6 +191,8 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
 
 def resolve(db: Session, selection: Selection, *, playback_files=None):
     ids = selection.model_dump(mode="json")
+    if selection.channel_reference is None:
+        ids.pop("channel_reference")
     if selection.road_project is None:
         ids.pop("road_project")
     freeze_settings(ids, selection.test_settings)
@@ -221,6 +224,16 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     registration_key = {key: ids[key] for key in ("scenario_id", "direction", "topology_id", "asset_id")}
     candidates = [entry for entry in _registrations(lab)
                   if all(entry.get(key) == value for key, value in registration_key.items())]
+    asset = db.get(ChannelAsset, selection.asset_id) if selection.asset_id else None
+    if selection.channel_reference:
+        try:
+            selection.channel_reference.verify(asset)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if selection.channel_reference.kind == "cdl":
+            raise HTTPException(409, "标准 CDL 探头波形不能用于传导测试。")
+    if asset is not None and asset.source_type == "vendor_file":
+        candidates = [r for r in candidates if r.get("kind") != "asc_manifest"]
     try:
         candidates = registrations_for_project(selection.road_project, "conducted", candidates)
     except (OSError, KeyError, ValueError, BadZipFile) as exc:
@@ -229,7 +242,6 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     matches = matching_registrations(candidates, scenario_snapshot, scenario_sha256)
     if candidates and not matches:
         reasons.append("场景工作条件已变化，或旧登记缺少可核对的场景原文，请重新核对并登记。")
-    asset = db.get(ChannelAsset, selection.asset_id) if selection.asset_id else None
     summary = None
     playback = {}
     mock_registration = matches[0] if len(matches) == 1 and matches[0].get("kind") == "asc_manifest" else None

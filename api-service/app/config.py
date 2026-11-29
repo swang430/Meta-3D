@@ -1,5 +1,6 @@
 """Application configuration"""
 import logging
+from pathlib import Path
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
@@ -10,6 +11,8 @@ logger = logging.getLogger(__name__)
 
 class Settings(BaseSettings):
     """Application settings"""
+
+    meta3d_channel_data_dir: Path = Path(__file__).resolve().parents[1] / "data"
 
     # Application
     app_name: str = "Meta-3D OTA API"

@@ -140,6 +140,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/road-test/test-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Test Channels
+         * @description 列表表示所选信道的来源和已有模式登记；正式启动仍由执行准备核对。
+         */
+        get: operations["list_test_channels_api_v1_road_test_test_channels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/road-test/project-capabilities/{source}/{version}": {
         parameters: {
             query?: never;
@@ -3837,6 +3857,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TestChannelReference: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cdl" | "smu";
+            /** Sha256 */
+            sha256?: string | null;
+        };
         /**
          * ScenarioUpdate
          * @description Update scenario request
@@ -4747,6 +4776,7 @@ export interface components {
             calibration_id?: string | null;
             receiver_power?: components["schemas"]["ReceiverPowerRequest"] | null;
             test_settings?: components["schemas"]["ConductedTestSettings-Output"] | null;
+            channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
             /** Operating Frequency Mhz */
             operating_frequency_mhz?: number | null;
@@ -4874,6 +4904,7 @@ export interface components {
             calibration_id?: string | null;
             receiver_power?: components["schemas"]["ReceiverPowerRequest"] | null;
             test_settings?: components["schemas"]["ConductedTestSettings-Input"] | null;
+            channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
         };
         Preparation: {
@@ -4891,6 +4922,7 @@ export interface components {
              * @default downlink
              */
             direction: string;
+            channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
             /** Standard Station Id */
             standard_station_id?: string | null;
@@ -4958,6 +4990,7 @@ export interface components {
              * @default downlink
              */
             direction: string;
+            channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
             /** Standard Station Id */
             standard_station_id?: string | null;
@@ -9747,6 +9780,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_test_channels_api_v1_road_test_test_channels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

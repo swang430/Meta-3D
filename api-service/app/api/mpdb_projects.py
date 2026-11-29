@@ -86,14 +86,22 @@ def storage():
     return directory
 
 
+def channel_data_root():
+    from app.config import settings
+    return settings.meta3d_channel_data_dir
+
+
+def project_storage():
+    directory = channel_data_root() / "mpdb-projects"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory
+
+
 @router.post("/import", response_model=ImportedSource)
 def import_source(file: UploadFile = File(...), members: UploadFile | None = File(None),
                   plan_manifest: UploadFile | None = File(None)):
     playback, conducted = offline_modules()
-    base = storage()
-    for old in base.iterdir():
-        if old.is_dir() and old.stat().st_mtime < time.time() - 86400:
-            shutil.rmtree(old, ignore_errors=True)
+    base = project_storage()
     ident = uuid4()
     folder = base / str(ident)
     folder.mkdir()
@@ -138,6 +146,8 @@ def import_source(file: UploadFile = File(...), members: UploadFile | None = Fil
                 timing = playback.inspect_timing(db, desc, plan_raw)
                 if members is not None:
                     link_ids = conducted.column(db, desc, "LINK", "LINK_ID").ravel()
+        if plan_raw is not None:
+            (folder / "compute-link-plan.manifest.json").write_bytes(plan_raw)
         (folder / "timing.json").write_text(json.dumps(timing, allow_nan=False))
         known = ROOT / "docs/evidence/imt-three/members.npz"
         clustering = "missing"
@@ -251,7 +261,7 @@ def source_chamber_geometry(folder, installation=None):
     from app.services.mpdb_chamber import chamber_geometry
 
     if not (folder / "source.zip").is_file():
-        raise HTTPException(404, "导入记录已过期，请重新选择原始文件")
+        raise HTTPException(404, "未找到原始 MPDB 导入记录，请核对服务数据目录或重新导入")
     _, conducted = offline_modules()
     try:
         with zipfile.ZipFile(folder / "source.zip") as outer:
@@ -268,22 +278,22 @@ def source_chamber_geometry(folder, installation=None):
 
 @router.get("/{source_id}/ota-chamber")
 def preview_ota_chamber(source_id: UUID):
-    return source_chamber_geometry(storage() / str(source_id))
+    return source_chamber_geometry(project_storage() / str(source_id))
 
 
 @router.post("/{source_id}/ota-chamber")
 def preview_installed_chamber(source_id: UUID, installation: dict):
-    return source_chamber_geometry(storage() / str(source_id), installation)
+    return source_chamber_geometry(project_storage() / str(source_id), installation)
 
 
 @router.post(
     "/{source_id}/build", response_model=BuiltProject, response_model_exclude_none=True
 )
 def build_project(source_id: UUID, params: BuildParameters):
-    folder = storage() / str(source_id)
+    folder = project_storage() / str(source_id)
     archive = folder / "source.zip"
     if not archive.is_file():
-        raise HTTPException(404, "导入记录已过期，请重新选择原始文件")
+        raise HTTPException(404, "未找到原始 MPDB 导入记录，请核对服务数据目录或重新导入")
     clocks, _ = offline_modules()
     os.utime(folder, None)
     ident = uuid4()
@@ -396,9 +406,21 @@ def build_project(source_id: UUID, params: BuildParameters):
     },
 )
 def download_project(source_id: UUID, project_id: UUID):
-    path = storage() / str(source_id) / f"{project_id}.zip"
-    if not path.is_file():
-        raise HTTPException(404, "工程包不存在或已过期")
+    path = project_storage() / str(source_id) / f"{project_id}.zip"
+    saved = [row for row in list_project_scenes()
+             if scene_has_project(row, source_id, project_id)]
+    if saved:
+        digests = {row.get("package_sha256") for row in saved}
+        if len(digests) != 1:
+            raise HTTPException(409, "同一工程编号对应多个文件摘要，请核对归档")
+        digest = digests.pop()
+        candidates = [path] + [_scene_library() / row["source_sha256"] / row["version"] / "project.zip"
+                               for row in saved if row["available"]]
+        path = next((p for p in candidates if p.is_file() and _file_digest(p) == digest), None)
+        if path is None:
+            raise HTTPException(409, "找不到与登记摘要一致的工程包，请从备份恢复")
+    elif not path.is_file():
+        raise HTTPException(404, "未找到该工程包，请核对持久数据目录或已保存的场景版本")
     return FileResponse(
         path, filename=f"MPDB-{project_id}.zip", media_type="application/zip"
     )
@@ -761,7 +783,15 @@ class SceneName(BaseModel):
 
 
 def _scene_library():
-    return Path("data/road-scenes")
+    return channel_data_root() / "road-scenes"
+
+
+def scene_has_project(record, source_id, project_id):
+    if (record["source_id"], record["project_id"]) == (str(source_id), str(project_id)):
+        return True
+    reference = (_scene_library() / record["source_sha256"] / record["version"] / "references"
+                 / str(UUID(str(source_id))) / str(UUID(str(project_id))))
+    return reference.is_file()
 
 
 def _file_digest(path):
@@ -775,7 +805,113 @@ def register_scene(source_id: UUID, project_id: UUID, request: SceneName):
     name = request.name.strip()
     if not name:
         raise HTTPException(422, "请输入道路场景名称")
-    folder = storage() / str(source_id)
+    return archive_scene(project_storage() / str(source_id), source_id, project_id, name)
+
+
+def _source_layout(timing):
+    if not isinstance(timing, dict):
+        raise ValueError("源帧时间清单应为对象")
+    for key in ("tx_ports", "rx_ports", "frame_ids"):
+        values = timing.get(key)
+        if (not isinstance(values, list) or not values or not all(type(x) is int and x >= 0 for x in values)
+                or len(set(values)) != len(values)):
+            raise ValueError(f"源帧时间清单缺少有效的 {key}")
+    return timing
+
+
+def _read_source_evidence(folder):
+    with zipfile.ZipFile(folder / "source.zip") as outer:
+        entries = [i for i in outer.infolist() if i.filename == "R0B0S0D.mpdb"]
+        if len(entries) != 1 or entries[0].file_size > LIMIT:
+            raise ValueError("无法唯一确认原始下行 MPDB 或文件超出导入上限")
+        raw = outer.read(entries[0])
+    plan = folder / "compute-link-plan.manifest.json"
+    if plan.is_symlink() or (plan.exists() and plan.stat().st_size > 8 * 1024**2):
+        raise ValueError("配套链路计算清单无效")
+    clocks, _ = offline_modules()
+    with zipfile.ZipFile(io.BytesIO(raw)) as db:
+        if len(db.namelist()) != len(set(db.namelist())) or sum(i.file_size for i in db.infolist()) > 512 * 1024**2:
+            raise ValueError("原始下行 MPDB 内容重名或超过解压上限")
+        timing = clocks.inspect_timing(db, json.loads(db.read("mpdb.json")), plan.read_bytes() if plan.exists() else None)
+    return hashlib.sha256(raw).hexdigest(), timing
+
+
+def _ota_clock(timing, manifest):
+    clocks, _ = offline_modules()
+    axis = manifest.get("source_times_s")
+    if (not isinstance(axis, list) or len(axis) != len(timing["frame_ids"]) or not axis
+            or not all(map(clocks.finite, axis)) or axis[0] != 0 or any(b <= a for a,b in zip(axis,axis[1:]))):
+        raise ValueError("动态工程的逐帧时间与源帧数或顺序不符")
+    header = manifest["header"]
+    rate = header["rate_hz"]
+    if not clocks.finite(rate) or rate <= 0 or len(clocks.output_grid(axis[-1], rate)) != header["cir_count"]:
+        raise ValueError("动态工程的末帧时间与波形更新率、实际响应数量不符")
+    source = manifest.get("time_source")
+    if timing["source_times_s"] is not None:
+        original = timing["source_times_s"]
+        expected = [t - original[0] for t in original]
+        if source != timing["time_source"]:
+            raise ValueError("动态工程的时间来源与原始输入不符")
+    elif source == "operator_constant_speed":
+        expected = clocks.resolve_playback(timing, manifest.get("speed_m_s"), None, "standard")["source_times_s"]
+    elif source == "operator_segment_durations":
+        expected = axis  # 工程记录的是操作员填写的各段时长，不能当作原始轨迹时钟。
+    elif source == "compute-link-plan.manifest.json:rtSampleTimesSeconds":
+        return {"source_times_s":None, "time_source":None}  # 旧导入未保存配套清单，无法复核。
+    else:
+        raise ValueError("无法核对动态工程声明的时间来源")
+    if expected != axis:
+        raise ValueError("动态工程的逐帧时间与来源不符")
+    return {"source_times_s":axis, "time_source":source}
+
+
+def _verify_ota_archive(manifest, names, prefix, timing):
+    geometry = manifest["geometry"]
+    probes = geometry["probe_azimuth_zenith_deg"]
+    baseline = prefix == "baseline/"
+    frames = timing["frame_ids"]
+    if manifest.get("source_frames_only") is not baseline:
+        raise ValueError("OTA 基线与动态工程的文件角色不符")
+    if (not isinstance(probes, list) or not probes or manifest.get("frame_ids", frames if baseline else None) != frames
+            or (baseline and manifest["header"]["cir_count"] != len(frames))):
+        raise ValueError("OTA 工程的源帧或探头列表不完整")
+    expected = {(tx, probe, polarization) for tx in timing["tx_ports"]
+                for probe in range(len(probes)) for polarization in ("theta", "phi")}
+    declared = [(r["tx"], r["probe"], r["polarization"]) for r in manifest["links"]]
+    if set(declared) != expected or len(declared) != len(expected):
+        raise ValueError("OTA 工程缺少或重复发射口到探头极化的波形")
+    expected_files = {f"{prefix}TX{t}_PROBE{p:02d}_{pol}.asc" for t,p,pol in expected}
+    if expected_files != {n for n in names if n.startswith(prefix) and n.lower().endswith(".asc")}:
+        raise ValueError("OTA 工程的实际 ASC 文件与探头映射不一致")
+    for r in manifest["links"]:
+        if r["file"] != f"TX{r['tx']}_PROBE{r['probe']:02d}_{r['polarization']}.asc":
+            raise ValueError("OTA 工程的端口与文件名不一致")
+
+
+def _ota_wave_digest(stream, header):
+    digest = hashlib.sha256()
+    lines = [stream.readline(64 * 1024) for _ in range(12)]
+    for line in lines:
+        digest.update(line)
+    for index, key, unit in ((1, "cir_count", b"CIRs"), (2, "taps", b"Taps/CIR"),
+                             (3, "carrier_hz", b"Carrier_Frequency"), (9, "rate_hz", b"CIR_Update_Rate")):
+        parts = lines[index].split()
+        if len(parts) != 2 or parts[1] != unit or float(parts[0]) != header[key]:
+            raise ValueError("OTA 波形文件头与工程清单不一致")
+    def data_rows():
+        for line in stream:
+            if not line.strip():
+                raise ValueError("OTA 波形包含空白响应")
+            digest.update(line)
+            yield line
+
+    samples = np.loadtxt(data_rows(), ndmin=2, comments=None)
+    if samples.shape != (header["cir_count"], 3 * header["taps"]) or not np.isfinite(samples).all():
+        raise ValueError("OTA 波形的有效响应数、抽头数或数值与工程清单不符")
+    return digest.hexdigest()
+
+
+def archive_scene(folder, source_id, project_id, name, *, keep_existing_name=False):
     package = folder / f"{project_id}.zip"
     root = _scene_library()
     root.mkdir(parents=True, exist_ok=True)
@@ -785,16 +921,19 @@ def register_scene(source_id: UUID, project_id: UUID, request: SceneName):
             stage.mkdir()
             archived = stage / "project.zip"
             shutil.copyfile(package, archived)
-            with zipfile.ZipFile(folder / "source.zip") as original:
-                with original.open("R0B0S0D.mpdb") as stream:
-                    source = hashlib.file_digest(stream, "sha256").hexdigest()
-            timing = json.loads((folder / "timing.json").read_text())
+            layout = _source_layout(json.loads((folder / "timing.json").read_text()))
+            source, timing = _read_source_evidence(folder)
+            if any(timing[k] != layout[k] for k in ("tx_ports", "rx_ports", "frame_ids")):
+                raise ValueError("保存的端口或帧号与原始 MPDB 不符")
+            if timing.get("plan_sha256") != layout.get("plan_sha256"):
+                raise ValueError("配套链路计算清单的摘要与导入时不符")
             with zipfile.ZipFile(archived) as archive:
                 names = archive.namelist()
                 if len(names) != len(set(names)):
                     raise ValueError("工程包包含重名文件")
                 roles = [""] if "manifest.json" in names else ["baseline/", "dynamic/"]
                 version = hashlib.sha256()
+                baseline_geometry = None
                 for prefix in roles:
                     raw = archive.read(prefix + "manifest.json")
                     version.update(hashlib.sha256(raw).digest())
@@ -808,14 +947,21 @@ def register_scene(source_id: UUID, project_id: UUID, request: SceneName):
                             raise ValueError("传导工程的源帧或端口对不完整")
                     elif manifest["tx_ports"] != timing["tx_ports"] or manifest["rx_ports"] != timing["rx_ports"]:
                         raise ValueError("空口工程端口与原文件不一致")
+                    if prefix:
+                        _verify_ota_archive(manifest, names, prefix, timing)
+                        if baseline_geometry is not None and manifest["geometry"] != baseline_geometry:
+                            raise ValueError("OTA 基线与动态工程的探头布局不一致")
+                        baseline_geometry = manifest["geometry"]
                     if (digest != source or manifest["mode"] != mode or manifest["direction"] != "downlink"
                             or any(manifest.get(k, timing[k]) != timing[k] for k in ("tx_ports", "rx_ports"))):
                         raise ValueError("工程来源、方向或端口与原文件不一致")
                     for row in manifest["links"]:
                         with archive.open(prefix + row["file"]) as stream:
-                            if hashlib.file_digest(stream,"sha256").hexdigest() != row["sha256"]:
+                            actual_digest = (_ota_wave_digest(stream, manifest["header"]) if prefix
+                                             else hashlib.file_digest(stream, "sha256").hexdigest())
+                            if actual_digest != row["sha256"]:
                                 raise ValueError("工程文件摘要不符：" + row["file"])
-            clock = manifest if mode == "ota" else timing
+            clock = _ota_clock(timing, manifest) if mode == "ota" else timing
             version.update(json.dumps([clock.get("source_times_s"), clock.get("time_source")],
                                       allow_nan=False).encode())
             package_digest = _file_digest(archived)
@@ -836,12 +982,26 @@ def register_scene(source_id: UUID, project_id: UUID, request: SceneName):
                 if not (target / "scene.json").is_file():
                     raise
             saved = json.loads((target / "scene.json").read_text())
-            if saved["name"] != name:
+            if any(saved.get(k) != record[k] for k in record if k not in ("source_id", "project_id", "name")):
+                raise ValueError("已有登记与核对过的工程身份不一致")
+            installed = target / "project.zip"
+            if not installed.exists() and archived.is_file():
+                try:
+                    os.link(archived, installed)
+                except FileExistsError:
+                    pass
+            if _file_digest(installed) != package_digest:
+                raise ValueError("持久目录中的工程包与登记摘要不一致")
+            if not keep_existing_name and saved["name"] != name:
                 raise HTTPException(409, f"此工程版本已登记为“{saved['name']}”")
+            if (saved["source_id"], saved["project_id"]) != (str(source_id), str(project_id)):
+                reference = target / "references" / str(source_id) / str(project_id)
+                reference.parent.mkdir(parents=True, exist_ok=True)
+                reference.touch(exist_ok=True)
             return saved
     except FileNotFoundError as exc:
-        raise HTTPException(404, "工作台工程已过期或文件缺失，请重新生成") from exc
-    except (KeyError, ValueError, zipfile.BadZipFile) as exc:
+        raise HTTPException(404, "工程包、原始 MPDB 或时间清单缺失，无法保存场景版本") from exc
+    except (KeyError, TypeError, AttributeError, ValueError, zipfile.BadZipFile) as exc:
         raise HTTPException(422, f"道路场景登记失败：{exc}") from exc
 
 
@@ -851,9 +1011,16 @@ def list_project_scenes():
     for path in sorted(_scene_library().glob("[0-9a-f]*/*/scene.json")):
         try:
             record = json.loads(path.read_text())
+            if (not isinstance(record, dict) or record.get("mode") not in ("conducted", "ota")
+                    or not isinstance(record.get("name"), str)
+                    or not all(isinstance(record.get(k), list) and record[k] for k in ("tx_ports", "rx_ports"))
+                    or type(record.get("source_frames")) is not int or record["source_frames"] < 1):
+                raise ValueError("缺少工程模式、名称、端口或帧数")
+            UUID(record["source_id"])
+            UUID(record["project_id"])
             if record["version"] != path.parent.name or record["source_sha256"] != path.parent.parent.name:
                 raise ValueError("目录与来源不一致")
-        except (FileNotFoundError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             logger.error("道路场景登记损坏：%s (%s)", path, exc)
             continue
         record["available"] = (path.parent / "project.zip").is_file()
@@ -863,11 +1030,12 @@ def list_project_scenes():
 @router.get("/scene-candidates")
 def scene_candidates():
     candidates = []
-    for timing_path in sorted(storage().glob("*/timing.json")):
+    for timing_path in sorted(project_storage().glob("*/timing.json")):
         try:
             source = UUID(timing_path.parent.name)
-            timing = json.loads(timing_path.read_text())
-        except (FileNotFoundError, ValueError):
+            timing = _source_layout(json.loads(timing_path.read_text()))
+        except (OSError, ValueError) as exc:
+            logger.warning("跳过损坏的工程时间清单 %s：%s", timing_path, exc)
             continue
         for package in sorted(timing_path.parent.glob("*.zip")):
             try:
@@ -882,7 +1050,7 @@ def scene_candidates():
                 mode = "ota"
             else:
                 continue
-            candidates.append(dict(source_id=source, project_id=project, mode=mode,
+            candidates.append(dict(source_id=str(source), project_id=str(project), mode=mode,
                                    tx_ports=timing["tx_ports"], rx_ports=timing["rx_ports"],
                                    source_frames=len(timing["frame_ids"])))
     return candidates

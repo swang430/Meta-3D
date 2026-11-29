@@ -20,12 +20,13 @@ const fields = [
   ['实验室', 'labs', 'lab_profile_id'], ['暗室', 'chambers', 'chamber_id'], ['信道工程', 'assets', 'asset_id'],
 ] as const
 
-export function OtaExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution }: {
+export function OtaExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution, lockChannel = false }: {
   opened: boolean
   onClose: () => void
   scenario: { id: string; name: string }
   onViewExecution?: (id: string) => void
   initialSelection?: OtaSelection
+  lockChannel?: boolean
   initialId?: string
 }) {
   const cache = useQueryClient()
@@ -73,7 +74,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, road_project:snapshot.road_project, test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m, standard_station_id:snapshot.standard_station_id })
+      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, channel_reference:snapshot.channel_reference, road_project:snapshot.road_project, test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m, standard_station_id:snapshot.standard_station_id })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
@@ -88,11 +89,11 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={false}/>}
       <Text fw={600}>启动检查 · 设备、工程和校准</Text>
       {fields.map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
-        disabled={!!id || save.isPending} placeholder={'请选择' + label} clearable searchable
+        disabled={!!id || save.isPending || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => { save.reset(); setSelection(previous => field === 'lab_profile_id'
-          ? { ...previous, lab_profile_id: value, chamber_id: null, asset_id: null }
-          : field === 'chamber_id' ? { ...previous, chamber_id: value, asset_id: null } : { ...previous, asset_id: value, standard_station_id: null }) }} />)}
+          ? { ...previous, lab_profile_id: value, chamber_id: null, asset_id: lockChannel ? previous.asset_id : null }
+          : field === 'chamber_id' ? { ...previous, chamber_id: value, asset_id: lockChannel ? previous.asset_id : null } : { ...previous, asset_id: value, channel_reference:null, standard_station_id: null }) }} />)}
       {!id && snapshot?.asset?.kind === 'standard_cdl' && <Select label="标准 CDL 发射基站"
         value={selection.standard_station_id ?? snapshot.asset.station_id ?? null}
         data={(snapshot.scenario_snapshot.base_stations ?? []).map(bs => ({value:bs.bs_id,label:bs.name+' · '+bs.antenna_config}))}
