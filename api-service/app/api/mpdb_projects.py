@@ -26,6 +26,13 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+# 保持公开的 multipart 文件契约：客户端应发送原始字节，而不是 JSON 字符串。
+# 显式声明仅影响接口说明，不替换 FastAPI 对上传文件的读取、校验和大小限制。
+class MultipartFile(UploadFile):
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema, handler):
+        return {"type": "string", "format": "binary"}
+
 router = APIRouter(prefix="/channel-assets/mpdb-projects", tags=["Channel Asset"])
 ROOT = Path(__file__).resolve().parents[3]
 LIMIT = 256 * 1024**2
@@ -588,7 +595,7 @@ def download_channel_comparison(comparison_id: UUID, artifact: Literal['report.z
 
 @router.post('/budget-comparisons')
 def compare_tap_budgets(
-    archive: UploadFile = File(...), members: UploadFile = File(...),
+    archive: MultipartFile = File(...), members: MultipartFile = File(...),
     bandwidth_mhz: float = Form(100, gt=0, le=10000, allow_inf_nan=False),
     points: int = Form(41, ge=3, le=257),
     amplitude_floor: float = Form(1e-8, gt=0, allow_inf_nan=False),
@@ -672,8 +679,8 @@ def download_budget_comparison(comparison_id: UUID, artifact: Literal['report.zi
 
 @router.post('/purpose-evaluations')
 def evaluate_channel_purpose(
-    archive: UploadFile = File(...), members: UploadFile = File(...),
-    asc: UploadFile | None = File(None),
+    archive: MultipartFile = File(...), members: MultipartFile = File(...),
+    asc: MultipartFile | None = File(None),
     bandwidth_mhz: float = Form(100, gt=0, le=10000, allow_inf_nan=False),
     points: int = Form(41, ge=3, le=257),
     amplitude_floor: float = Form(1e-8, gt=0, allow_inf_nan=False),

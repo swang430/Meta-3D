@@ -29,6 +29,8 @@ def test_report_and_downloads(tmp_path,monkeypatch):
     monkeypatch.setattr(projects,'worker_environment',lambda root:{'HYPERRT_PATH':'not-allowed'})
     def worker(command,env):
         assert 'HYPERRT_PATH' not in env
+        for field in ('archive', 'members'):
+            assert Path(command[command.index('--'+field)+1]).read_bytes() == field.encode()+b'\x00\xff'
         output=Path(command[command.index('--output')+1])
         output.mkdir()
         (output/'summary.json').write_text(json.dumps({'schema':'mpdb-budget/1','formal_verdict':None,'alignment_status':'unverified','summary':{}}))
@@ -36,7 +38,7 @@ def test_report_and_downloads(tmp_path,monkeypatch):
         (output/'points.csv').write_text('frame,method\n0,Meta-3D\n')
         return 0,''
     monkeypatch.setattr(projects,'run_worker',worker)
-    response=client.post(URL,files={k:('../../'+k,b'bytes') for k in ('archive','members')})
+    response=client.post(URL,files={k:('../../'+k,k.encode()+b'\x00\xff') for k in ('archive','members')})
     assert response.status_code == 200, response.text
     body=response.json()
     assert body['formal_verdict'] is None

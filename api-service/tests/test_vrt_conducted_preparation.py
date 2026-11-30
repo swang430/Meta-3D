@@ -5,6 +5,26 @@ from tests.test_road_test_executions import _isolated_db
 ROOT = "/api/v1/road-test"
 
 
+def test_client_uses_published_settings_and_reads_preview_or_validation_error(client):
+    from tests.published_http_contract import published, validate_json
+    path = ROOT + "/conducted/prepare"
+    operation = published()["paths"][path]["post"]
+    scenario = client.get(ROOT + "/scenarios/highway-high-speed-001").json()
+    settings = {"band": "n41", "center_frequency_mhz": 2565, "traffic": scenario["traffic"]}
+    selection = {"scenario_id": scenario["id"], "test_settings": settings}
+    validate_json(operation, selection)
+    good = client.post(path, json=selection)
+    assert good.status_code == 200
+    validate_json(operation, good.json(), 200)
+    assert good.json()["operating_frequency_mhz"] == 2565 and not good.json()["ready"]
+    settings["center_frequency_mhz"] = -1
+    bad = client.post(path, json=selection)
+    assert bad.status_code == 422
+    validate_json(operation, bad.json(), 422)
+    error, = bad.json()["detail"]
+    assert error["loc"][-1] == "center_frequency_mhz" and error["input"] == -1
+
+
 def test_unready_draft_roundtrip(client):
     selection = {"scenario_id": client.get(ROOT + "/scenarios").json()[0]["id"]}
     preview = client.post(ROOT + "/conducted/prepare", json=selection)

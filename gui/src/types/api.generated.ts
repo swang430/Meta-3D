@@ -78,159 +78,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/road-test/scenarios/{scenario_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Scenario
-         * @description Get detailed scenario configuration
-         */
-        get: operations["get_scenario_api_v1_road_test_scenarios__scenario_id__get"];
-        /**
-         * Update Scenario
-         * @description Update a scenario. For standard scenarios, creates a custom copy.
-         */
-        put: operations["update_scenario_api_v1_road_test_scenarios__scenario_id__put"];
-        post?: never;
-        /**
-         * Delete Scenario
-         * @description Delete a custom scenario (standard scenarios cannot be deleted)
-         */
-        delete: operations["delete_scenario_api_v1_road_test_scenarios__scenario_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/road-test/conducted/sinr-waveforms": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sinr Waveforms
-         * @description 生成带来源的离线复基带样本，供仿真检查。
-         */
-        post: operations["sinr_waveforms_api_v1_road_test_conducted_sinr_waveforms_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/road-test/conducted/sinr-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sinr Preview
-         * @description 逐接收口对照系统仿真的统计窗口；仅返回离线预测。
-         */
-        post: operations["sinr_preview_api_v1_road_test_conducted_sinr_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/road-test/conducted/prepare": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Prepare */
-        post: operations["prepare_api_v1_road_test_conducted_prepare_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/road-test/conducted/executions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create */
-        post: operations["create_api_v1_road_test_conducted_executions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/road-test/ota/cdl-calibrations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Register Calibration */
-        post: operations["register_calibration_api_v1_road_test_ota_cdl_calibrations_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/road-test/ota/prepare": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Prepare */
-        post: operations["prepare_api_v1_road_test_ota_prepare_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/road-test/ota/executions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create */
-        post: operations["create_api_v1_road_test_ota_executions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/road-test/test-channels": {
         parameters: {
             query?: never;
@@ -319,6 +166,432 @@ export interface paths {
          * @description 从已生成的包登记一个持久版本。来源摘要相同的版本归入同一道路场景。
          */
         post: operations["register_scene_api_v1_channel_assets_mpdb_projects__source_id___project_id__scene_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel-assets/mpdb-projects/purpose-evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Evaluate Channel Purpose
+         * @description 比较已有文件，返回摘要及独立下载，不修改工程或设备。
+         */
+        post: operations["evaluate_channel_purpose_api_v1_channel_assets_mpdb_projects_purpose_evaluations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel-assets/mpdb-projects/purpose-evaluations/{comparison_id}/{artifact}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Purpose Evaluation */
+        get: operations["download_purpose_evaluation_api_v1_channel_assets_mpdb_projects_purpose_evaluations__comparison_id___artifact__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel-assets/mpdb-projects/budget-comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Tap Budgets
+         * @description 比较已有文件，返回摘要及独立下载，不修改工程或设备。
+         */
+        post: operations["compare_tap_budgets_api_v1_channel_assets_mpdb_projects_budget_comparisons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel-assets/mpdb-projects/budget-comparisons/{comparison_id}/{artifact}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Budget Comparison */
+        get: operations["download_budget_comparison_api_v1_channel_assets_mpdb_projects_budget_comparisons__comparison_id___artifact__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel-assets/mpdb-projects/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Existing Channels
+         * @description 比较已有文件，返回摘要及独立下载，不修改工程或设备。
+         */
+        post: operations["compare_existing_channels_api_v1_channel_assets_mpdb_projects_comparisons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel-assets/mpdb-projects/comparisons/{comparison_id}/{artifact}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Channel Comparison */
+        get: operations["download_channel_comparison_api_v1_channel_assets_mpdb_projects_comparisons__comparison_id___artifact__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Executions
+         * @description List all test executions (DB-backed via test_executions table).
+         */
+        get: operations["list_executions_api_v1_road_test_executions_get"];
+        put?: never;
+        /**
+         * Create Execution
+         * @description Create a new test execution
+         *
+         *     Initializes the test executor based on the selected mode:
+         *     - digital_twin: Fully simulated
+         *     - conducted: Requires topology_id
+         *     - ota: Uses MPAC chamber
+         */
+        post: operations["create_execution_api_v1_road_test_executions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions/{execution_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Execution
+         * @description Get execution details
+         */
+        get: operations["get_execution_api_v1_road_test_executions__execution_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions/{execution_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Twin Timeline */
+        get: operations["get_twin_timeline_api_v1_road_test_executions__execution_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions/{execution_id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare Twin */
+        get: operations["compare_twin_api_v1_road_test_executions__execution_id__comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions/{execution_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Execution Status
+         * @description Get real-time execution status (derived from test_executions row).
+         */
+        get: operations["get_execution_status_api_v1_road_test_executions__execution_id__status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Capabilities
+         * @description Get system capabilities for each test mode
+         */
+        get: operations["get_capabilities_api_v1_road_test_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/calibrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Records */
+        get: operations["list_records_api_v1_road_test_conducted_calibrations_get"];
+        put?: never;
+        /** Import Record */
+        post: operations["import_record_api_v1_road_test_conducted_calibrations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/calibrations/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_api_v1_road_test_conducted_calibrations__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/calibrations/{record_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke */
+        post: operations["revoke_api_v1_road_test_conducted_calibrations__record_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions/{execution_id}/archive-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Execution Report
+         * @description Create/reuse the server-owned archive for a terminal VRT execution.
+         */
+        post: operations["archive_execution_report_api_v1_road_test_executions__execution_id__archive_report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions/{execution_id}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Control Execution
+         * @description Control execution (start/pause/resume/stop/complete) — DB-backed state machine.
+         */
+        post: operations["control_execution_api_v1_road_test_executions__execution_id__control_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions/{execution_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Execution Metrics
+         * @description Get execution metrics (KPI time series) from vrt_kpi_samples + JSONB summary.
+         */
+        get: operations["get_execution_metrics_api_v1_road_test_executions__execution_id__metrics_get"];
+        put?: never;
+        /**
+         * Submit Execution Metrics
+         * @description Submit execution metrics collected during test run.
+         *
+         *     Receives time series + phase results + events + KPI summary, persists to
+         *     vrt_kpi_samples table and JSONB columns on test_executions.
+         */
+        post: operations["submit_execution_metrics_api_v1_road_test_executions__execution_id__metrics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/executions/{execution_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Execution Report
+         * @description Generate execution report for completed test
+         *
+         *     Returns detailed report with scenario info, step configs, phase results, KPI summary, and events.
+         */
+        get: operations["get_execution_report_api_v1_road_test_executions__execution_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_road_test_conducted_executions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["options_api_v1_road_test_conducted_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare */
+        post: operations["prepare_api_v1_road_test_conducted_prepare_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3944,6 +4217,238 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/road-test/topologies/{topology_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Topology
+         * @description Validate topology configuration
+         *
+         *     Checks:
+         *     - Port conflicts
+         *     - Connection validity
+         *     - Device compatibility
+         *     - RF link budget
+         */
+        post: operations["validate_topology_api_v1_road_test_topologies__topology_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/topologies/{topology_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Topology
+         * @description Get detailed topology configuration
+         */
+        get: operations["get_topology_api_v1_road_test_topologies__topology_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/topologies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Topologies
+         * @description List all network topologies (DB-backed via the `topologies` table).
+         */
+        get: operations["list_topologies_api_v1_road_test_topologies_get"];
+        put?: never;
+        /**
+         * Create Topology
+         * @description Create a new network topology (persisted in the `topologies` table).
+         */
+        post: operations["create_topology_api_v1_road_test_topologies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/scenarios/{scenario_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Scenario
+         * @description Get detailed scenario configuration
+         */
+        get: operations["get_scenario_api_v1_road_test_scenarios__scenario_id__get"];
+        /**
+         * Update Scenario
+         * @description Update a scenario. For standard scenarios, creates a custom copy.
+         */
+        put: operations["update_scenario_api_v1_road_test_scenarios__scenario_id__put"];
+        post?: never;
+        /**
+         * Delete Scenario
+         * @description Delete a custom scenario (standard scenarios cannot be deleted)
+         */
+        delete: operations["delete_scenario_api_v1_road_test_scenarios__scenario_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Scenarios
+         * @description List all available road test scenarios
+         *
+         *     Filter by category, tags, or source (standard/custom)
+         */
+        get: operations["list_scenarios_api_v1_road_test_scenarios_get"];
+        put?: never;
+        /**
+         * Create Scenario
+         * @description Create a new custom scenario (persisted as a VRT TestCase row).
+         */
+        post: operations["create_scenario_api_v1_road_test_scenarios_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/ota/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_road_test_ota_executions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/ota/cdl-calibrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Calibration */
+        post: operations["register_calibration_api_v1_road_test_ota_cdl_calibrations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/ota/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare */
+        post: operations["prepare_api_v1_road_test_ota_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/ota/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["options_api_v1_road_test_ota_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/sinr-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sinr Preview
+         * @description 逐接收口对照系统仿真的统计窗口；仅返回离线预测。
+         */
+        post: operations["sinr_preview_api_v1_road_test_conducted_sinr_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/sinr-waveforms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sinr Waveforms
+         * @description 生成带来源的离线复基带样本，供仿真检查。
+         */
+        post: operations["sinr_waveforms_api_v1_road_test_conducted_sinr_waveforms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4004,907 +4509,7 @@ export interface components {
             /** Generated At */
             generated_at?: string | null;
         };
-        TestChannelReference: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "cdl" | "smu" | "asc_manifest" | "ota_manifest";
-            /** Sha256 */
-            sha256?: string | null;
-        };
-        /**
-         * ScenarioUpdate
-         * @description Update scenario request
-         */
-        ScenarioUpdate: {
-            /** Name */
-            name?: string | null;
-            category?: components["schemas"]["ScenarioCategory"] | null;
-            /** Tags */
-            tags?: string[] | null;
-            /** Description */
-            description?: string | null;
-            network?: components["schemas"]["NetworkConfig"] | null;
-            /** Base Stations */
-            base_stations?: components["schemas"]["BaseStationConfig"][] | null;
-            route?: components["schemas"]["Route"] | null;
-            environment?: components["schemas"]["Environment-Input"] | null;
-            traffic?: components["schemas"]["TrafficConfig"] | null;
-            /** Events */
-            events?: (components["schemas"]["HandoverEvent"] | components["schemas"]["BeamSwitchEvent"] | components["schemas"]["RFImpairmentEvent"] | components["schemas"]["TrafficBurstEvent"])[] | null;
-            /** Kpi Definitions */
-            kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
-            step_configuration?: components["schemas"]["StepConfiguration-Input"] | null;
-        };
-        /**
-         * StepConfiguration
-         * @description Test step configuration for scenario
-         */
-        "StepConfiguration-Input": {
-            /** @description Chamber initialization config */
-            chamber_init?: components["schemas"]["ChamberInitConfig"] | null;
-            /** @description Network configuration */
-            network_config?: components["schemas"]["NetworkConfigStep"] | null;
-            /** @description Base station setup */
-            base_station_setup?: components["schemas"]["BaseStationSetupConfig"] | null;
-            /** @description OTA mapper configuration */
-            ota_mapper?: components["schemas"]["OTAMapperConfig"] | null;
-            /** @description Route execution */
-            route_execution?: components["schemas"]["RouteExecutionConfig"] | null;
-            /** @description KPI validation */
-            kpi_validation?: components["schemas"]["KPIValidationConfig"] | null;
-            /** @description Report generation */
-            report_generation?: components["schemas"]["ReportGenerationConfig"] | null;
-        };
-        /**
-         * Environment
-         * @description Environment configuration
-         */
-        "Environment-Input": {
-            type: components["schemas"]["EnvironmentType"];
-            /**
-             * Channel Snapshots
-             * @description Sequence of channel snapshots over time
-             */
-            channel_snapshots?: components["schemas"]["ChannelSnapshot"][];
-            /** @default clear */
-            weather: components["schemas"]["WeatherCondition"];
-            /** @default medium */
-            traffic_density: components["schemas"]["TrafficDensity"];
-            /**
-             * Obstructions
-             * @description Buildings, trees, etc.
-             */
-            obstructions?: {
-                [key: string]: unknown;
-            }[] | null;
-        };
-        /**
-         * RoadTestScenario
-         * @description Complete road test scenario
-         */
-        RoadTestScenario: {
-            /**
-             * Id
-             * @description Scenario ID
-             */
-            id: string;
-            /**
-             * Name
-             * @description Scenario name
-             */
-            name: string;
-            category: components["schemas"]["ScenarioCategory"];
-            source: components["schemas"]["ScenarioSource"];
-            /**
-             * Tags
-             * @description Search tags
-             */
-            tags?: string[];
-            /**
-             * Description
-             * @description Detailed description
-             */
-            description?: string | null;
-            network: components["schemas"]["NetworkConfig"];
-            /**
-             * Base Stations
-             * @description Base station configurations
-             */
-            base_stations: components["schemas"]["BaseStationConfig"][];
-            route: components["schemas"]["Route"];
-            environment: components["schemas"]["Environment-Output"];
-            traffic: components["schemas"]["TrafficConfig"];
-            /**
-             * Events
-             * @description Scenario events
-             */
-            events?: (components["schemas"]["HandoverEvent"] | components["schemas"]["BeamSwitchEvent"] | components["schemas"]["RFImpairmentEvent"] | components["schemas"]["TrafficBurstEvent"])[];
-            /**
-             * Kpi Definitions
-             * @description KPI definitions
-             */
-            kpi_definitions: components["schemas"]["KPIDefinition"][];
-            /** @description Pre-configured test step parameters */
-            step_configuration?: components["schemas"]["StepConfiguration-Output"] | null;
-            /**
-             * Created At
-             * @description Creation timestamp
-             */
-            created_at?: string | null;
-            /**
-             * Updated At
-             * @description Last update timestamp
-             */
-            updated_at?: string | null;
-            /**
-             * Author
-             * @description Author
-             */
-            author?: string | null;
-            /**
-             * Version
-             * @description Scenario version
-             * @default 1.0
-             */
-            version: string;
-        };
-        /**
-         * StepConfiguration
-         * @description Test step configuration for scenario
-         */
-        "StepConfiguration-Output": {
-            /** @description Chamber initialization config */
-            chamber_init?: components["schemas"]["ChamberInitConfig"] | null;
-            /** @description Network configuration */
-            network_config?: components["schemas"]["NetworkConfigStep"] | null;
-            /** @description Base station setup */
-            base_station_setup?: components["schemas"]["BaseStationSetupConfig"] | null;
-            /** @description OTA mapper configuration */
-            ota_mapper?: components["schemas"]["OTAMapperConfig"] | null;
-            /** @description Route execution */
-            route_execution?: components["schemas"]["RouteExecutionConfig"] | null;
-            /** @description KPI validation */
-            kpi_validation?: components["schemas"]["KPIValidationConfig"] | null;
-            /** @description Report generation */
-            report_generation?: components["schemas"]["ReportGenerationConfig"] | null;
-        };
-        /**
-         * ReportGenerationConfig
-         * @description Report generation step configuration
-         */
-        ReportGenerationConfig: {
-            /**
-             * Report Format
-             * @description Report format (PDF, HTML, etc.)
-             */
-            report_format?: string | null;
-            /**
-             * Include Raw Data
-             * @description Include raw data
-             */
-            include_raw_data?: boolean | null;
-            /**
-             * Include Screenshots
-             * @description Include screenshots
-             */
-            include_screenshots?: boolean | null;
-            /**
-             * Include Recommendations
-             * @description Include recommendations
-             */
-            include_recommendations?: boolean | null;
-            /**
-             * Timeout Seconds
-             * @description Timeout in seconds
-             */
-            timeout_seconds?: number | null;
-        };
-        /**
-         * KPIValidationConfig
-         * @description KPI validation step configuration
-         */
-        KPIValidationConfig: {
-            /** @description KPI threshold values */
-            kpi_thresholds?: components["schemas"]["KPIThresholds"] | null;
-            /**
-             * Generate Plots
-             * @description Generate plots
-             */
-            generate_plots?: boolean | null;
-            /**
-             * Timeout Seconds
-             * @description Timeout in seconds
-             */
-            timeout_seconds?: number | null;
-        };
-        /**
-         * KPIThresholds
-         * @description KPI threshold values
-         */
-        KPIThresholds: {
-            /**
-             * Min Throughput Mbps
-             * @description Minimum throughput in Mbps
-             */
-            min_throughput_mbps?: number | null;
-            /**
-             * Max Latency Ms
-             * @description Maximum latency in ms
-             */
-            max_latency_ms?: number | null;
-            /**
-             * Min Rsrp Dbm
-             * @description Minimum RSRP in dBm
-             */
-            min_rsrp_dbm?: number | null;
-            /**
-             * Max Packet Loss Percent
-             * @description Maximum packet loss percentage
-             */
-            max_packet_loss_percent?: number | null;
-        };
-        /**
-         * RouteExecutionConfig
-         * @description Route execution step configuration
-         */
-        RouteExecutionConfig: {
-            /**
-             * Route Duration S
-             * @description Route duration in seconds
-             */
-            route_duration_s?: number | null;
-            /**
-             * Total Distance M
-             * @description Total distance in meters
-             */
-            total_distance_m?: number | null;
-            /**
-             * Environment Type
-             * @description Environment type
-             */
-            environment_type?: string | null;
-            /**
-             * Monitor Kpis
-             * @description Monitor KPIs
-             */
-            monitor_kpis?: boolean | null;
-            /**
-             * Log Interval S
-             * @description Log interval in seconds
-             */
-            log_interval_s?: number | null;
-            /**
-             * Auto Screenshot
-             * @description Auto screenshot
-             */
-            auto_screenshot?: boolean | null;
-            /**
-             * Timeout Seconds
-             * @description Timeout in seconds
-             */
-            timeout_seconds?: number | null;
-        };
-        /**
-         * OTAMapperConfig
-         * @description OTA mapper step configuration
-         */
-        OTAMapperConfig: {
-            /**
-             * Route File
-             * @description Route file path
-             */
-            route_file?: string | null;
-            /**
-             * Route Type
-             * @description Route type
-             */
-            route_type?: string | null;
-            /**
-             * Update Rate Hz
-             * @description Update rate in Hz
-             */
-            update_rate_hz?: number | null;
-            /**
-             * Enable Handover
-             * @description Enable handover
-             */
-            enable_handover?: boolean | null;
-            /**
-             * Position Tolerance M
-             * @description Position tolerance in meters
-             */
-            position_tolerance_m?: number | null;
-            /**
-             * Timeout Seconds
-             * @description Timeout in seconds
-             */
-            timeout_seconds?: number | null;
-        };
-        /**
-         * BaseStationSetupConfig
-         * @description Base station setup step configuration
-         */
-        BaseStationSetupConfig: {
-            /**
-             * Channel Model
-             * @description Channel model
-             */
-            channel_model?: string | null;
-            /**
-             * Num Base Stations
-             * @description Number of base stations
-             */
-            num_base_stations?: number | null;
-            /**
-             * Bs Positions
-             * @description Base station positions
-             */
-            bs_positions?: {
-                [key: string]: unknown;
-            }[] | null;
-            /**
-             * Timeout Seconds
-             * @description Timeout in seconds
-             */
-            timeout_seconds?: number | null;
-            /**
-             * Verify Coverage
-             * @description Verify coverage
-             */
-            verify_coverage?: boolean | null;
-        };
-        /**
-         * NetworkConfigStep
-         * @description Network configuration step
-         */
-        NetworkConfigStep: {
-            /**
-             * Frequency Mhz
-             * @description Frequency in MHz
-             */
-            frequency_mhz?: number | null;
-            /**
-             * Bandwidth Mhz
-             * @description Bandwidth in MHz
-             */
-            bandwidth_mhz?: number | null;
-            /**
-             * Technology
-             * @description Technology (5G NR, LTE, etc.)
-             */
-            technology?: string | null;
-            /**
-             * Timeout Seconds
-             * @description Timeout in seconds
-             */
-            timeout_seconds?: number | null;
-            /**
-             * Verify Signal
-             * @description Verify signal
-             */
-            verify_signal?: boolean | null;
-        };
-        /**
-         * ChamberInitConfig
-         * @description Chamber initialization step configuration
-         */
-        ChamberInitConfig: {
-            /**
-             * Chamber Id
-             * @description Chamber ID
-             */
-            chamber_id?: string | null;
-            /**
-             * Timeout Seconds
-             * @description Timeout in seconds
-             */
-            timeout_seconds?: number | null;
-            /**
-             * Verify Connections
-             * @description Verify connections
-             */
-            verify_connections?: boolean | null;
-            /**
-             * Calibrate Position Table
-             * @description Calibrate position table
-             */
-            calibrate_position_table?: boolean | null;
-        };
-        /**
-         * TrafficBurstEvent
-         * @description Traffic burst event
-         */
-        TrafficBurstEvent: {
-            /** @default traffic_burst */
-            event_type: components["schemas"]["EventType"];
-            /**
-             * Trigger Time S
-             * @description Trigger time in seconds
-             */
-            trigger_time_s: number;
-            /**
-             * Description
-             * @description Event description
-             */
-            description?: string | null;
-            traffic_type: components["schemas"]["TrafficType"];
-            /**
-             * Data Volume Mb
-             * @description Data volume in MB
-             */
-            data_volume_mb: number;
-            /**
-             * Duration S
-             * @description Duration in seconds
-             */
-            duration_s: number;
-        };
-        /**
-         * RFImpairmentEvent
-         * @description RF impairment event
-         */
-        RFImpairmentEvent: {
-            /** @default rf_impairment */
-            event_type: components["schemas"]["EventType"];
-            /**
-             * Trigger Time S
-             * @description Trigger time in seconds
-             */
-            trigger_time_s: number;
-            /**
-             * Description
-             * @description Event description
-             */
-            description?: string | null;
-            /**
-             * Impairment Type
-             * @description Impairment type
-             * @enum {string}
-             */
-            impairment_type: "signal_loss" | "interference" | "fading";
-            /**
-             * Duration S
-             * @description Duration in seconds
-             */
-            duration_s: number;
-            /**
-             * Severity Db
-             * @description Severity in dB (e.g., -10 to -30)
-             */
-            severity_db: number;
-        };
-        /**
-         * BeamSwitchEvent
-         * @description Beam switch event
-         */
-        BeamSwitchEvent: {
-            /** @default beam_switch */
-            event_type: components["schemas"]["EventType"];
-            /**
-             * Trigger Time S
-             * @description Trigger time in seconds
-             */
-            trigger_time_s: number;
-            /**
-             * Description
-             * @description Event description
-             */
-            description?: string | null;
-            /**
-             * Source Beam Id
-             * @description Source beam ID
-             */
-            source_beam_id: number;
-            /**
-             * Target Beam Id
-             * @description Target beam ID
-             */
-            target_beam_id: number;
-            /**
-             * Reason
-             * @description Switch reason (RSRP low, load balancing, etc.)
-             */
-            reason: string;
-        };
-        /**
-         * HandoverEvent
-         * @description Handover event
-         */
-        HandoverEvent: {
-            /** @default handover */
-            event_type: components["schemas"]["EventType"];
-            /**
-             * Trigger Time S
-             * @description Trigger time in seconds
-             */
-            trigger_time_s: number;
-            /**
-             * Description
-             * @description Event description
-             */
-            description?: string | null;
-            /**
-             * Source Cell Id
-             * @description Source cell ID
-             */
-            source_cell_id: string;
-            /**
-             * Target Cell Id
-             * @description Target cell ID
-             */
-            target_cell_id: string;
-            /**
-             * Handover Type
-             * @description Handover type
-             * @enum {string}
-             */
-            handover_type: "intra-freq" | "inter-freq" | "inter-rat";
-        };
-        /**
-         * EventType
-         * @description Scenario event type
-         * @enum {string}
-         */
-        EventType: "handover" | "beam_switch" | "rf_impairment" | "traffic_burst";
-        /**
-         * Environment
-         * @description Environment configuration
-         */
-        "Environment-Output": {
-            type: components["schemas"]["EnvironmentType"];
-            /**
-             * Channel Snapshots
-             * @description Sequence of channel snapshots over time
-             */
-            channel_snapshots?: components["schemas"]["ChannelSnapshot"][];
-            /** @default clear */
-            weather: components["schemas"]["WeatherCondition"];
-            /** @default medium */
-            traffic_density: components["schemas"]["TrafficDensity"];
-            /**
-             * Obstructions
-             * @description Buildings, trees, etc.
-             */
-            obstructions?: {
-                [key: string]: unknown;
-            }[] | null;
-        };
-        /**
-         * TrafficDensity
-         * @description Traffic density
-         * @enum {string}
-         */
-        TrafficDensity: "low" | "medium" | "high";
-        /**
-         * WeatherCondition
-         * @description Weather condition
-         * @enum {string}
-         */
-        WeatherCondition: "clear" | "rain" | "fog" | "snow";
-        /**
-         * ChannelSnapshot
-         * @description Channel environment snapshot at specific time for Digital Twins
-         */
-        ChannelSnapshot: {
-            /**
-             * Timestamp S
-             * @description Snapshot trigger time relative to start (s)
-             */
-            timestamp_s: number;
-            /**
-             * Duration S
-             * @description Duration this channel state is maintained (s)
-             */
-            duration_s: number;
-            /**
-             * Channel Type
-             * @description Channel data type source
-             * @enum {string}
-             */
-            channel_type: "3GPP" | "Custom";
-            /** @description Standard 3GPP channel model (e.g., CDL-C) */
-            standard_model?: components["schemas"]["app__schemas__road_test__scenario__ChannelModel"] | null;
-            /**
-             * Custom Matrix Config
-             * @description Custom multi-path rays matrix or definitions
-             */
-            custom_matrix_config?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        /**
-         * ChannelModel
-         * @description 3GPP channel model
-         * @enum {string}
-         */
-        app__schemas__road_test__scenario__ChannelModel: "UMa" | "UMi" | "RMa" | "InH" | "CDL-A" | "CDL-B" | "CDL-C" | "CDL-D" | "CDL-E" | "TDL-A" | "TDL-B" | "TDL-C";
-        /**
-         * EnvironmentType
-         * @description Environment type
-         * @enum {string}
-         */
-        EnvironmentType: "urban_canyon" | "urban_street" | "highway" | "tunnel" | "parking_lot" | "rural";
-        /**
-         * Route
-         * @description Vehicle route
-         */
-        Route: {
-            /** @description Route type */
-            type: components["schemas"]["RouteType"];
-            /**
-             * Waypoints
-             * @description List of waypoints
-             */
-            waypoints: components["schemas"]["Waypoint"][];
-            /**
-             * Duration S
-             * @description Total duration in seconds
-             */
-            duration_s: number;
-            /**
-             * Total Distance M
-             * @description Total distance in meters
-             */
-            total_distance_m: number;
-            /**
-             * Description
-             * @description Route description
-             */
-            description?: string | null;
-        };
-        /**
-         * Waypoint
-         * @description Route waypoint
-         */
-        Waypoint: {
-            /**
-             * Time S
-             * @description Time in seconds from start
-             */
-            time_s: number;
-            /**
-             * Position
-             * @description Position {lat, lon, alt}
-             */
-            position: {
-                [key: string]: number;
-            };
-            /**
-             * Velocity
-             * @description Velocity {speed_kmh, heading_deg}
-             */
-            velocity: {
-                [key: string]: number;
-            };
-        };
-        /**
-         * RouteType
-         * @description Route generation type
-         * @enum {string}
-         */
-        RouteType: "predefined" | "recorded" | "generated";
-        /**
-         * BaseStationConfig
-         * @description Base station configuration
-         */
-        BaseStationConfig: {
-            /**
-             * Bs Id
-             * @description Base station ID
-             */
-            bs_id: string;
-            /**
-             * Name
-             * @description Base station name
-             */
-            name: string;
-            /**
-             * Position
-             * @description Position {lat, lon, alt}
-             */
-            position: {
-                [key: string]: number;
-            };
-            /**
-             * Tx Power Dbm
-             * @description Transmit power in dBm
-             */
-            tx_power_dbm: number;
-            /**
-             * Antenna Height M
-             * @description Antenna height in meters
-             * @default 30
-             */
-            antenna_height_m: number;
-            /**
-             * Antenna Config
-             * @description Antenna configuration
-             * @default 4T4R
-             */
-            antenna_config: string;
-            /**
-             * Azimuth Deg
-             * @description Antenna azimuth in degrees
-             * @default 0
-             */
-            azimuth_deg: number;
-            /**
-             * Tilt Deg
-             * @description Antenna tilt in degrees
-             * @default 0
-             */
-            tilt_deg: number;
-        };
-        /**
-         * NetworkConfig
-         * @description Network configuration
-         */
-        NetworkConfig: {
-            /** @description Network type (5G NR/LTE/C-V2X) */
-            type: components["schemas"]["NetworkType"];
-            /**
-             * Band
-             * @description Frequency band (e.g., 'n78', 'B7')
-             */
-            band: string;
-            /**
-             * Bandwidth Mhz
-             * @description Channel bandwidth in MHz
-             */
-            bandwidth_mhz: number;
-            /**
-             * Duplex Mode
-             * @description Duplex mode
-             * @enum {string}
-             */
-            duplex_mode: "TDD" | "FDD";
-            /**
-             * Scs Khz
-             * @description Subcarrier spacing in kHz (5G NR)
-             */
-            scs_khz?: number | null;
-        };
-        /**
-         * ScenarioSource
-         * @description Scenario source
-         * @enum {string}
-         */
-        ScenarioSource: "standard" | "custom";
-        /**
-         * ScenarioCategory
-         * @description Scenario category
-         * @enum {string}
-         */
-        ScenarioCategory: "standard" | "functional" | "performance" | "environment" | "extreme" | "custom";
-        Waveforms: {
-            /** Windows */
-            windows: components["schemas"]["Window"][];
-            /** Sample Rate Hz */
-            sample_rate_hz: number;
-            /** Sample Count */
-            sample_count: number;
-            /** Correlation Real */
-            correlation_real: number[][];
-            /** Correlation Imag */
-            correlation_imag: number[][];
-            /** Seed */
-            seed: number;
-            /** Interference I */
-            interference_i: number[][];
-            /** Interference Q */
-            interference_q: number[][];
-        };
-        Window: {
-            scope: components["schemas"]["Scope"];
-            /** Target Sinr Db */
-            target_sinr_db: number;
-            signal?: components["schemas"]["Level"] | null;
-            existing?: components["schemas"]["Level"] | null;
-            /** Additional Source */
-            additional_source: string;
-            /** Correlation Real */
-            correlation_real?: number | null;
-            /**
-             * Method
-             * @enum {string}
-             */
-            method: "equivalent_noise" | "waveform_covariance";
-            /** Injection Plane */
-            injection_plane?: string | null;
-        };
-        Scope: {
-            /** Frame */
-            frame: number;
-            /** Receiver */
-            receiver: string;
-            /**
-             * Plane
-             * @enum {string}
-             */
-            plane: "receiver_connector" | "receiver_combined";
-            /** Bandwidth Hz */
-            bandwidth_hz: number;
-            /** Start S */
-            start_s: number;
-            /** Duration S */
-            duration_s: number;
-        };
-        Level: {
-            scope: components["schemas"]["Scope"];
-            /** Dbm */
-            dbm: number;
-            /** Sources */
-            sources: string[];
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "signal" | "interference_and_noise";
-        };
-        "ConductedTestSettings-Output": {
-            /** Center Frequency Mhz */
-            center_frequency_mhz?: number | null;
-            /** Band */
-            band?: string | null;
-            /** Bandwidth Mhz */
-            bandwidth_mhz?: number | null;
-            expected_network?: components["schemas"]["NetworkType"] | null;
-            /** Terminal Protocol */
-            terminal_protocol?: string | null;
-            /** Playback Seconds */
-            playback_seconds?: number | null;
-            traffic: components["schemas"]["TrafficConfig"];
-            /** Kpi Definitions */
-            kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
-        };
-        CalibrationApplicability: {
-            /** Id */
-            id: string | null;
-            /** Applicable */
-            applicable: boolean;
-            /** Reasons */
-            reasons: string[];
-            /** Scope */
-            scope: {
-                [key: string]: unknown;
-            };
-            /** Ports */
-            ports: {
-                [key: string]: unknown;
-            }[];
-            /** Evidence Sha256 */
-            evidence_sha256?: string | null;
-        } & {
-            [key: string]: unknown;
-        };
-        ConductedPreflight: {
-            /** Center Frequency Hz */
-            center_frequency_hz: number | null;
-            /** Bandwidth Mhz */
-            bandwidth_mhz: number | null;
-            calibration: components["schemas"]["CalibrationApplicability"];
-        } & {
-            [key: string]: unknown;
-        };
-        ConductedBinding: {
-            /** Execution Mode */
-            execution_mode: string | null;
-            real_preflight?: components["schemas"]["ConductedPreflight"] | null;
-        } & {
-            [key: string]: unknown;
-        };
-        Path: {
-            /** Tx */
-            tx: number;
-            /** Rx */
-            rx: number;
-            /** Input Port */
-            input_port: number;
-            /** Output Port */
-            output_port: number;
-        };
+        /** WiringRequest */
         WiringRequest: {
             /** Scenario Id */
             scenario_id: string;
@@ -4928,8 +4533,611 @@ export interface components {
             /** Confirmed Preview */
             confirmed_preview?: string | null;
         };
+        /** TestChannelReference */
+        TestChannelReference: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cdl" | "smu" | "asc_manifest" | "ota_manifest";
+            /** Sha256 */
+            sha256?: string | null;
+        };
+        /** Waveforms */
+        Waveforms: {
+            /** Windows */
+            windows: components["schemas"]["Window"][];
+            /** Sample Rate Hz */
+            sample_rate_hz: number;
+            /** Sample Count */
+            sample_count: number;
+            /** Correlation Real */
+            correlation_real: number[][];
+            /** Correlation Imag */
+            correlation_imag: number[][];
+            /** Seed */
+            seed: number;
+            /** Interference I */
+            interference_i: number[][];
+            /** Interference Q */
+            interference_q: number[][];
+        };
+        /** Window */
+        Window: {
+            scope: components["schemas"]["Scope"];
+            /** Target Sinr Db */
+            target_sinr_db: number;
+            signal?: components["schemas"]["Level"] | null;
+            existing?: components["schemas"]["Level"] | null;
+            /** Additional Source */
+            additional_source: string;
+            /** Correlation Real */
+            correlation_real?: number | null;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "equivalent_noise" | "waveform_covariance";
+            /** Injection Plane */
+            injection_plane?: string | null;
+        };
+        /** Scope */
+        Scope: {
+            /** Frame */
+            frame: number;
+            /** Receiver */
+            receiver: string;
+            /**
+             * Plane
+             * @enum {string}
+             */
+            plane: "receiver_connector" | "receiver_combined";
+            /** Bandwidth Hz */
+            bandwidth_hz: number;
+            /** Start S */
+            start_s: number;
+            /** Duration S */
+            duration_s: number;
+        };
+        /** Level */
+        Level: {
+            scope: components["schemas"]["Scope"];
+            /** Dbm */
+            dbm: number;
+            /** Sources */
+            sources: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "signal" | "interference_and_noise";
+        };
+        /**
+         * ConductedTestSettings
+         * @description 本次测试的业务和指标目标，随执行保存。设备采样与正式判定另有依据。
+         */
+        "ConductedTestSettings-Output": {
+            /** Center Frequency Mhz */
+            center_frequency_mhz?: number | null;
+            /** Band */
+            band?: string | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz?: number | null;
+            expected_network?: components["schemas"]["NetworkType"] | null;
+            /** Terminal Protocol */
+            terminal_protocol?: string | null;
+            /** Playback Seconds */
+            playback_seconds?: number | null;
+            traffic: components["schemas"]["TrafficConfig"];
+            /** Kpi Definitions */
+            kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
+        };
+        /** ReceiverPowerRequest */
+        ReceiverPowerRequest: {
+            /** Reference Frame */
+            reference_frame: number;
+            /** Targets Dbm */
+            targets_dbm?: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * ConductedTestSettings
+         * @description 本次测试的业务和指标目标，随执行保存。设备采样与正式判定另有依据。
+         */
+        "ConductedTestSettings-Input": {
+            /** Center Frequency Mhz */
+            center_frequency_mhz?: number | null;
+            /** Band */
+            band?: string | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz?: number | null;
+            expected_network?: components["schemas"]["NetworkType"] | null;
+            /** Terminal Protocol */
+            terminal_protocol?: string | null;
+            /** Playback Seconds */
+            playback_seconds?: number | null;
+            traffic: components["schemas"]["TrafficConfig"];
+            /** Kpi Definitions */
+            kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
+        };
+        /** RoadProjectReference */
+        RoadProjectReference: {
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Version */
+            version: string;
+        };
+        /** Body_evaluate_channel_purpose_api_v1_channel_assets_mpdb_projects_purpose_evaluations_post */
+        Body_evaluate_channel_purpose_api_v1_channel_assets_mpdb_projects_purpose_evaluations_post: {
+            /**
+             * Archive
+             * Format: binary
+             */
+            archive: Blob;
+            /**
+             * Members
+             * Format: binary
+             */
+            members: Blob;
+            /** Asc */
+            asc?: Blob | null;
+            /**
+             * Bandwidth Mhz
+             * @default 100
+             */
+            bandwidth_mhz?: number;
+            /**
+             * Points
+             * @default 41
+             */
+            points?: number;
+            /**
+             * Amplitude Floor
+             * @default 1e-8
+             */
+            amplitude_floor?: number;
+            /**
+             * Selection Start
+             * @default 0
+             */
+            selection_start?: number;
+            /**
+             * Selection End
+             * @default 25
+             */
+            selection_end?: number;
+            /**
+             * Holdout Start
+             * @default 26
+             */
+            holdout_start?: number;
+            /**
+             * Holdout End
+             * @description 省略时采用实际源帧与上传ASC实际恢复范围的共同末帧；显式不可用帧会被拒绝。
+             */
+            holdout_end?: number | null;
+            /**
+             * Objective
+             * @default phase
+             * @enum {string}
+             */
+            objective?: "phase" | "matrix";
+            /**
+             * Mode
+             * @default conducted
+             * @enum {string}
+             */
+            mode?: "conducted" | "ota";
+            /**
+             * Tap Budget Max
+             * @default 31
+             */
+            tap_budget_max?: number;
+            /**
+             * Matrix Nmse P95 Max
+             * @default 1
+             */
+            matrix_nmse_p95_max?: number;
+            /**
+             * Phase Error P95 Max Deg
+             * @default 60
+             */
+            phase_error_p95_max_deg?: number;
+            /** Manual Candidate */
+            manual_candidate?: ("independent-24" | "independent-26" | "independent-31" | "shared-24" | "shared-26" | "shared-31" | "existing-asc") | null;
+        };
+        /** Body_compare_tap_budgets_api_v1_channel_assets_mpdb_projects_budget_comparisons_post */
+        Body_compare_tap_budgets_api_v1_channel_assets_mpdb_projects_budget_comparisons_post: {
+            /**
+             * Archive
+             * Format: binary
+             */
+            archive: Blob;
+            /**
+             * Members
+             * Format: binary
+             */
+            members: Blob;
+            /**
+             * Bandwidth Mhz
+             * @default 100
+             */
+            bandwidth_mhz?: number;
+            /**
+             * Points
+             * @default 41
+             */
+            points?: number;
+            /**
+             * Amplitude Floor
+             * @default 1e-8
+             */
+            amplitude_floor?: number;
+        };
+        /** Body_compare_existing_channels_api_v1_channel_assets_mpdb_projects_comparisons_post */
+        Body_compare_existing_channels_api_v1_channel_assets_mpdb_projects_comparisons_post: {
+            /**
+             * Archive
+             * Format: binary
+             */
+            archive: Blob;
+            /**
+             * Asc
+             * Format: binary
+             */
+            asc: Blob;
+            /**
+             * Members
+             * Format: binary
+             */
+            members: Blob;
+            /**
+             * Bandwidth Mhz
+             * @default 100
+             */
+            bandwidth_mhz?: number;
+            /**
+             * Points
+             * @default 41
+             */
+            points?: number;
+            /**
+             * Amplitude Floor
+             * @default 1e-8
+             */
+            amplitude_floor?: number;
+        };
+        /** CalibrationApplicability */
+        CalibrationApplicability: {
+            /** Id */
+            id: string | null;
+            /** Applicable */
+            applicable: boolean;
+            /** Reasons */
+            reasons: string[];
+            /** Scope */
+            scope: {
+                [key: string]: unknown;
+            };
+            /** Ports */
+            ports: {
+                [key: string]: unknown;
+            }[];
+            /** Evidence Sha256 */
+            evidence_sha256?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ConductedPreflight */
+        ConductedPreflight: {
+            /** Center Frequency Hz */
+            center_frequency_hz: number | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number | null;
+            calibration: components["schemas"]["CalibrationApplicability"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** ExecutionArchiveReceipt */
+        ExecutionArchiveReceipt: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: string;
+        };
+        /** ExecutionControlReceipt */
+        ExecutionControlReceipt: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "success";
+            /** Execution Id */
+            execution_id: string;
+            /** Action */
+            action: string;
+        };
+        /**
+         * ExecutionCreate
+         * @description Create execution request
+         */
+        ExecutionCreate: {
+            /** @description Test mode */
+            mode: components["schemas"]["TestMode"];
+            /**
+             * Scenario Id
+             * @description Scenario ID
+             */
+            scenario_id: string;
+            /**
+             * Topology Id
+             * @description Topology ID (conducted mode only)
+             */
+            topology_id?: string | null;
+            /**
+             * Config
+             * @description Mode-specific configuration
+             */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Notes
+             * @description Execution notes
+             */
+            notes?: string | null;
+        };
+        /**
+         * ExecutionSummary
+         * @description Execution summary for list view
+         */
+        ExecutionSummary: {
+            /** Conducted */
+            conducted?: {
+                [key: string]: unknown;
+            } | null;
+            /** Ota */
+            ota?: {
+                [key: string]: unknown;
+            } | null;
+            /** Execution Id */
+            execution_id: string;
+            mode: components["schemas"]["TestMode"];
+            status: components["schemas"]["ExecutionStatus"];
+            /** Scenario Name */
+            scenario_name: string;
+            /** Start Time */
+            start_time: string | null;
+            /** Duration S */
+            duration_s: number | null;
+            /** Progress Percent */
+            progress_percent: number;
+            /** Created By */
+            created_by: string | null;
+        };
+        /**
+         * TestStatus
+         * @description Test execution status
+         */
+        TestStatus: {
+            /**
+             * Execution Id
+             * @description Execution ID
+             */
+            execution_id: string;
+            /** @description Current status */
+            status: components["schemas"]["ExecutionStatus"];
+            /**
+             * Progress Percent
+             * @description Progress percentage (0-100)
+             */
+            progress_percent: number;
+            /**
+             * Elapsed Time S
+             * @description Elapsed time in seconds
+             */
+            elapsed_time_s: number;
+            /**
+             * Remaining Time S
+             * @description Estimated remaining time
+             */
+            remaining_time_s?: number | null;
+            /**
+             * Cpu Usage Percent
+             * @description CPU usage
+             */
+            cpu_usage_percent?: number | null;
+            /**
+             * Memory Usage Mb
+             * @description Memory usage in MB
+             */
+            memory_usage_mb?: number | null;
+            /**
+             * Gpu Usage Percent
+             * @description GPU usage (digital twin)
+             */
+            gpu_usage_percent?: number | null;
+            /**
+             * Current Waypoint Index
+             * @description Current waypoint index
+             */
+            current_waypoint_index?: number | null;
+            /**
+             * Current Time S
+             * @description Current simulation/test time
+             */
+            current_time_s?: number | null;
+            /**
+             * Current Position
+             * @description Current vehicle position
+             */
+            current_position?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Instruments Connected
+             * @description Instruments connected
+             */
+            instruments_connected?: boolean | null;
+            /**
+             * Instrument Status
+             * @description Instrument status
+             */
+            instrument_status?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Last Error
+             * @description Last error message
+             */
+            last_error?: string | null;
+            /**
+             * Warnings
+             * @description Warning messages
+             */
+            warnings?: string[];
+            /**
+             * Conducted Stop Pending
+             * @description 原传导执行仍有设备端口待复核停止
+             */
+            conducted_stop_pending: boolean;
+        };
+        /**
+         * BaseStationConfigDetail
+         * @description Detailed base station configuration for report
+         */
+        BaseStationConfigDetail: {
+            /**
+             * Rf
+             * @description RF parameters
+             */
+            rf?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Antenna
+             * @description Antenna config
+             */
+            antenna?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Beamforming
+             * @description Beamforming config
+             */
+            beamforming?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Handover
+             * @description Handover config
+             */
+            handover?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * BaseStationInfo
+         * @description Base station info for report
+         */
+        BaseStationInfo: {
+            /**
+             * Bs Id
+             * @description Base station ID
+             */
+            bs_id: string;
+            /**
+             * Name
+             * @description Base station name
+             */
+            name: string;
+            /**
+             * Tx Power Dbm
+             * @description TX power in dBm
+             */
+            tx_power_dbm: number;
+            /**
+             * Antenna Config
+             * @description Antenna configuration
+             */
+            antenna_config: string;
+            /**
+             * Antenna Height M
+             * @description Antenna height
+             */
+            antenna_height_m: number;
+        };
+        /** ConductedAvailability */
+        ConductedAvailability: {
+            /** Available */
+            available: boolean;
+            /** Max Bandwidth Mhz */
+            max_bandwidth_mhz: number | null;
+            /** Max Mimo Order */
+            max_mimo_order: string;
+            /** Simulated Available */
+            simulated_available: boolean;
+            /**
+             * Real Available
+             * @description 当前驱动组合支持真机分支；具体场景须通过准备和启动复核。
+             */
+            real_available: boolean;
+            /** Requires Preparation */
+            requires_preparation: boolean;
+            /** Requires Topology */
+            requires_topology: boolean;
+        };
+        /** ConductedBinding */
+        ConductedBinding: {
+            /** Execution Mode */
+            execution_mode: string | null;
+            real_preflight?: components["schemas"]["ConductedPreflight"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ConductedOption */
+        ConductedOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Mock Only */
+            mock_only?: boolean | null;
+        };
+        /** ConductedOptions */
+        ConductedOptions: {
+            /** Labs */
+            labs: components["schemas"]["ConductedOption"][];
+            /** Topologies */
+            topologies: components["schemas"]["ConductedOption"][];
+            /** Assets */
+            assets: components["schemas"]["ConductedOption"][];
+        };
+        /**
+         * ConductedTestSettings
+         * @description 本次测试的业务和指标目标，随执行保存。设备采样与正式判定另有依据。
+         */
+        ConductedTestSettings: {
+            /** Center Frequency Mhz */
+            center_frequency_mhz?: number | null;
+            /** Band */
+            band?: string | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz?: number | null;
+            expected_network?: components["schemas"]["NetworkType"] | null;
+            /** Terminal Protocol */
+            terminal_protocol?: string | null;
+            /** Playback Seconds */
+            playback_seconds?: number | null;
+            traffic: components["schemas"]["TrafficConfig"];
+            /** Kpi Definitions */
+            kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
+        };
+        /** ConductedPreparation */
         ConductedPreparation: {
-            pending_checks?: string[];
             /** Scenario Id */
             scenario_id: string;
             /**
@@ -4946,9 +5154,11 @@ export interface components {
             /** Calibration Id */
             calibration_id?: string | null;
             receiver_power?: components["schemas"]["ReceiverPowerRequest"] | null;
-            test_settings?: components["schemas"]["ConductedTestSettings-Output"] | null;
+            test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Pending Checks */
+            pending_checks?: string[];
             /** Operating Frequency Mhz */
             operating_frequency_mhz?: number | null;
             /** Playback */
@@ -4977,87 +5187,938 @@ export interface components {
             /** Reasons */
             reasons: string[];
         };
-        ReceiverPowerRequest: {
-            /** Reference Frame */
-            reference_frame: number;
-            /** Targets Dbm */
-            targets_dbm?: {
+        /**
+         * ControlAction
+         * @description Execution control action
+         * @enum {string}
+         */
+        ControlAction: "start" | "pause" | "resume" | "stop" | "complete";
+        /**
+         * CustomConfigHighlight
+         * @description Highlight for custom/special configuration
+         */
+        CustomConfigHighlight: {
+            /**
+             * Category
+             * @description Config category
+             */
+            category: string;
+            /**
+             * Label
+             * @description Display label
+             */
+            label: string;
+            /**
+             * Value
+             * @description Config value
+             */
+            value: unknown;
+            /**
+             * Description
+             * @description Description
+             */
+            description?: string | null;
+        };
+        /** DigitalTwinAvailability */
+        DigitalTwinAvailability: {
+            /** Available */
+            available: boolean;
+            /** Max Bandwidth Mhz */
+            max_bandwidth_mhz: number | null;
+            /** Max Mimo Order */
+            max_mimo_order: string;
+            /** Acceleration Factor */
+            acceleration_factor: number;
+        };
+        /**
+         * DigitalTwinConfig
+         * @description Digital twin environment configuration for report
+         */
+        DigitalTwinConfig: {
+            /**
+             * Channel Model
+             * @description Channel model config
+             */
+            channel_model?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Ray Tracing
+             * @description Ray tracing config
+             */
+            ray_tracing?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Weather
+             * @description Weather effects
+             */
+            weather?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Interference
+             * @description Interference config
+             */
+            interference?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * EnvironmentInfo
+         * @description Environment info for report
+         */
+        EnvironmentInfo: {
+            /**
+             * Type
+             * @description Environment type
+             */
+            type: string;
+            /**
+             * Channel Model
+             * @description Channel model
+             */
+            channel_model: string;
+            /**
+             * Weather
+             * @description Weather condition
+             */
+            weather: string;
+            /**
+             * Traffic Density
+             * @description Traffic density
+             */
+            traffic_density: string;
+        };
+        /**
+         * ExecutionControl
+         * @description Execution control request
+         */
+        ExecutionControl: {
+            /** @description Control action */
+            action: components["schemas"]["ControlAction"];
+            /**
+             * Parameters
+             * @description Action-specific parameters
+             */
+            parameters?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * ExecutionMetricsSubmit
+         * @description Request to submit execution metrics
+         */
+        ExecutionMetricsSubmit: {
+            /**
+             * Execution Id
+             * @description Execution ID
+             */
+            execution_id: string;
+            /**
+             * Time Series
+             * @description Time series data points
+             */
+            time_series: components["schemas"]["TimeSeriesPoint"][];
+            /**
+             * Phases
+             * @description Phase execution results
+             */
+            phases: components["schemas"]["PhaseResult-Input"][];
+            /**
+             * Events
+             * @description Event log
+             */
+            events?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Kpi Summary
+             * @description KPI summary statistics
+             */
+            kpi_summary: components["schemas"]["KPISummary"][];
+        };
+        /** TwinPoint */
+        TwinPoint: {
+            /** Source Frame Time S */
+            source_frame_time_s: number;
+            /** Dl Throughput Mbps */
+            dl_throughput_mbps: number;
+            /**
+             * Provenance
+             * @constant
+             */
+            provenance: "simulated";
+        };
+        /** TwinTimeline */
+        TwinTimeline: {
+            /** Points */
+            points: components["schemas"]["TwinPoint"][];
+            /**
+             * Provenance
+             * @constant
+             */
+            provenance: "simulated";
+            /**
+             * Formal Kpi
+             * @constant
+             */
+            formal_kpi: false;
+        };
+        /** TwinDifference */
+        TwinDifference: {
+            /** Source Frame Time S */
+            source_frame_time_s: number;
+            /** Delta Dl Throughput Mbps */
+            delta_dl_throughput_mbps: number;
+        };
+        /** TwinComparison */
+        TwinComparison: {
+            /** Comparable */
+            comparable: boolean;
+            /** Reason */
+            reason: string;
+            /** Differences */
+            differences: components["schemas"]["TwinDifference"][];
+            /**
+             * Formal Kpi
+             * @constant
+             */
+            formal_kpi: false;
+        };
+        /**
+         * ExecutionReport
+         * @description Complete execution report
+         */
+        ExecutionReport: {
+            /** Simulation Input */
+            simulation_input?: {
+                [key: string]: unknown;
+            } | null;
+            simulation_timeline?: components["schemas"]["TwinTimeline"] | null;
+            /** Conducted Setup */
+            conducted_setup?: {
+                [key: string]: unknown;
+            } | null;
+            /** Ota Setup */
+            ota_setup?: {
+                [key: string]: unknown;
+            } | null;
+            /** Observations */
+            observations?: components["schemas"]["RunnerObservation"][];
+            /**
+             * Execution Id
+             * @description Execution ID
+             */
+            execution_id: string;
+            /**
+             * Scenario Name
+             * @description Scenario name
+             */
+            scenario_name: string;
+            /** @description Test mode */
+            mode: components["schemas"]["TestMode"];
+            /** @description Final status */
+            status: components["schemas"]["ExecutionStatus"];
+            /** @description Scenario information */
+            scenario?: components["schemas"]["ScenarioInfo"] | null;
+            /** @description Network configuration */
+            network?: components["schemas"]["NetworkInfo"] | null;
+            /** @description Environment info */
+            environment?: components["schemas"]["EnvironmentInfo"] | null;
+            /** @description Route info */
+            route?: components["schemas"]["RouteInfo"] | null;
+            /**
+             * Base Stations
+             * @description Base stations
+             */
+            base_stations?: components["schemas"]["BaseStationInfo"][];
+            /**
+             * Step Configs
+             * @description Step configurations
+             */
+            step_configs?: components["schemas"]["StepConfigInfo"][];
+            /**
+             * Start Time
+             * @description Start time
+             */
+            start_time?: string | null;
+            /**
+             * End Time
+             * @description End time
+             */
+            end_time?: string | null;
+            /**
+             * Duration S
+             * @description Total duration
+             */
+            duration_s?: number | null;
+            /**
+             * Phases
+             * @description Phase results
+             */
+            phases?: components["schemas"]["PhaseResult-Output"][];
+            /**
+             * Kpi Summary
+             * @description KPI summary
+             */
+            kpi_summary?: components["schemas"]["KPISummary"][];
+            /**
+             * Overall Result
+             * @description passed | failed | incomplete | undetermined —— incomplete=执行没跑完（还在跑/被停止）；undetermined=跑完了但一条 KPI 都没有可信判决
+             */
+            overall_result: string;
+            /**
+             * Pass Rate
+             * @description 合格率；一条 KPI 都没有可信判决时为 None（不是 0）—— 0 会被读成「一条都没过」，而实际是「一条都没判」
+             */
+            pass_rate?: number | null;
+            /**
+             * Events
+             * @description Notable events
+             */
+            events?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Time Series
+             * @description Time series data
+             */
+            time_series?: components["schemas"]["TimeSeriesPoint"][];
+            /**
+             * Trajectory
+             * @description Vehicle trajectory
+             */
+            trajectory?: components["schemas"]["TrajectoryPoint"][];
+            /** @description Detailed network config */
+            network_config_detail?: components["schemas"]["NetworkConfigDetail"] | null;
+            /** @description Detailed BS config */
+            base_station_config_detail?: components["schemas"]["BaseStationConfigDetail"] | null;
+            /** @description Digital twin config */
+            digital_twin_config?: components["schemas"]["DigitalTwinConfig"] | null;
+            /**
+             * Custom Config Highlights
+             * @description Custom/special configuration highlights
+             */
+            custom_config_highlights?: components["schemas"]["CustomConfigHighlight"][];
+            /**
+             * Generated At
+             * @description Report generation time
+             */
+            generated_at: string;
+            /**
+             * Notes
+             * @description Execution notes
+             */
+            notes?: string | null;
+            /**
+             * Logs
+             * @description Execution process logs
+             */
+            logs?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ImportRecord */
+        ImportRecord: {
+            /** Report File */
+            report_file: string;
+        };
+        /**
+         * KPIMetrics
+         * @description KPI metrics at a specific time
+         */
+        KPIMetrics: {
+            /**
+             * Time S
+             * @description Time in seconds
+             */
+            time_s: number;
+            /**
+             * Rsrp Dbm
+             * @description RSRP in dBm
+             */
+            rsrp_dbm?: number | null;
+            /**
+             * Rsrq Db
+             * @description RSRQ in dB
+             */
+            rsrq_db?: number | null;
+            /**
+             * Sinr Db
+             * @description SINR in dB
+             */
+            sinr_db?: number | null;
+            /**
+             * Rssi Dbm
+             * @description RSSI in dBm
+             */
+            rssi_dbm?: number | null;
+            /**
+             * Dl Throughput Mbps
+             * @description DL throughput in Mbps
+             */
+            dl_throughput_mbps?: number | null;
+            /**
+             * Ul Throughput Mbps
+             * @description UL throughput in Mbps
+             */
+            ul_throughput_mbps?: number | null;
+            /**
+             * Latency Ms
+             * @description Latency in ms
+             */
+            latency_ms?: number | null;
+            /**
+             * Bler Percent
+             * @description BLER percentage
+             */
+            bler_percent?: number | null;
+            /**
+             * Cqi
+             * @description Channel Quality Indicator
+             */
+            cqi?: number | null;
+            /**
+             * Ri
+             * @description Rank Indicator
+             */
+            ri?: number | null;
+            /**
+             * Pmi
+             * @description Precoding Matrix Indicator
+             */
+            pmi?: number | null;
+            /**
+             * Mcs
+             * @description Modulation and Coding Scheme
+             */
+            mcs?: number | null;
+            /**
+             * Position
+             * @description Vehicle position
+             */
+            position?: {
                 [key: string]: number;
-            };
+            } | null;
+            /**
+             * Velocity Kmh
+             * @description Vehicle velocity
+             */
+            velocity_kmh?: number | null;
+            /**
+             * Event Occurred
+             * @description Event occurred (handover, etc.)
+             */
+            event_occurred?: string | null;
         };
-        NetworkType: "5G_NR" | "LTE" | "C-V2X";
-        TrafficType: "ftp" | "video" | "voip" | "web" | "gaming";
-        TrafficConfig: {
-            type: components["schemas"]["TrafficType"];
+        /**
+         * KPISummary
+         * @description Summary statistics for a KPI
+         */
+        KPISummary: {
             /**
-             * Direction
-             * @description Traffic direction
-             * @enum {string}
+             * Name
+             * @description KPI name
              */
-            direction: "DL" | "UL" | "BOTH";
-            /**
-             * Data Rate Mbps
-             * @description Target data rate in Mbps
-             */
-            data_rate_mbps?: number | null;
-            /**
-             * Packet Size Bytes
-             * @description Packet size in bytes
-             */
-            packet_size_bytes?: number | null;
-            /**
-             * Inter Arrival Ms
-             * @description Inter-arrival time in ms
-             */
-            inter_arrival_ms?: number | null;
-        };
-        KPIType: "throughput" | "latency" | "bler" | "rsrp" | "sinr" | "handover_success_rate";
-        KPIDefinition: {
-            /** @description KPI type */
-            kpi_type: components["schemas"]["KPIType"];
-            /**
-             * Target Value
-             * @description Target value
-             */
-            target_value: number;
+            name: string;
             /**
              * Unit
-             * @description Unit (Mbps, ms, %, dBm)
+             * @description Unit of measurement
              */
             unit: string;
             /**
-             * Percentile
-             * @description Percentile (50, 95, etc.)
+             * Mean
+             * @description Mean value
              */
-            percentile?: number | null;
+            mean: number;
             /**
-             * Threshold Min
-             * @description Minimum threshold
+             * Min
+             * @description Minimum value
              */
-            threshold_min?: number | null;
+            min: number;
             /**
-             * Threshold Max
-             * @description Maximum threshold
+             * Max
+             * @description Maximum value
              */
-            threshold_max?: number | null;
+            max: number;
+            /**
+             * Std
+             * @description Standard deviation
+             */
+            std?: number | null;
+            /**
+             * Target
+             * @description Target value
+             */
+            target?: number | null;
+            /**
+             * Passed
+             * @description Whether target was met
+             */
+            passed?: boolean | null;
         };
-        "ConductedTestSettings-Input": {
-            /** Center Frequency Mhz */
-            center_frequency_mhz?: number | null;
-            /** Band */
-            band?: string | null;
-            /** Bandwidth Mhz */
-            bandwidth_mhz?: number | null;
-            expected_network?: components["schemas"]["NetworkType"] | null;
-            /** Terminal Protocol */
-            terminal_protocol?: string | null;
-            /** Playback Seconds */
-            playback_seconds?: number | null;
-            traffic: components["schemas"]["TrafficConfig"];
-            /** Kpi Definitions */
-            kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
+        /**
+         * NetworkConfigDetail
+         * @description Detailed network configuration for report
+         */
+        NetworkConfigDetail: {
+            /**
+             * Authentication
+             * @description Auth config
+             */
+            authentication?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Qos
+             * @description QoS config
+             */
+            qos?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Pdu Session
+             * @description PDU session config
+             */
+            pdu_session?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Applications
+             * @description Application test types
+             */
+            applications?: string[] | null;
         };
-        app__api__road_test_conducted__Selection: {
+        /**
+         * NetworkInfo
+         * @description Network configuration info for report
+         */
+        NetworkInfo: {
+            /**
+             * Type
+             * @description Network type (5G NR, LTE, etc.)
+             */
+            type: string;
+            /**
+             * Band
+             * @description Frequency band
+             */
+            band: string;
+            /**
+             * Bandwidth Mhz
+             * @description Bandwidth in MHz
+             */
+            bandwidth_mhz: number;
+            /**
+             * Duplex Mode
+             * @description TDD or FDD
+             */
+            duplex_mode: string;
+            /**
+             * Scs Khz
+             * @description Subcarrier spacing
+             */
+            scs_khz?: number | null;
+        };
+        /** OtaAvailability */
+        OtaAvailability: {
+            /** Available */
+            available: boolean;
+            /** Max Bandwidth Mhz */
+            max_bandwidth_mhz: number | null;
+            /** Max Mimo Order */
+            max_mimo_order: string;
+            /** Simulated Available */
+            simulated_available: boolean;
+            /** Real Available */
+            real_available: boolean;
+            /** Requires Preparation */
+            requires_preparation: boolean;
+            /** Requires Mpac */
+            requires_mpac: boolean;
+        };
+        /** Path */
+        Path: {
+            /** Tx */
+            tx: number;
+            /** Rx */
+            rx: number;
+            /** Input Port */
+            input_port: number;
+            /** Output Port */
+            output_port: number;
+        };
+        /**
+         * PhaseResult
+         * @description Result for a single test phase
+         */
+        "PhaseResult-Input": {
+            /**
+             * Name
+             * @description Phase name
+             */
+            name: string;
+            /**
+             * Status
+             * @description completed | failed | skipped
+             */
+            status: string;
+            /**
+             * Duration S
+             * @description Phase duration in seconds
+             */
+            duration_s: number;
+            /**
+             * Start Time
+             * Format: date-time
+             * @description Phase start time
+             */
+            start_time: string;
+            /**
+             * End Time
+             * Format: date-time
+             * @description Phase end time
+             */
+            end_time: string;
+            /**
+             * Notes
+             * @description Phase notes
+             */
+            notes?: string | null;
+        };
+        /**
+         * PhaseResult
+         * @description Result for a single test phase
+         */
+        "PhaseResult-Output": {
+            /**
+             * Name
+             * @description Phase name
+             */
+            name: string;
+            /**
+             * Status
+             * @description completed | failed | skipped
+             */
+            status: string;
+            /**
+             * Duration S
+             * @description Phase duration in seconds
+             */
+            duration_s: number;
+            /**
+             * Start Time
+             * @description Phase start time
+             */
+            start_time: string;
+            /**
+             * End Time
+             * @description Phase end time
+             */
+            end_time: string;
+            /**
+             * Notes
+             * @description Phase notes
+             */
+            notes?: string | null;
+        };
+        /** PortCalibrationDetail */
+        PortCalibrationDetail: {
+            /** Id */
+            id: string;
+            /** Issuer */
+            issuer: string;
+            /** Report Number */
+            report_number: string;
+            /** Report File */
+            report_file: string;
+            /** Evidence Sha256 */
+            evidence_sha256: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Revocation Reason */
+            revocation_reason: string | null;
+            /** Evidence B64 */
+            evidence_b64: string;
+            /** Readings B64 */
+            readings_b64: string;
+        };
+        /** PortCalibrationSummary */
+        PortCalibrationSummary: {
+            /** Id */
+            id: string;
+            /** Issuer */
+            issuer: string;
+            /** Report Number */
+            report_number: string;
+            /** Report File */
+            report_file: string;
+            /** Evidence Sha256 */
+            evidence_sha256: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Revocation Reason */
+            revocation_reason: string | null;
+        };
+        /** Revocation */
+        Revocation: {
+            /** Reason */
+            reason: string;
+        };
+        /** RoadTestAvailability */
+        RoadTestAvailability: {
+            digital_twin: components["schemas"]["DigitalTwinAvailability"];
+            conducted: components["schemas"]["ConductedAvailability"];
+            ota: components["schemas"]["OtaAvailability"];
+        };
+        /**
+         * RouteInfo
+         * @description Route info for report
+         */
+        RouteInfo: {
+            /**
+             * Duration S
+             * @description Route duration in seconds
+             */
+            duration_s: number;
+            /**
+             * Distance M
+             * @description Total distance in meters
+             */
+            distance_m: number;
+            /**
+             * Waypoint Count
+             * @description Number of waypoints
+             */
+            waypoint_count: number;
+            /**
+             * Avg Speed Kmh
+             * @description Average speed
+             */
+            avg_speed_kmh?: number | null;
+        };
+        /**
+         * RunnerObservation
+         * @description 单次回读。三种时间各自记录，缺项保持空。
+         */
+        RunnerObservation: {
+            /**
+             * Metric
+             * @enum {string}
+             */
+            metric: "connection_state" | "dl_throughput_mbps" | "ul_throughput_mbps" | "playback_position_s";
+            /** Value */
+            value: string | number | boolean | null;
+            /** Unit */
+            unit: string;
+            /** Source */
+            source: string;
+            /**
+             * Throughput Scope
+             * @description 仅在指定小区吞吐量回读有效时记录。
+             */
+            throughput_scope?: "pcell" | null;
+            /**
+             * Provenance
+             * @enum {string}
+             */
+            provenance: "server_measured" | "simulated" | "unverified";
+            /** Sampled At */
+            sampled_at: string;
+            /** Time S */
+            time_s: number;
+            /** Source Frame Time S */
+            source_frame_time_s?: number | null;
+            /** Device Playback Time S */
+            device_playback_time_s?: number | null;
+        };
+        /**
+         * ScenarioInfo
+         * @description Scenario information for report
+         */
+        ScenarioInfo: {
+            /**
+             * Id
+             * @description Scenario ID
+             */
+            id: string;
+            /**
+             * Name
+             * @description Scenario name
+             */
+            name: string;
+            /**
+             * Category
+             * @description Scenario category
+             */
+            category: string;
+            /**
+             * Description
+             * @description Scenario description
+             */
+            description?: string | null;
+            /**
+             * Tags
+             * @description Scenario tags
+             */
+            tags?: string[];
+        };
+        /**
+         * StepConfigInfo
+         * @description Step configuration info for report
+         */
+        StepConfigInfo: {
+            /**
+             * Step Name
+             * @description Step name
+             */
+            step_name: string;
+            /**
+             * Enabled
+             * @description Whether step is enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Parameters
+             * @description Step parameters
+             */
+            parameters?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * TestMetrics
+         * @description Complete test metrics
+         */
+        TestMetrics: {
+            /**
+             * Execution Id
+             * @description Execution ID
+             */
+            execution_id: string;
+            /** Observations */
+            observations?: components["schemas"]["RunnerObservation"][];
+            /**
+             * Kpi Samples
+             * @description KPI samples over time
+             */
+            kpi_samples: components["schemas"]["KPIMetrics"][];
+            /**
+             * Summary
+             * @description Summary statistics (mean, min, max, std, percentiles)
+             */
+            summary?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Events
+             * @description Event log (handovers, beam switches, etc.)
+             */
+            events?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Kpi Results
+             * @description KPI target achievement results
+             */
+            kpi_results?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Provenance
+             * @description kpi_samples 的来源。运行器逐项回读另见 observations。
+             */
+            provenance?: string | null;
+        };
+        /**
+         * TimeSeriesPoint
+         * @description Single data point in time series (for frontend submission)
+         */
+        TimeSeriesPoint: {
+            /**
+             * Time S
+             * @description Time in seconds
+             */
+            time_s: number;
+            /**
+             * Position
+             * @description Position {lat, lon, alt}
+             */
+            position?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Rsrp Dbm
+             * @description RSRP in dBm
+             */
+            rsrp_dbm?: number | null;
+            /**
+             * Rsrq Db
+             * @description RSRQ in dB
+             */
+            rsrq_db?: number | null;
+            /**
+             * Sinr Db
+             * @description SINR in dB
+             */
+            sinr_db?: number | null;
+            /**
+             * Dl Throughput Mbps
+             * @description DL throughput in Mbps
+             */
+            dl_throughput_mbps?: number | null;
+            /**
+             * Ul Throughput Mbps
+             * @description UL throughput in Mbps
+             */
+            ul_throughput_mbps?: number | null;
+            /**
+             * Latency Ms
+             * @description Latency in ms
+             */
+            latency_ms?: number | null;
+            /**
+             * Event
+             * @description Event type if occurred
+             */
+            event?: string | null;
+        };
+        /**
+         * TrajectoryPoint
+         * @description Single point in trajectory
+         */
+        TrajectoryPoint: {
+            /**
+             * Lat
+             * @description Latitude
+             */
+            lat: number;
+            /**
+             * Lon
+             * @description Longitude
+             */
+            lon: number;
+            /**
+             * Alt
+             * @description Altitude
+             */
+            alt?: number | null;
+            /**
+             * Time S
+             * @description Time in seconds
+             */
+            time_s?: number | null;
+        };
+        /**
+         * ExecutionStatus
+         * @description Execution status
+         * @enum {string}
+         */
+        ExecutionStatus: "idle" | "initializing" | "configured" | "running" | "paused" | "completed" | "failed" | "stopped";
+        /** Selection */
+        Selection: {
             /** Scenario Id */
             scenario_id: string;
             /**
@@ -5073,148 +6134,11 @@ export interface components {
             asset_id?: string | null;
             /** Calibration Id */
             calibration_id?: string | null;
-            receiver_power?: components["schemas"]["ReceiverPowerRequest"] | null;
-            test_settings?: components["schemas"]["ConductedTestSettings-Input"] | null;
-            channel_reference?: components["schemas"]["TestChannelReference"] | null;
-            road_project?: components["schemas"]["RoadProjectReference"] | null;
         };
-        ChamberCalibration: {
-            /**
-             * Lab Profile Id
-             * Format: uuid
-             */
-            lab_profile_id: string;
-            /**
-             * Chamber Id
-             * Format: uuid
-             */
-            chamber_id: string;
-            /** Wiring Sha256 */
-            wiring_sha256: string;
-            /** Name */
-            name: string;
-            /** Frequency Min Mhz */
-            frequency_min_mhz: number;
-            /** Frequency Max Mhz */
-            frequency_max_mhz: number;
-            /** Bandwidth Mhz */
-            bandwidth_mhz: number;
-            /** Quiet Zone Diameter M */
-            quiet_zone_diameter_m: number;
-            /**
-             * Valid Until
-             * Format: date-time
-             */
-            valid_until: string;
-        };
-        Preparation: {
-            test_settings?: components["schemas"]["ConductedTestSettings-Output"] | null;
-            /** Scenario Id */
-            scenario_id: string;
-            /** Lab Profile Id */
-            lab_profile_id?: string | null;
-            /** Chamber Id */
-            chamber_id?: string | null;
-            /** Asset Id */
-            asset_id?: string | null;
-            /**
-             * Direction
-             * @default downlink
-             */
-            direction: string;
-            channel_reference?: components["schemas"]["TestChannelReference"] | null;
-            road_project?: components["schemas"]["RoadProjectReference"] | null;
-            /** Calibration Id */
-            calibration_id?: string | null;
-            /** Standard Station Id */
-            standard_station_id?: string | null;
-            /** Target Field V M */
-            target_field_v_m?: number | null;
-            /** Calibration Options */
-            calibration_options?: {
-                [key: string]: unknown;
-            }[];
-            /** Chamber Probes */
-            chamber_probes?: {
-                [key: string]: unknown;
-            }[];
-            /** Wiring Sha256 */
-            wiring_sha256?: string | null;
-            /** Pending Checks */
-            pending_checks?: string[];
-            /** Operating Frequency Mhz */
-            operating_frequency_mhz?: number | null;
-            /** Playback */
-            playback?: {
-                [key: string]: unknown;
-            } | null;
-            /** Scenario Version */
-            scenario_version: string;
-            /** Scenario Sha256 */
-            scenario_sha256: string;
-            /** Scenario Snapshot */
-            scenario_snapshot: {
-                [key: string]: unknown;
-            };
-            /** Lab Name */
-            lab_name: string | null;
-            /** Chamber */
-            chamber: {
-                [key: string]: unknown;
-            } | null;
-            /** Asset */
-            asset: {
-                [key: string]: unknown;
-            } | null;
-            /** Binding */
-            binding: {
-                [key: string]: unknown;
-            };
-            /** Probe Mapping */
-            probe_mapping: {
-                [key: string]: unknown;
-            }[];
-            /** Calibration */
-            calibration: {
-                [key: string]: unknown;
-            } | null;
-            /** Ready */
-            ready: boolean;
-            /** Reasons */
-            reasons: string[];
-        };
-        RoadProjectReference: {
-            /** Source Sha256 */
-            source_sha256: string;
-            /** Version */
-            version: string;
-        };
-        app__api__road_test_ota__Selection: {
-            test_settings?: components["schemas"]["ConductedTestSettings-Input"] | null;
-            /** Scenario Id */
-            scenario_id: string;
-            /** Lab Profile Id */
-            lab_profile_id?: string | null;
-            /** Chamber Id */
-            chamber_id?: string | null;
-            /** Asset Id */
-            asset_id?: string | null;
-            /**
-             * Direction
-             * @default downlink
-             */
-            direction: string;
-            channel_reference?: components["schemas"]["TestChannelReference"] | null;
-            road_project?: components["schemas"]["RoadProjectReference"] | null;
-            /** Calibration Id */
-            calibration_id?: string | null;
-            /** Standard Station Id */
-            standard_station_id?: string | null;
-            /** Target Field V M */
-            target_field_v_m?: number | null;
-        };
-        TestMode: "digital_twin" | "conducted" | "ota";
-        ExecutionStatus: "idle" | "initializing" | "configured" | "running" | "paused" | "completed" | "failed" | "stopped";
+        /**
+         * TestExecution
+         * @description Test execution instance
+         */
         TestExecution: {
             /**
              * Execution Id
@@ -5275,26 +6199,27 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
-        /** SceneName */
-        SceneName: {
-            /** Name */
-            name: string;
-        };
+        /**
+         * TestMode
+         * @description Test execution mode
+         * @enum {string}
+         */
+        TestMode: "digital_twin" | "conducted" | "ota";
         /** Body_analyze_port_evidence_api_v1_channel_assets_mpdb_projects_port_evidence_post */
         Body_analyze_port_evidence_api_v1_channel_assets_mpdb_projects_port_evidence_post: {
             /**
              * Archive
              * Format: binary
              */
-            archive: string;
+            archive: Blob;
             /** Bandwidth Mhz */
             bandwidth_mhz: number;
             /** Points */
             points: number;
             /** Members */
-            members?: string | null;
+            members?: Blob | null;
             /** Expected */
-            expected?: string | null;
+            expected?: Blob | null;
             /** Amplitude Floor */
             amplitude_floor?: number | null;
         };
@@ -5332,6 +6257,11 @@ export interface components {
             rate_quality: "standard" | "dense";
             /** Segment Durations S */
             segment_durations_s?: number[] | null;
+        };
+        /** SceneName */
+        SceneName: {
+            /** Name */
+            name: string;
         };
         /** BuiltProject */
         BuiltProject: {
@@ -6345,7 +7275,7 @@ export interface components {
         TopologyConversionCommit: {
             /** Source Digest */
             source_digest: string;
-            changes: components["schemas"]["TopologyConversionRequest-Input"];
+            changes: components["schemas"]["TopologyConversionRequest"];
         };
         /** TopologyConversionRequest */
         TopologyConversionRequest: {
@@ -6845,7 +7775,7 @@ export interface components {
             item_id: string;
             request: components["schemas"]["FixedRouteRequest"];
             route_selection: components["schemas"]["RouteSelection"];
-            configuration_scope: components["schemas"]["CalibrationScopeSnapshot-Output"];
+            configuration_scope: components["schemas"]["CalibrationScopeSnapshot"];
             /**
              * Switch Steps
              * @default []
@@ -7850,6 +8780,10 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
         F64RuntimeSnapshot: {
             /** Format: date-time */
@@ -9416,6 +10350,10 @@ export interface components {
             execution_id: string;
             status: string;
             source_test_case_id?: string | null;
+            /** @description 八路传导文件的清单摘要、加载结果和首末响应时间范围。无设备位置证据时末帧回读为空。 */
+            asc_playback_evidence?: {
+                [key: string]: unknown;
+            } | null;
             phase_progress: {
                 [key: string]: unknown;
             }[];
@@ -9696,6 +10634,1440 @@ export interface components {
             /** Connections */
             connections?: components["schemas"]["ConversionConnectionEdit"][];
         };
+        /**
+         * RFConnection
+         * @description RF cable connection
+         */
+        RFConnection: {
+            /**
+             * Connection Id
+             * @description Connection ID
+             */
+            connection_id: string;
+            /**
+             * Source Device Id
+             * @description Source device ID
+             */
+            source_device_id: string;
+            /**
+             * Source Port
+             * @description Source port number
+             */
+            source_port: number;
+            /**
+             * Target Device Id
+             * @description Target device ID
+             */
+            target_device_id: string;
+            /**
+             * Target Port
+             * @description Target port number
+             */
+            target_port: number;
+            /** @description Cable type */
+            cable_type: components["schemas"]["CableType"];
+            /**
+             * Cable Length M
+             * @description Cable length in meters
+             */
+            cable_length_m: number;
+            /**
+             * Loss Db
+             * @description Cable loss in dB
+             */
+            loss_db: number;
+            /**
+             * Compensate Loss
+             * @description Compensate cable loss
+             * @default true
+             */
+            compensate_loss: boolean;
+        };
+        /**
+         * StepConfiguration
+         * @description Test step configuration for scenario
+         */
+        "StepConfiguration-Output": {
+            /** @description Chamber initialization config */
+            chamber_init?: components["schemas"]["ChamberInitConfig"] | null;
+            /** @description Network configuration */
+            network_config?: components["schemas"]["NetworkConfigStep"] | null;
+            /** @description Base station setup */
+            base_station_setup?: components["schemas"]["BaseStationSetupConfig"] | null;
+            /** @description OTA mapper configuration */
+            ota_mapper?: components["schemas"]["OTAMapperConfig"] | null;
+            /** @description Route execution */
+            route_execution?: components["schemas"]["RouteExecutionConfig"] | null;
+            /** @description KPI validation */
+            kpi_validation?: components["schemas"]["KPIValidationConfig"] | null;
+            /** @description Report generation */
+            report_generation?: components["schemas"]["ReportGenerationConfig"] | null;
+        };
+        /**
+         * RFImpairmentEvent
+         * @description RF impairment event
+         */
+        RFImpairmentEvent: {
+            /** @default rf_impairment */
+            event_type: components["schemas"]["EventType"];
+            /**
+             * Trigger Time S
+             * @description Trigger time in seconds
+             */
+            trigger_time_s: number;
+            /**
+             * Description
+             * @description Event description
+             */
+            description?: string | null;
+            /**
+             * Impairment Type
+             * @description Impairment type
+             * @enum {string}
+             */
+            impairment_type: "signal_loss" | "interference" | "fading";
+            /**
+             * Duration S
+             * @description Duration in seconds
+             */
+            duration_s: number;
+            /**
+             * Severity Db
+             * @description Severity in dB (e.g., -10 to -30)
+             */
+            severity_db: number;
+        };
+        /**
+         * NetworkType
+         * @description Network type
+         * @enum {string}
+         */
+        NetworkType: "5G_NR" | "LTE" | "C-V2X";
+        /**
+         * KPIValidationConfig
+         * @description KPI validation step configuration
+         */
+        KPIValidationConfig: {
+            /** @description KPI threshold values */
+            kpi_thresholds?: components["schemas"]["KPIThresholds"] | null;
+            /**
+             * Generate Plots
+             * @description Generate plots
+             */
+            generate_plots?: boolean | null;
+            /**
+             * Timeout Seconds
+             * @description Timeout in seconds
+             */
+            timeout_seconds?: number | null;
+        };
+        /**
+         * TopologyCreate
+         * @description Create topology request
+         */
+        app__schemas__road_test__topology__TopologyCreate: {
+            /**
+             * Name
+             * @description Topology name
+             */
+            name: string;
+            topology_type: components["schemas"]["app__schemas__road_test__topology__TopologyType"];
+            /** Description */
+            description?: string | null;
+            base_station: components["schemas"]["BaseStationDevice"];
+            channel_emulator: components["schemas"]["ChannelEmulatorDevice"];
+            dut: components["schemas"]["DUTDevice"];
+            /** Connections */
+            connections: components["schemas"]["RFConnection"][];
+        };
+        /**
+         * RouteExecutionConfig
+         * @description Route execution step configuration
+         */
+        RouteExecutionConfig: {
+            /**
+             * Route Duration S
+             * @description Route duration in seconds
+             */
+            route_duration_s?: number | null;
+            /**
+             * Total Distance M
+             * @description Total distance in meters
+             */
+            total_distance_m?: number | null;
+            /**
+             * Environment Type
+             * @description Environment type
+             */
+            environment_type?: string | null;
+            /**
+             * Monitor Kpis
+             * @description Monitor KPIs
+             */
+            monitor_kpis?: boolean | null;
+            /**
+             * Log Interval S
+             * @description Log interval in seconds
+             */
+            log_interval_s?: number | null;
+            /**
+             * Auto Screenshot
+             * @description Auto screenshot
+             */
+            auto_screenshot?: boolean | null;
+            /**
+             * Timeout Seconds
+             * @description Timeout in seconds
+             */
+            timeout_seconds?: number | null;
+        };
+        /**
+         * Waypoint
+         * @description Route waypoint
+         */
+        Waypoint: {
+            /**
+             * Time S
+             * @description Time in seconds from start
+             */
+            time_s: number;
+            /**
+             * Position
+             * @description Position {lat, lon, alt}
+             */
+            position: {
+                [key: string]: number;
+            };
+            /**
+             * Velocity
+             * @description Velocity {speed_kmh, heading_deg}
+             */
+            velocity: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * OTAMapperConfig
+         * @description OTA mapper step configuration
+         */
+        OTAMapperConfig: {
+            /**
+             * Route File
+             * @description Route file path
+             */
+            route_file?: string | null;
+            /**
+             * Route Type
+             * @description Route type
+             */
+            route_type?: string | null;
+            /**
+             * Update Rate Hz
+             * @description Update rate in Hz
+             */
+            update_rate_hz?: number | null;
+            /**
+             * Enable Handover
+             * @description Enable handover
+             */
+            enable_handover?: boolean | null;
+            /**
+             * Position Tolerance M
+             * @description Position tolerance in meters
+             */
+            position_tolerance_m?: number | null;
+            /**
+             * Timeout Seconds
+             * @description Timeout in seconds
+             */
+            timeout_seconds?: number | null;
+        };
+        /**
+         * BaseStationConfig
+         * @description Base station configuration
+         */
+        BaseStationConfig: {
+            /**
+             * Bs Id
+             * @description Base station ID
+             */
+            bs_id: string;
+            /**
+             * Name
+             * @description Base station name
+             */
+            name: string;
+            /**
+             * Position
+             * @description Position {lat, lon, alt}
+             */
+            position: {
+                [key: string]: number;
+            };
+            /**
+             * Tx Power Dbm
+             * @description Transmit power in dBm
+             */
+            tx_power_dbm: number;
+            /**
+             * Antenna Height M
+             * @description Antenna height in meters
+             * @default 30
+             */
+            antenna_height_m: number;
+            /**
+             * Antenna Config
+             * @description Antenna configuration
+             * @default 4T4R
+             */
+            antenna_config: string;
+            /**
+             * Azimuth Deg
+             * @description Antenna azimuth in degrees
+             * @default 0
+             */
+            azimuth_deg: number;
+            /**
+             * Tilt Deg
+             * @description Antenna tilt in degrees
+             * @default 0
+             */
+            tilt_deg: number;
+        };
+        /**
+         * ScenarioUpdate
+         * @description Update scenario request
+         */
+        ScenarioUpdate: {
+            /** Name */
+            name?: string | null;
+            category?: components["schemas"]["ScenarioCategory"] | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Description */
+            description?: string | null;
+            network?: components["schemas"]["NetworkConfig"] | null;
+            /** Base Stations */
+            base_stations?: components["schemas"]["BaseStationConfig"][] | null;
+            route?: components["schemas"]["Route"] | null;
+            environment?: components["schemas"]["Environment-Input"] | null;
+            traffic?: components["schemas"]["TrafficConfig"] | null;
+            /** Events */
+            events?: (components["schemas"]["HandoverEvent"] | components["schemas"]["BeamSwitchEvent"] | components["schemas"]["RFImpairmentEvent"] | components["schemas"]["TrafficBurstEvent"])[] | null;
+            /** Kpi Definitions */
+            kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
+            step_configuration?: components["schemas"]["StepConfiguration-Input"] | null;
+        };
+        /**
+         * InterfaceType
+         * @description DUT control interface
+         * @enum {string}
+         */
+        InterfaceType: "adb" | "usb" | "ethernet" | "serial";
+        /**
+         * ChannelEmulatorDevice
+         * @description Channel emulator configuration
+         */
+        ChannelEmulatorDevice: {
+            /**
+             * Device Id
+             * @description Device unique ID
+             */
+            device_id?: string | null;
+            /** @default channel_emulator */
+            device_type: components["schemas"]["DeviceType"];
+            /**
+             * Model
+             * @description Device model
+             */
+            model: string;
+            /**
+             * Ip Address
+             * @description IP address
+             */
+            ip_address?: string | null;
+            /**
+             * Control Port
+             * @description Control port
+             */
+            control_port?: number | null;
+            /**
+             * Name
+             * @description Device friendly name
+             */
+            name?: string | null;
+            /**
+             * Input Ports
+             * @description Number of input ports
+             */
+            input_ports: number;
+            /**
+             * Output Ports
+             * @description Number of output ports
+             */
+            output_ports: number;
+            /**
+             * Max Taps
+             * @description Maximum channel taps
+             */
+            max_taps?: number | null;
+            /**
+             * Max Doppler Hz
+             * @description Maximum Doppler frequency
+             */
+            max_doppler_hz?: number | null;
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: boolean;
+            };
+        };
+        /**
+         * NetworkConfigStep
+         * @description Network configuration step
+         */
+        NetworkConfigStep: {
+            /**
+             * Frequency Mhz
+             * @description Frequency in MHz
+             */
+            frequency_mhz?: number | null;
+            /**
+             * Bandwidth Mhz
+             * @description Bandwidth in MHz
+             */
+            bandwidth_mhz?: number | null;
+            /**
+             * Technology
+             * @description Technology (5G NR, LTE, etc.)
+             */
+            technology?: string | null;
+            /**
+             * Timeout Seconds
+             * @description Timeout in seconds
+             */
+            timeout_seconds?: number | null;
+            /**
+             * Verify Signal
+             * @description Verify signal
+             */
+            verify_signal?: boolean | null;
+        };
+        /**
+         * Environment
+         * @description Environment configuration
+         */
+        "Environment-Input": {
+            type: components["schemas"]["EnvironmentType"];
+            /**
+             * Channel Snapshots
+             * @description Sequence of channel snapshots over time
+             */
+            channel_snapshots?: components["schemas"]["ChannelSnapshot"][];
+            /** @default clear */
+            weather: components["schemas"]["WeatherCondition"];
+            /** @default medium */
+            traffic_density: components["schemas"]["TrafficDensity"];
+            /**
+             * Obstructions
+             * @description Buildings, trees, etc.
+             */
+            obstructions?: {
+                [key: string]: unknown;
+            }[] | null;
+        };
+        /**
+         * TopologyValidationResult
+         * @description Topology validation result
+         */
+        TopologyValidationResult: {
+            /**
+             * Is Valid
+             * @description Validation passed
+             */
+            is_valid: boolean;
+            /**
+             * Errors
+             * @description Validation errors
+             */
+            errors?: string[];
+            /**
+             * Warnings
+             * @description Validation warnings
+             */
+            warnings?: string[];
+            /**
+             * Details
+             * @description Validation details
+             */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * WeatherCondition
+         * @description Weather condition
+         * @enum {string}
+         */
+        WeatherCondition: "clear" | "rain" | "fog" | "snow";
+        /**
+         * RoadTestScenario
+         * @description Complete road test scenario
+         */
+        RoadTestScenario: {
+            /**
+             * Id
+             * @description Scenario ID
+             */
+            id: string;
+            /**
+             * Name
+             * @description Scenario name
+             */
+            name: string;
+            category: components["schemas"]["ScenarioCategory"];
+            source: components["schemas"]["ScenarioSource"];
+            /**
+             * Tags
+             * @description Search tags
+             */
+            tags?: string[];
+            /**
+             * Description
+             * @description Detailed description
+             */
+            description?: string | null;
+            network: components["schemas"]["NetworkConfig"];
+            /**
+             * Base Stations
+             * @description Base station configurations
+             */
+            base_stations: components["schemas"]["BaseStationConfig"][];
+            route: components["schemas"]["Route"];
+            environment: components["schemas"]["Environment-Output"];
+            traffic: components["schemas"]["TrafficConfig"];
+            /**
+             * Events
+             * @description Scenario events
+             */
+            events?: (components["schemas"]["HandoverEvent"] | components["schemas"]["BeamSwitchEvent"] | components["schemas"]["RFImpairmentEvent"] | components["schemas"]["TrafficBurstEvent"])[];
+            /**
+             * Kpi Definitions
+             * @description KPI definitions
+             */
+            kpi_definitions: components["schemas"]["KPIDefinition"][];
+            /** @description Pre-configured test step parameters */
+            step_configuration?: components["schemas"]["StepConfiguration-Output"] | null;
+            /**
+             * Created At
+             * @description Creation timestamp
+             */
+            created_at?: string | null;
+            /**
+             * Updated At
+             * @description Last update timestamp
+             */
+            updated_at?: string | null;
+            /**
+             * Author
+             * @description Author
+             */
+            author?: string | null;
+            /**
+             * Version
+             * @description Scenario version
+             * @default 1.0
+             */
+            version: string;
+        };
+        /**
+         * Route
+         * @description Vehicle route
+         */
+        Route: {
+            /** @description Route type */
+            type: components["schemas"]["RouteType"];
+            /**
+             * Waypoints
+             * @description List of waypoints
+             */
+            waypoints: components["schemas"]["Waypoint"][];
+            /**
+             * Duration S
+             * @description Total duration in seconds
+             */
+            duration_s: number;
+            /**
+             * Total Distance M
+             * @description Total distance in meters
+             */
+            total_distance_m: number;
+            /**
+             * Description
+             * @description Route description
+             */
+            description?: string | null;
+        };
+        /**
+         * TopologySummary
+         * @description Topology summary for list view
+         */
+        TopologySummary: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            topology_type: components["schemas"]["app__schemas__road_test__topology__TopologyType"];
+            /** Description */
+            description: string | null;
+            /** Is Validated */
+            is_validated: boolean;
+            /** Devices Count */
+            devices_count: number;
+            /** Connections Count */
+            connections_count: number;
+            /** Created At */
+            created_at: string | null;
+            /** Author */
+            author: string | null;
+        };
+        /** ChamberCalibration */
+        ChamberCalibration: {
+            /**
+             * Lab Profile Id
+             * Format: uuid
+             */
+            lab_profile_id: string;
+            /**
+             * Chamber Id
+             * Format: uuid
+             */
+            chamber_id: string;
+            /** Wiring Sha256 */
+            wiring_sha256: string;
+            /** Name */
+            name: string;
+            /** Frequency Min Mhz */
+            frequency_min_mhz: number;
+            /** Frequency Max Mhz */
+            frequency_max_mhz: number;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number;
+            /** Quiet Zone Diameter M */
+            quiet_zone_diameter_m: number;
+            /**
+             * Valid Until
+             * Format: date-time
+             */
+            valid_until: string;
+        };
+        /** Preparation */
+        Preparation: {
+            test_settings?: components["schemas"]["ConductedTestSettings"] | null;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Lab Profile Id */
+            lab_profile_id?: string | null;
+            /** Chamber Id */
+            chamber_id?: string | null;
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Direction
+             * @default downlink
+             */
+            direction: string;
+            channel_reference?: components["schemas"]["TestChannelReference"] | null;
+            road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Calibration Id */
+            calibration_id?: string | null;
+            /** Standard Station Id */
+            standard_station_id?: string | null;
+            /** Target Field V M */
+            target_field_v_m?: number | null;
+            /** Calibration Options */
+            calibration_options?: {
+                [key: string]: unknown;
+            }[];
+            /** Chamber Probes */
+            chamber_probes?: {
+                [key: string]: unknown;
+            }[];
+            /** Wiring Sha256 */
+            wiring_sha256?: string | null;
+            /** Pending Checks */
+            pending_checks?: string[];
+            /** Operating Frequency Mhz */
+            operating_frequency_mhz?: number | null;
+            /** Playback */
+            playback?: {
+                [key: string]: unknown;
+            } | null;
+            /** Scenario Version */
+            scenario_version: string;
+            /** Scenario Sha256 */
+            scenario_sha256: string;
+            /** Scenario Snapshot */
+            scenario_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Lab Name */
+            lab_name: string | null;
+            /** Chamber */
+            chamber: {
+                [key: string]: unknown;
+            } | null;
+            /** Asset */
+            asset: {
+                [key: string]: unknown;
+            } | null;
+            /** Binding */
+            binding: {
+                [key: string]: unknown;
+            };
+            /** Probe Mapping */
+            probe_mapping: {
+                [key: string]: unknown;
+            }[];
+            /** Calibration */
+            calibration: {
+                [key: string]: unknown;
+            } | null;
+            /** Ready */
+            ready: boolean;
+            /** Reasons */
+            reasons: string[];
+        };
+        /**
+         * DUTDevice
+         * @description Device Under Test configuration
+         */
+        DUTDevice: {
+            /**
+             * Device Id
+             * @description Device unique ID
+             */
+            device_id?: string | null;
+            /** @default dut */
+            device_type: components["schemas"]["DeviceType"];
+            /**
+             * Model
+             * @description Device model
+             */
+            model: string;
+            /**
+             * Ip Address
+             * @description IP address
+             */
+            ip_address?: string | null;
+            /**
+             * Control Port
+             * @description Control port
+             */
+            control_port?: number | null;
+            /**
+             * Name
+             * @description Device friendly name
+             */
+            name?: string | null;
+            /**
+             * Antenna Ports
+             * @description Number of antenna ports
+             */
+            antenna_ports: number;
+            /** @description Control interface type */
+            control_interface?: components["schemas"]["InterfaceType"] | null;
+            /**
+             * Platform
+             * @description Platform (e.g., Qualcomm X55, MediaTek T750)
+             */
+            platform?: string | null;
+            /**
+             * Interface Config
+             * @description Interface configuration (e.g., {'adb_serial': 'ABC123'})
+             */
+            interface_config?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ScenarioSummary
+         * @description Scenario summary for list view
+         */
+        ScenarioSummary: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            category: components["schemas"]["ScenarioCategory"];
+            source: components["schemas"]["ScenarioSource"];
+            /** Tags */
+            tags: string[];
+            /** Description */
+            description: string | null;
+            /** Duration S */
+            duration_s: number;
+            /** Distance M */
+            distance_m: number;
+            /** Created At */
+            created_at: string | null;
+            /** Author */
+            author: string | null;
+            step_configuration?: components["schemas"]["StepConfiguration-Output"] | null;
+            /** Network Type */
+            network_type?: string | null;
+            /** Band */
+            band?: string | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz?: number | null;
+            /** Channel Model */
+            channel_model?: string | null;
+            /** Avg Speed Kmh */
+            avg_speed_kmh?: number | null;
+        };
+        /**
+         * Environment
+         * @description Environment configuration
+         */
+        "Environment-Output": {
+            type: components["schemas"]["EnvironmentType"];
+            /**
+             * Channel Snapshots
+             * @description Sequence of channel snapshots over time
+             */
+            channel_snapshots?: components["schemas"]["ChannelSnapshot"][];
+            /** @default clear */
+            weather: components["schemas"]["WeatherCondition"];
+            /** @default medium */
+            traffic_density: components["schemas"]["TrafficDensity"];
+            /**
+             * Obstructions
+             * @description Buildings, trees, etc.
+             */
+            obstructions?: {
+                [key: string]: unknown;
+            }[] | null;
+        };
+        /**
+         * BaseStationSetupConfig
+         * @description Base station setup step configuration
+         */
+        BaseStationSetupConfig: {
+            /**
+             * Channel Model
+             * @description Channel model
+             */
+            channel_model?: string | null;
+            /**
+             * Num Base Stations
+             * @description Number of base stations
+             */
+            num_base_stations?: number | null;
+            /**
+             * Bs Positions
+             * @description Base station positions
+             */
+            bs_positions?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Timeout Seconds
+             * @description Timeout in seconds
+             */
+            timeout_seconds?: number | null;
+            /**
+             * Verify Coverage
+             * @description Verify coverage
+             */
+            verify_coverage?: boolean | null;
+        };
+        /**
+         * ChamberInitConfig
+         * @description Chamber initialization step configuration
+         */
+        ChamberInitConfig: {
+            /**
+             * Chamber Id
+             * @description Chamber ID
+             */
+            chamber_id?: string | null;
+            /**
+             * Timeout Seconds
+             * @description Timeout in seconds
+             */
+            timeout_seconds?: number | null;
+            /**
+             * Verify Connections
+             * @description Verify connections
+             */
+            verify_connections?: boolean | null;
+            /**
+             * Calibrate Position Table
+             * @description Calibrate position table
+             */
+            calibrate_position_table?: boolean | null;
+        };
+        /**
+         * NetworkTopology
+         * @description Complete network topology
+         */
+        NetworkTopology: {
+            /**
+             * Id
+             * @description Topology ID
+             */
+            id: string;
+            /**
+             * Name
+             * @description Topology name
+             */
+            name: string;
+            topology_type: components["schemas"]["app__schemas__road_test__topology__TopologyType"];
+            /**
+             * Description
+             * @description Topology description
+             */
+            description?: string | null;
+            /** @description Base station emulator */
+            base_station: components["schemas"]["BaseStationDevice"];
+            /** @description Channel emulator */
+            channel_emulator: components["schemas"]["ChannelEmulatorDevice"];
+            /** @description Device under test */
+            dut: components["schemas"]["DUTDevice"];
+            /**
+             * Connections
+             * @description RF cable connections
+             */
+            connections: components["schemas"]["RFConnection"][];
+            /**
+             * Is Validated
+             * @description Topology validated
+             * @default false
+             */
+            is_validated: boolean;
+            /**
+             * Validation Errors
+             * @description Validation errors
+             */
+            validation_errors?: string[];
+            /**
+             * Created At
+             * @description Creation timestamp
+             */
+            created_at?: string | null;
+            /**
+             * Updated At
+             * @description Last update timestamp
+             */
+            updated_at?: string | null;
+            /**
+             * Author
+             * @description Author
+             */
+            author?: string | null;
+        };
+        /**
+         * HandoverEvent
+         * @description Handover event
+         */
+        HandoverEvent: {
+            /** @default handover */
+            event_type: components["schemas"]["EventType"];
+            /**
+             * Trigger Time S
+             * @description Trigger time in seconds
+             */
+            trigger_time_s: number;
+            /**
+             * Description
+             * @description Event description
+             */
+            description?: string | null;
+            /**
+             * Source Cell Id
+             * @description Source cell ID
+             */
+            source_cell_id: string;
+            /**
+             * Target Cell Id
+             * @description Target cell ID
+             */
+            target_cell_id: string;
+            /**
+             * Handover Type
+             * @description Handover type
+             * @enum {string}
+             */
+            handover_type: "intra-freq" | "inter-freq" | "inter-rat";
+        };
+        /** Selection */
+        app__api__road_test_ota__Selection: {
+            test_settings?: components["schemas"]["ConductedTestSettings"] | null;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Lab Profile Id */
+            lab_profile_id?: string | null;
+            /** Chamber Id */
+            chamber_id?: string | null;
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Direction
+             * @default downlink
+             */
+            direction: string;
+            channel_reference?: components["schemas"]["TestChannelReference"] | null;
+            road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Calibration Id */
+            calibration_id?: string | null;
+            /** Standard Station Id */
+            standard_station_id?: string | null;
+            /** Target Field V M */
+            target_field_v_m?: number | null;
+        };
+        /**
+         * EventType
+         * @description Scenario event type
+         * @enum {string}
+         */
+        EventType: "handover" | "beam_switch" | "rf_impairment" | "traffic_burst";
+        /**
+         * DeviceType
+         * @description Device type
+         * @enum {string}
+         */
+        DeviceType: "base_station" | "channel_emulator" | "dut" | "signal_analyzer";
+        /**
+         * ChannelSnapshot
+         * @description Channel environment snapshot at specific time for Digital Twins
+         */
+        ChannelSnapshot: {
+            /**
+             * Timestamp S
+             * @description Snapshot trigger time relative to start (s)
+             */
+            timestamp_s: number;
+            /**
+             * Duration S
+             * @description Duration this channel state is maintained (s)
+             */
+            duration_s: number;
+            /**
+             * Channel Type
+             * @description Channel data type source
+             * @enum {string}
+             */
+            channel_type: "3GPP" | "Custom";
+            /** @description Standard 3GPP channel model (e.g., CDL-C) */
+            standard_model?: components["schemas"]["app__schemas__road_test__scenario__ChannelModel"] | null;
+            /**
+             * Custom Matrix Config
+             * @description Custom multi-path rays matrix or definitions
+             */
+            custom_matrix_config?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * BaseStationDevice
+         * @description Base station emulator configuration
+         */
+        BaseStationDevice: {
+            /**
+             * Device Id
+             * @description Device unique ID
+             */
+            device_id?: string | null;
+            /** @default base_station */
+            device_type: components["schemas"]["DeviceType"];
+            /**
+             * Model
+             * @description Device model
+             */
+            model: string;
+            /**
+             * Ip Address
+             * @description IP address
+             */
+            ip_address?: string | null;
+            /**
+             * Control Port
+             * @description Control port
+             */
+            control_port?: number | null;
+            /**
+             * Name
+             * @description Device friendly name
+             */
+            name?: string | null;
+            /**
+             * Tx Ports
+             * @description Number of TX ports
+             */
+            tx_ports: number;
+            /**
+             * Max Bandwidth Mhz
+             * @description Maximum bandwidth
+             */
+            max_bandwidth_mhz: number;
+            /**
+             * Frequency Range Ghz
+             * @description Frequency range
+             */
+            frequency_range_ghz?: [
+                number,
+                number
+            ] | null;
+            /**
+             * Power Range Dbm
+             * @description Power range
+             */
+            power_range_dbm?: [
+                number,
+                number
+            ] | null;
+            /** Capabilities */
+            capabilities?: {
+                [key: string]: boolean;
+            };
+        };
+        /**
+         * TrafficType
+         * @description Traffic type
+         * @enum {string}
+         */
+        TrafficType: "ftp" | "video" | "voip" | "web" | "gaming";
+        /**
+         * ScenarioSource
+         * @description Scenario source
+         * @enum {string}
+         */
+        ScenarioSource: "standard" | "custom";
+        /** Selection */
+        app__api__road_test_conducted__Selection: {
+            /** Scenario Id */
+            scenario_id: string;
+            /**
+             * Direction
+             * @default downlink
+             */
+            direction: string;
+            /** Lab Profile Id */
+            lab_profile_id?: string | null;
+            /** Topology Id */
+            topology_id?: string | null;
+            /** Asset Id */
+            asset_id?: string | null;
+            /** Calibration Id */
+            calibration_id?: string | null;
+            receiver_power?: components["schemas"]["ReceiverPowerRequest"] | null;
+            test_settings?: components["schemas"]["ConductedTestSettings"] | null;
+            channel_reference?: components["schemas"]["TestChannelReference"] | null;
+            road_project?: components["schemas"]["RoadProjectReference"] | null;
+        };
+        /**
+         * RouteType
+         * @description Route generation type
+         * @enum {string}
+         */
+        RouteType: "predefined" | "recorded" | "generated";
+        /**
+         * TrafficConfig
+         * @description Traffic configuration
+         */
+        TrafficConfig: {
+            type: components["schemas"]["TrafficType"];
+            /**
+             * Direction
+             * @description Traffic direction
+             * @enum {string}
+             */
+            direction: "DL" | "UL" | "BOTH";
+            /**
+             * Data Rate Mbps
+             * @description Target data rate in Mbps
+             */
+            data_rate_mbps?: number | null;
+            /**
+             * Packet Size Bytes
+             * @description Packet size in bytes
+             */
+            packet_size_bytes?: number | null;
+            /**
+             * Inter Arrival Ms
+             * @description Inter-arrival time in ms
+             */
+            inter_arrival_ms?: number | null;
+        };
+        /**
+         * ChannelModel
+         * @description 3GPP channel model
+         * @enum {string}
+         */
+        app__schemas__road_test__scenario__ChannelModel: "UMa" | "UMi" | "RMa" | "InH" | "CDL-A" | "CDL-B" | "CDL-C" | "CDL-D" | "CDL-E" | "TDL-A" | "TDL-B" | "TDL-C";
+        /**
+         * TrafficBurstEvent
+         * @description Traffic burst event
+         */
+        TrafficBurstEvent: {
+            /** @default traffic_burst */
+            event_type: components["schemas"]["EventType"];
+            /**
+             * Trigger Time S
+             * @description Trigger time in seconds
+             */
+            trigger_time_s: number;
+            /**
+             * Description
+             * @description Event description
+             */
+            description?: string | null;
+            traffic_type: components["schemas"]["TrafficType"];
+            /**
+             * Data Volume Mb
+             * @description Data volume in MB
+             */
+            data_volume_mb: number;
+            /**
+             * Duration S
+             * @description Duration in seconds
+             */
+            duration_s: number;
+        };
+        /**
+         * NetworkConfig
+         * @description Network configuration
+         */
+        NetworkConfig: {
+            /** @description Network type (5G NR/LTE/C-V2X) */
+            type: components["schemas"]["NetworkType"];
+            /**
+             * Band
+             * @description Frequency band (e.g., 'n78', 'B7')
+             */
+            band: string;
+            /**
+             * Bandwidth Mhz
+             * @description Channel bandwidth in MHz
+             */
+            bandwidth_mhz: number;
+            /**
+             * Duplex Mode
+             * @description Duplex mode
+             * @enum {string}
+             */
+            duplex_mode: "TDD" | "FDD";
+            /**
+             * Scs Khz
+             * @description Subcarrier spacing in kHz (5G NR)
+             */
+            scs_khz?: number | null;
+        };
+        /**
+         * StepConfiguration
+         * @description Test step configuration for scenario
+         */
+        "StepConfiguration-Input": {
+            /** @description Chamber initialization config */
+            chamber_init?: components["schemas"]["ChamberInitConfig"] | null;
+            /** @description Network configuration */
+            network_config?: components["schemas"]["NetworkConfigStep"] | null;
+            /** @description Base station setup */
+            base_station_setup?: components["schemas"]["BaseStationSetupConfig"] | null;
+            /** @description OTA mapper configuration */
+            ota_mapper?: components["schemas"]["OTAMapperConfig"] | null;
+            /** @description Route execution */
+            route_execution?: components["schemas"]["RouteExecutionConfig"] | null;
+            /** @description KPI validation */
+            kpi_validation?: components["schemas"]["KPIValidationConfig"] | null;
+            /** @description Report generation */
+            report_generation?: components["schemas"]["ReportGenerationConfig"] | null;
+        };
+        /**
+         * ScenarioCategory
+         * @description Scenario category
+         * @enum {string}
+         */
+        ScenarioCategory: "standard" | "functional" | "performance" | "environment" | "extreme" | "custom";
+        /**
+         * TopologyType
+         * @description Topology type
+         * @enum {string}
+         */
+        app__schemas__road_test__topology__TopologyType: "SISO" | "MIMO_2x2" | "MIMO_4x2" | "MIMO_4x4" | "MIMO_8x8";
+        /**
+         * EnvironmentType
+         * @description Environment type
+         * @enum {string}
+         */
+        EnvironmentType: "urban_canyon" | "urban_street" | "highway" | "tunnel" | "parking_lot" | "rural";
+        /**
+         * KPIDefinition
+         * @description KPI definition with target
+         */
+        KPIDefinition: {
+            /** @description KPI type */
+            kpi_type: components["schemas"]["KPIType"];
+            /**
+             * Target Value
+             * @description Target value
+             */
+            target_value: number;
+            /**
+             * Unit
+             * @description Unit (Mbps, ms, %, dBm)
+             */
+            unit: string;
+            /**
+             * Percentile
+             * @description Percentile (50, 95, etc.)
+             */
+            percentile?: number | null;
+            /**
+             * Threshold Min
+             * @description Minimum threshold
+             */
+            threshold_min?: number | null;
+            /**
+             * Threshold Max
+             * @description Maximum threshold
+             */
+            threshold_max?: number | null;
+        };
+        /**
+         * CableType
+         * @description RF cable type
+         * @enum {string}
+         */
+        CableType: "RG-58" | "LMR-400" | "LMR-600" | "custom";
+        /**
+         * ScenarioCreate
+         * @description Create scenario request
+         */
+        ScenarioCreate: {
+            /**
+             * Name
+             * @description Scenario name
+             */
+            name: string;
+            category: components["schemas"]["ScenarioCategory"];
+            /** Tags */
+            tags?: string[];
+            /** Description */
+            description?: string | null;
+            network: components["schemas"]["NetworkConfig"];
+            /** Base Stations */
+            base_stations: components["schemas"]["BaseStationConfig"][];
+            route: components["schemas"]["Route"];
+            environment: components["schemas"]["Environment-Input"];
+            traffic: components["schemas"]["TrafficConfig"];
+            /** Events */
+            events?: (components["schemas"]["HandoverEvent"] | components["schemas"]["BeamSwitchEvent"] | components["schemas"]["RFImpairmentEvent"] | components["schemas"]["TrafficBurstEvent"])[];
+            /** Kpi Definitions */
+            kpi_definitions: components["schemas"]["KPIDefinition"][];
+            step_configuration?: components["schemas"]["StepConfiguration-Input"] | null;
+        };
+        /**
+         * BeamSwitchEvent
+         * @description Beam switch event
+         */
+        BeamSwitchEvent: {
+            /** @default beam_switch */
+            event_type: components["schemas"]["EventType"];
+            /**
+             * Trigger Time S
+             * @description Trigger time in seconds
+             */
+            trigger_time_s: number;
+            /**
+             * Description
+             * @description Event description
+             */
+            description?: string | null;
+            /**
+             * Source Beam Id
+             * @description Source beam ID
+             */
+            source_beam_id: number;
+            /**
+             * Target Beam Id
+             * @description Target beam ID
+             */
+            target_beam_id: number;
+            /**
+             * Reason
+             * @description Switch reason (RSRP low, load balancing, etc.)
+             */
+            reason: string;
+        };
+        /**
+         * KPIType
+         * @description KPI metric type
+         * @enum {string}
+         */
+        KPIType: "throughput" | "latency" | "bler" | "rsrp" | "sinr" | "handover_success_rate";
+        /**
+         * ReportGenerationConfig
+         * @description Report generation step configuration
+         */
+        ReportGenerationConfig: {
+            /**
+             * Report Format
+             * @description Report format (PDF, HTML, etc.)
+             */
+            report_format?: string | null;
+            /**
+             * Include Raw Data
+             * @description Include raw data
+             */
+            include_raw_data?: boolean | null;
+            /**
+             * Include Screenshots
+             * @description Include screenshots
+             */
+            include_screenshots?: boolean | null;
+            /**
+             * Include Recommendations
+             * @description Include recommendations
+             */
+            include_recommendations?: boolean | null;
+            /**
+             * Timeout Seconds
+             * @description Timeout in seconds
+             */
+            timeout_seconds?: number | null;
+        };
+        /**
+         * KPIThresholds
+         * @description KPI threshold values
+         */
+        KPIThresholds: {
+            /**
+             * Min Throughput Mbps
+             * @description Minimum throughput in Mbps
+             */
+            min_throughput_mbps?: number | null;
+            /**
+             * Max Latency Ms
+             * @description Maximum latency in ms
+             */
+            max_latency_ms?: number | null;
+            /**
+             * Min Rsrp Dbm
+             * @description Minimum RSRP in dBm
+             */
+            min_rsrp_dbm?: number | null;
+            /**
+             * Max Packet Loss Percent
+             * @description Maximum packet loss percentage
+             */
+            max_packet_loss_percent?: number | null;
+        };
+        /**
+         * TrafficDensity
+         * @description Traffic density
+         * @enum {string}
+         */
+        TrafficDensity: "low" | "medium" | "high";
     };
     responses: never;
     parameters: never;
@@ -9834,336 +12206,6 @@ export interface operations {
             };
         };
     };
-    delete_scenario_api_v1_road_test_scenarios__scenario_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                scenario_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_scenario_api_v1_road_test_scenarios__scenario_id__put: {
-        parameters: {
-            query?: never;
-            header?: {
-                "if-match"?: string | null;
-            };
-            path: {
-                scenario_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScenarioUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoadTestScenario"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_scenario_api_v1_road_test_scenarios__scenario_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                scenario_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoadTestScenario"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sinr_waveforms_api_v1_road_test_conducted_sinr_waveforms_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Waveforms"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sinr_preview_api_v1_road_test_conducted_sinr_preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Window"][];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    prepare_api_v1_road_test_conducted_prepare_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__api__road_test_conducted__Selection"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConductedPreparation"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_api_v1_road_test_conducted_executions_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__api__road_test_conducted__Selection"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TestExecution"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    register_calibration_api_v1_road_test_ota_cdl_calibrations_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChamberCalibration"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    prepare_api_v1_road_test_ota_prepare_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__api__road_test_ota__Selection"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Preparation"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_api_v1_road_test_ota_executions_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["app__api__road_test_ota__Selection"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TestExecution"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_test_channels_api_v1_road_test_test_channels_get: {
         parameters: {
             query?: never;
@@ -10281,6 +12323,795 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_channel_purpose_api_v1_channel_assets_mpdb_projects_purpose_evaluations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_evaluate_channel_purpose_api_v1_channel_assets_mpdb_projects_purpose_evaluations_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_purpose_evaluation_api_v1_channel_assets_mpdb_projects_purpose_evaluations__comparison_id___artifact__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comparison_id: string;
+                artifact: "report.zip" | "points.csv";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_tap_budgets_api_v1_channel_assets_mpdb_projects_budget_comparisons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_compare_tap_budgets_api_v1_channel_assets_mpdb_projects_budget_comparisons_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_budget_comparison_api_v1_channel_assets_mpdb_projects_budget_comparisons__comparison_id___artifact__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comparison_id: string;
+                artifact: "report.zip" | "points.csv";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_existing_channels_api_v1_channel_assets_mpdb_projects_comparisons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_compare_existing_channels_api_v1_channel_assets_mpdb_projects_comparisons_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_channel_comparison_api_v1_channel_assets_mpdb_projects_comparisons__comparison_id___artifact__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comparison_id: string;
+                artifact: "report.zip" | "points.csv";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_executions_api_v1_road_test_executions_get: {
+        parameters: {
+            query?: {
+                mode?: components["schemas"]["TestMode"] | null;
+                status?: components["schemas"]["ExecutionStatus"] | null;
+                scenario_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_execution_api_v1_road_test_executions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestExecution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_execution_api_v1_road_test_executions__execution_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestExecution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_twin_timeline_api_v1_road_test_executions__execution_id__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinTimeline"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_twin_api_v1_road_test_executions__execution_id__comparison_get: {
+        parameters: {
+            query: {
+                conducted_execution_id: string;
+            };
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinComparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_execution_status_api_v1_road_test_executions__execution_id__status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_capabilities_api_v1_road_test_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadTestAvailability"];
+                };
+            };
+        };
+    };
+    list_records_api_v1_road_test_conducted_calibrations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortCalibrationSummary"][];
+                };
+            };
+        };
+    };
+    import_record_api_v1_road_test_conducted_calibrations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRecord"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortCalibrationSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detail_api_v1_road_test_conducted_calibrations__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortCalibrationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_api_v1_road_test_conducted_calibrations__record_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revocation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortCalibrationSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_execution_report_api_v1_road_test_executions__execution_id__archive_report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionArchiveReceipt"];
+                };
+            };
+            /** @description 执行尚未到达终态，或尚未取得可信的归档文件。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    control_execution_api_v1_road_test_executions__execution_id__control_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionControl"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionControlReceipt"];
+                };
+            };
+            /** @description 本次执行的设备、校准或状态不允许该操作。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_execution_metrics_api_v1_road_test_executions__execution_id__metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestMetrics"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_execution_metrics_api_v1_road_test_executions__execution_id__metrics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionMetricsSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_execution_report_api_v1_road_test_executions__execution_id__report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_v1_road_test_conducted_executions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__road_test_conducted__Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestExecution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_api_v1_road_test_conducted_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductedOptions"];
+                };
+            };
+        };
+    };
+    prepare_api_v1_road_test_conducted_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__road_test_conducted__Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductedPreparation"];
                 };
             };
             /** @description Validation Error */
@@ -12272,6 +15103,473 @@ export interface operations {
                     "application/json": {
                         detail: string;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_topology_api_v1_road_test_topologies__topology_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyValidationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_topology_api_v1_road_test_topologies__topology_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topology_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkTopology"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_topologies_api_v1_road_test_topologies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologySummary"][];
+                };
+            };
+        };
+    };
+    create_topology_api_v1_road_test_topologies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__schemas__road_test__topology__TopologyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkTopology"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_scenario_api_v1_road_test_scenarios__scenario_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadTestScenario"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_scenario_api_v1_road_test_scenarios__scenario_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-match"?: string | null;
+            };
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadTestScenario"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_scenario_api_v1_road_test_scenarios__scenario_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scenarios_api_v1_road_test_scenarios_get: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["ScenarioCategory"] | null;
+                /** @description Comma-separated tags */
+                tags?: string | null;
+                /** @description standard or custom */
+                source?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_scenario_api_v1_road_test_scenarios_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoadTestScenario"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_v1_road_test_ota_executions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__road_test_ota__Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestExecution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_calibration_api_v1_road_test_ota_cdl_calibrations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChamberCalibration"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_api_v1_road_test_ota_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__road_test_ota__Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preparation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_api_v1_road_test_ota_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    sinr_preview_api_v1_road_test_conducted_sinr_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Window"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sinr_waveforms_api_v1_road_test_conducted_sinr_waveforms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Waveforms"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
