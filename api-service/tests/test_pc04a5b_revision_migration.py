@@ -5,6 +5,8 @@ import subprocess
 from pathlib import Path
 from uuid import uuid4
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import create_engine, text
@@ -52,7 +54,9 @@ def test_fresh_alembic_head(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     engine = create_engine(env['DATABASE_URL'])
     with engine.connect() as conn:
-        assert conn.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == 'c87a1e6fd120'
+        heads = ScriptDirectory.from_config(Config('alembic.ini')).get_heads()
+        assert len(heads) == 1
+        assert conn.exec_driver_sql('SELECT version_num FROM alembic_version').scalars().all() == heads
         assert conn.exec_driver_sql('SELECT count(*) FROM switch_topology_revisions').scalar() == 0
         assert conn.exec_driver_sql('SELECT count(*) FROM route_calibration_revocations').scalar() == 0
     engine.dispose()

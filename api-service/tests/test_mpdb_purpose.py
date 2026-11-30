@@ -28,6 +28,8 @@ def test_purpose_report_download_and_frozen_arguments(tmp_path,monkeypatch):
     monkeypatch.setattr(projects,'worker_environment',lambda root:{'HYPERRT_PATH':'forbidden'})
     def worker(command,env):
         assert 'HYPERRT_PATH' not in env
+        for field in ('archive', 'members', 'asc'):
+            assert Path(command[command.index('--'+field)+1]).read_bytes() == field.encode()+b'\x00\xff'
         assert command[command.index('--selection-end')+1]=='25'
         assert command[command.index('--holdout-start')+1]=='26'
         out=Path(command[command.index('--output')+1]); out.mkdir()
@@ -36,7 +38,7 @@ def test_purpose_report_download_and_frozen_arguments(tmp_path,monkeypatch):
         (out/'points.csv').write_text('frame,partition\n37,holdout\n')
         return 0,''
     monkeypatch.setattr(projects,'run_worker',worker)
-    r=client.post(URL,files={k:(k,b'bad') for k in ('archive','members')})
+    r=client.post(URL,files={k:(k,k.encode()+b'\x00\xff') for k in ('archive','members','asc')})
     assert r.status_code==200,r.text
     assert r.json()['status']=='no_candidate'
     for field in ('download_url','points_url'):

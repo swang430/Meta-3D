@@ -109,6 +109,10 @@ async def test_serial_http_full_chain_parent_release_guards_child_adoption(api,d
         return await transport(command)
     driver._send_command=switch
     body,plan=await previewed(api,configured,topo)
+    from tests.published_http_contract import published, validate_json
+    operation = published()["paths"]["/api/v1/lab-profiles/{lab_profile_id}/route-calibration-batches/preview"]["post"]
+    validate_json(operation, body)
+    validate_json(operation, plan, 200)
     assert [i['request']['chain_id'] for i in plan['items']]==['oh','ov']
     assert calls==[] and db_session.query(DiagnosticRun).count()==0
     for path in ('calibration-scope','route-calibration-paths'):

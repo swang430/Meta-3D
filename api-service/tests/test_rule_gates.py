@@ -940,6 +940,10 @@ def test_g6_case_routes_survive():
 _DOC_ARCHIVE_DIRS = ("docs/archive/", "docs/site-debug/", "docs/design/")
 # 以"完成记录"为主体的文件 —— 见 _live_doc_paths() 的 roadmap 说明。
 _DOC_ARCHIVE_FILES = (
+    # 固定的验收记录，不是下一次应调用的接口。相邻的指南、计划仍照常检查。
+    "docs/plans/2026-10-25-pc07a1-validation-evidence/task-3-report.md",
+    ".superpowers/sdd/2026-10-27-pc04a4e-device-contract-acceptance/task-2-report.md",
+    ".superpowers/sdd/2026-10-29-pc04a5d-topology-acceptance/task-2-report.md",
     "docs/roadmap-archive.md",
     "docs/roadmap-first-call.md",
     "docs/project-retrospective.md",
@@ -1811,10 +1815,17 @@ def test_g11_openapi_yaml_subset_of_live_schema():
 # 它们是"该不该继续跟踪"的问题，跟"规则写宽了误伤源码"不是一回事。
 _IGNORED_TRACKED_KNOWN = {
     "logs/services.info",
+    # 已提交的聚簇轨迹验收原件，精确列名；新日志继续由 *.log 忽略。
+    *("docs/evidence/2026-11-20-gcm-trajectory/" + name for name in (
+        "association-green.log", "association-mutations.log", "association-red.log",
+        "content-types-green.log", "content-types-mutations.log", "content-types-red.log",
+        "formal-dependency-mutations.log", "formal-dependency-tests.log",
+        "green.log", "mutations.log", "red.log",
+    )),
 }
 
 
-def test_gitignore_does_not_shadow_tracked_sources():
+def test_gitignore_does_not_shadow_tracked_sources(tmp_path):
     """.gitignore 里的规则不得命中已跟踪的文件。
 
     变异：把 `/data/` 的开头斜杠去掉 → 本门红（23 个源文件被遮住）。
@@ -1823,10 +1834,19 @@ def test_gitignore_does_not_shadow_tracked_sources():
         ["git", "ls-files", "-z"],
         cwd=_REPO_ROOT, capture_output=True, check=True,
     ).stdout
+    # 按当前工作树中受版本控制的规则检查。开发者的全局排除、info/exclude
+    # 和临时目录中的私人 .gitignore 并不随源码交付。
+    subprocess.run(["git", "init", "-q", "--template=", str(tmp_path)], check=True)
+    for name in tracked.decode().split("\0"):
+        if Path(name).name == ".gitignore" and (_REPO_ROOT / name).is_file():
+            dest = tmp_path / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes((_REPO_ROOT / name).read_bytes())
     res = subprocess.run(
-        ["git", "check-ignore", "--no-index", "--stdin", "-z"],
-        cwd=_REPO_ROOT, input=tracked, capture_output=True,
+        ["git", "-c", "core.excludesFile=/dev/null", "check-ignore", "--no-index", "--stdin", "-z"],
+        cwd=tmp_path, input=tracked, capture_output=True,
     )
+    assert res.returncode in (0, 1), res.stderr
     shadowed = {p for p in res.stdout.decode().split("\0") if p}
 
     unexpected = sorted(
