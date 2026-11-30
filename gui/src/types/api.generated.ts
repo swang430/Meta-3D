@@ -4674,44 +4674,44 @@ export interface components {
              * Archive
              * Format: binary
              */
-            archive: string;
+            archive: Blob;
             /**
              * Members
              * Format: binary
              */
-            members: string;
+            members: Blob;
             /** Asc */
-            asc?: string | null;
+            asc?: Blob | null;
             /**
              * Bandwidth Mhz
              * @default 100
              */
-            bandwidth_mhz: number;
+            bandwidth_mhz?: number;
             /**
              * Points
              * @default 41
              */
-            points: number;
+            points?: number;
             /**
              * Amplitude Floor
              * @default 1e-8
              */
-            amplitude_floor: number;
+            amplitude_floor?: number;
             /**
              * Selection Start
              * @default 0
              */
-            selection_start: number;
+            selection_start?: number;
             /**
              * Selection End
              * @default 25
              */
-            selection_end: number;
+            selection_end?: number;
             /**
              * Holdout Start
              * @default 26
              */
-            holdout_start: number;
+            holdout_start?: number;
             /**
              * Holdout End
              * @description 省略时采用实际源帧与上传ASC实际恢复范围的共同末帧；显式不可用帧会被拒绝。
@@ -4722,28 +4722,28 @@ export interface components {
              * @default phase
              * @enum {string}
              */
-            objective: "phase" | "matrix";
+            objective?: "phase" | "matrix";
             /**
              * Mode
              * @default conducted
              * @enum {string}
              */
-            mode: "conducted" | "ota";
+            mode?: "conducted" | "ota";
             /**
              * Tap Budget Max
              * @default 31
              */
-            tap_budget_max: number;
+            tap_budget_max?: number;
             /**
              * Matrix Nmse P95 Max
              * @default 1
              */
-            matrix_nmse_p95_max: number;
+            matrix_nmse_p95_max?: number;
             /**
              * Phase Error P95 Max Deg
              * @default 60
              */
-            phase_error_p95_max_deg: number;
+            phase_error_p95_max_deg?: number;
             /** Manual Candidate */
             manual_candidate?: ("independent-24" | "independent-26" | "independent-31" | "shared-24" | "shared-26" | "shared-31" | "existing-asc") | null;
         };
@@ -4753,27 +4753,27 @@ export interface components {
              * Archive
              * Format: binary
              */
-            archive: string;
+            archive: Blob;
             /**
              * Members
              * Format: binary
              */
-            members: string;
+            members: Blob;
             /**
              * Bandwidth Mhz
              * @default 100
              */
-            bandwidth_mhz: number;
+            bandwidth_mhz?: number;
             /**
              * Points
              * @default 41
              */
-            points: number;
+            points?: number;
             /**
              * Amplitude Floor
              * @default 1e-8
              */
-            amplitude_floor: number;
+            amplitude_floor?: number;
         };
         /** Body_compare_existing_channels_api_v1_channel_assets_mpdb_projects_comparisons_post */
         Body_compare_existing_channels_api_v1_channel_assets_mpdb_projects_comparisons_post: {
@@ -4781,32 +4781,32 @@ export interface components {
              * Archive
              * Format: binary
              */
-            archive: string;
+            archive: Blob;
             /**
              * Asc
              * Format: binary
              */
-            asc: string;
+            asc: Blob;
             /**
              * Members
              * Format: binary
              */
-            members: string;
+            members: Blob;
             /**
              * Bandwidth Mhz
              * @default 100
              */
-            bandwidth_mhz: number;
+            bandwidth_mhz?: number;
             /**
              * Points
              * @default 41
              */
-            points: number;
+            points?: number;
             /**
              * Amplitude Floor
              * @default 1e-8
              */
-            amplitude_floor: number;
+            amplitude_floor?: number;
         };
         /** CalibrationApplicability */
         CalibrationApplicability: {
@@ -6211,15 +6211,15 @@ export interface components {
              * Archive
              * Format: binary
              */
-            archive: string;
+            archive: Blob;
             /** Bandwidth Mhz */
             bandwidth_mhz: number;
             /** Points */
             points: number;
             /** Members */
-            members?: string | null;
+            members?: Blob | null;
             /** Expected */
-            expected?: string | null;
+            expected?: Blob | null;
             /** Amplitude Floor */
             amplitude_floor?: number | null;
         };

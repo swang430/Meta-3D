@@ -8,7 +8,8 @@
     "build": "npx tsc -b && npx vite build",
     "lint": "npx eslint .",
     "preview": "npx vite preview",
-    "openapi:generate": "npx openapi-typescript ../api/openapi.yaml -o src/types/api.generated.ts"
+    "openapi:generate": "node scripts/generate-api.mjs",
+    "openapi:test-uploads": "tsc --noEmit --strict --skipLibCheck --target ES2022 --moduleResolution bundler --module esnext test/mpdb-upload-contract.ts"
   },
   "dependencies": {
     "@mantine/core": "^8.3.6",
