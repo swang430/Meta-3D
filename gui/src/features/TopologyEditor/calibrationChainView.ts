@@ -4,6 +4,14 @@ import type { HALReadinessResponse, InstrumentCategory } from '../../types/api'
 
 export const calibrationNodeTypes = new Set(['reference_antenna', 'signal_analyzer', 'sa_port', 'vna', 'signal_generator', 'receive_cable', 'air_path'])
 
+export const fieldRouteNotice = '现场通路自动采集尚未开放：本方法使用 F64 和频谱分析仪，不能核验整个工程及全部输出的启动范围；ZNA 扫频也未接入此入口。无需修改仪器地址。'
+
+/** 只隐藏已知不适用的方法，不以界面快照授权采集；启动时以后端为准。 */
+export function fieldRouteUnavailable(categories: InstrumentCategory[], binding: HALReadinessResponse['channel_emulator_binding'] | undefined, labId: string) {
+  return categories.some(row => ['channelEmulator','signalAnalyzer'].includes(row.key) && row.driverMode === 'real')
+    || (binding?.lab_profile_id === labId && binding.status === 'configured' && binding.execution_mode === 'real')
+}
+
 /** 显示原图的校准声明，不创建连接，也不把声明变成可执行路线。 */
 export function calibrationCanvasConnections(graph: SwitchTopology, normal: string[], visible: boolean) {
   if (!visible) return normal

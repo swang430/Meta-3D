@@ -19,7 +19,7 @@ from app.models.diagnostic_run import DiagnosticRun
 from app.schemas.fixed_route_acquisition import FixedRouteRequest, FixedRouteResult, FixedRouteRecord, FixedRouteBatchContext
 from app.schemas.diagnostic_evidence import SequenceEvidence
 from app.services.calibration.configuration_scope import build_calibration_scope, build_selected_route_calibration_scope
-from app.services.calibration.fixed_route_acquisition import collect_fixed_route
+from app.services.calibration.fixed_route_acquisition import collect_fixed_route, FIELD_METHOD_UNAVAILABLE
 from app.services.calibration.fixed_route_evidence import has_explicit_mock_input
 from app.services.calibration.route_calibration import list_route_selections
 from app.services.channel_emulator_binding import resolve_channel_emulator_binding
@@ -36,6 +36,21 @@ _running: dict[UUID, tuple[asyncio.Task, asyncio.Event]] = {}
 
 class AcquisitionBusy(ValueError):
     pass
+
+
+def require_route_acquisition_context(db: Session, lab_id: UUID, hal, *, switch_steps=()) -> None:
+    """现场方法和模拟演练先分流；只读配置和已加载驱动，不连接仪器。"""
+    participants = {'channelEmulator', 'signalAnalyzer'} | ({'rfSwitch'} if switch_steps else set())
+    categories = db.query(InstrumentCategory).filter(InstrumentCategory.category_key.in_(participants))
+    for category in categories:
+        if category.driver_mode == 'real':
+            raise ValueError(FIELD_METHOD_UNAVAILABLE)
+        if category.driver_mode == 'auto' and hal is not None and category.selected_model_id:
+            model = db.get(InstrumentModel, category.selected_model_id)
+            real_class = get_real_driver_class(category.category_key, model.model) if model else None
+            if real_class and isinstance(hal.drivers.get(category.category_key), real_class):
+                raise ValueError(FIELD_METHOD_UNAVAILABLE)
+    require_explicit_mock_context(db, lab_id, hal, switch_steps=switch_steps)
 
 
 def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_steps=()) -> None:
@@ -83,12 +98,12 @@ def resolve_configuration(db: Session, lab_id: UUID, request: FixedRouteRequest,
     if lab is None or not lab.is_active:
         raise ValueError('实验室配置不存在或已停用')
     if batch_item_context is None:
-        require_explicit_mock_context(db, lab_id, hal)
+        require_route_acquisition_context(db, lab_id, hal)
     try:
         if batch_item_context is not None:
             from app.services.calibration.route_batch_jobs import validated_batch_item
             item = validated_batch_item(db, lab_id, request, batch_item_context)
-            require_explicit_mock_context(db, lab_id, hal, switch_steps=item.switch_steps)
+            require_route_acquisition_context(db, lab_id, hal, switch_steps=item.switch_steps)
             snapshot = build_selected_route_calibration_scope(db, lab_id, request.operating_mode,
                 topology_id=item.route_selection.topology_id, chain_id=item.request.chain_id)
         else:

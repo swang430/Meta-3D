@@ -46,7 +46,7 @@ def runtime(db_session, configured, monkeypatch):
     reconnect_resource.write=stateful_write
     from app.services.calibration.fixed_route_acquisition import _collect_fixed_route_transaction
     # 仅测试内部编排及事务，PC13公开入口不授权真实启动。
-    monkeypatch.setattr(single,'require_explicit_mock_context',lambda *a,**k:None)
+    monkeypatch.setattr(single,'require_route_acquisition_context',lambda *a,**k:None)
     monkeypatch.setattr(jobs,'collect_fixed_route',_collect_fixed_route_transaction)
     sa._visa_session=_ScriptedVisaResource({'*IDN?':'Rohde&Schwarz,FSVA3044,SN-SA,1.0',
         'SENSe:CORRection:TRANsducer:CATalog?':"0,0",'SENSe:CORRection:TRANsducer:STATe?':'0',

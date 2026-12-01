@@ -10,6 +10,7 @@ from app.hal.signal_analyzer import MockSignalAnalyzer
 from app.hal.propsim_f64 import RealPropsimF64Driver
 from app.hal.rs_fsva import RealRsFsvaDriver
 from app.models.diagnostic_run import DiagnosticRun
+from app.models.instrument import InstrumentCategory
 from app.services.instrument_test_lease import InstrumentTestLease
 from tests.test_rf_chain_resolver import db_session,chamber,topology_two_chains,lab_profile
 from tests.test_pc_04a_fixed_route_api import client,configured,start
@@ -47,6 +48,33 @@ def test_single_and_batch_http_reject_before_any_io(client,configured,topology_t
         assert response.status_code==422,response.text
         assert 'Mock' in response.text
     assert calls==[] and db_session.query(DiagnosticRun).count()==0
+
+
+@pytest.mark.parametrize('policy,loaded_real', [('real',True),('real',False),('auto',True)])
+def test_field_method_is_not_sent_to_simulation_validation(
+        client,configured,topology_two_chains,db_session,batch_hal,monkeypatch,policy,loaded_real):
+    for category in db_session.query(InstrumentCategory).filter(
+            InstrumentCategory.category_key.in_(['channelEmulator','signalAnalyzer'])):
+        category.driver_mode=policy
+    configured.instrument_bindings=[dict(b,driver_mode=policy) for b in configured.instrument_bindings]
+    db_session.commit()
+    if loaded_real:
+        batch_hal.drivers.update(channelEmulator=RealPropsimF64Driver('ce',{}),
+                                 signalAnalyzer=RealRsFsvaDriver('sa',{}))
+    def forbid(*args,**kwargs):
+        pytest.fail('现场配置不得进入模拟准入或访问仪器')
+    monkeypatch.setattr('app.services.calibration.fixed_route_jobs.require_explicit_mock_context',forbid)
+    for driver in batch_hal.drivers.values():
+        for method in ('connect','_query','_write','acquire_remote'):
+            monkeypatch.setattr(driver,method,forbid,raising=False)
+    url=f'/api/v1/lab-profiles/{configured.id}/route-calibration-batches'
+    body=request_for(topology_two_chains,chains=('conn_p0v',),frequencies=(2595.,)).model_dump(mode='json')
+    for response in (start(client,configured),client.post(url+'/preview',json=body),
+                     client.post(url,json={**body,'preview_digest':'0'*64},headers={'Idempotency-Key':str(uuid4())})):
+        assert response.status_code==422
+        message=response.json()['detail']
+        assert '现场' in message and '未开放' in message and 'Mock' not in message
+    assert db_session.query(DiagnosticRun).count()==0
 
 
 def test_waiting_batch_rechecks_runtime_before_switch_or_capture(client,configured,topology_two_chains,batch_hal,monkeypatch):

@@ -1,9 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { calibrationCanvasConnections, calibrationNodeVisible, instrumentPresentation } from '../src/features/TopologyEditor/calibrationChainView.ts'
+import { calibrationCanvasConnections, calibrationNodeVisible, instrumentPresentation, fieldRouteUnavailable } from '../src/features/TopologyEditor/calibrationChainView.ts'
 import type { SwitchTopology } from '../src/api/switchTopologyService.ts'
 import type { HALReadinessResponse, InstrumentCategory } from '../src/types/api.ts'
 const graph = {nodes:[],connections:[{id:'ref',modes:['calibration']},{id:'legacy'}],operating_modes:[{id:'calibration',active_connections:['ref','wire']}]} as unknown as SwitchTopology
+test('现场仪器配置或当前实验室已解析的真机不展示演练入口，其他实验室的快照不计',()=>{
+  const categories=[{key:'signalAnalyzer',driverMode:'real'}] as InstrumentCategory[]
+  const binding={lab_profile_id:'lab',status:'configured',execution_mode:'real'} as NonNullable<HALReadinessResponse['channel_emulator_binding']>
+  assert.equal(fieldRouteUnavailable(categories,null,'lab'),true)
+  assert.equal(fieldRouteUnavailable([],binding,'lab'),true)
+  assert.equal(fieldRouteUnavailable([],binding,'other'),false)
+  assert.equal(fieldRouteUnavailable([{key:'vna',driverMode:'real'}] as InstrumentCategory[],null,'lab'),false)
+})
 test('校准视图并入已声明参考边且不修改原图，关闭时恢复正常模式',()=>{
   const before=structuredClone(graph)
   assert.deepEqual(calibrationCanvasConnections(graph,['normal'],true),['normal','ref','wire'])
