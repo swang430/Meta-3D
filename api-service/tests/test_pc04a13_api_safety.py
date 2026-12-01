@@ -14,7 +14,7 @@ from app.models.instrument import InstrumentCategory
 from app.services.instrument_test_lease import InstrumentTestLease
 from tests.test_rf_chain_resolver import db_session,chamber,topology_two_chains,lab_profile
 from tests.test_pc_04a_fixed_route_api import client,configured,start
-from tests.test_pc06a1_batch_plan import request_for
+from tests.test_pc06a1_batch_plan import request_for, shared_switch
 
 
 @pytest.fixture
@@ -74,6 +74,24 @@ def test_field_method_is_not_sent_to_simulation_validation(
         assert response.status_code==422
         message=response.json()['detail']
         assert '现场' in message and '未开放' in message and 'Mock' not in message
+    assert db_session.query(DiagnosticRun).count()==0
+
+
+def test_direct_first_item_does_not_hide_field_switch_in_batch(
+        client,configured,shared_switch,db_session,batch_hal):
+    topo,_=shared_switch
+    topo.nodes=[*topo.nodes,dict(id='ce3',type='ce_port',label='B1.3',params={}),
+                dict(id='p3',type='probe',params={'probe_id':1,'polarization':'V'})]
+    topo.connections=[*topo.connections,dict(id='aaa_direct',source='ce3',source_pin='out',
+                                            target='p3',target_pin='in')]
+    topo.operating_modes=[dict(id='mimo_ota',active_connections=[c['id'] for c in topo.connections])]
+    db_session.commit()
+    root=f'/api/v1/lab-profiles/{configured.id}/route-calibration-batches'
+    for chains in [('ov',),('aaa_direct','ov')]:
+        body=request_for(topo,chains=chains,frequencies=(2595.,)).model_dump(mode='json')
+        response=client.post(root+'/preview',json=body)
+        assert response.status_code==422
+        assert '现场通路自动采集尚未开放' in response.json()['detail']
     assert db_session.query(DiagnosticRun).count()==0
 
 

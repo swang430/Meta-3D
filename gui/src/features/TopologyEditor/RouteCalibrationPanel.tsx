@@ -13,7 +13,7 @@ import { buildRouteAcquisitionRequest, buildRouteConfirmation, canAdoptRoute, ro
   routeMatchesSaved, routeForAdoption, routeGraphMatchesSaved, runningRouteIdentity, canReleaseRouteStart, batchChildReady, type RouteFields } from './routeCalibrationState'
 import { RouteBatchPanel } from './RouteBatchPanel'
 import { fetchInstrumentCatalog, fetchReadiness } from '../../api/service'
-import { fieldRouteNotice, fieldRouteUnavailable } from './calibrationChainView'
+import { fieldRouteNotice, fieldRouteUnavailable, routeRehearsalNotice } from './calibrationChainView'
 import { MockCalibrationResult } from './MockCalibrationResult'
 import { RouteRevocationControl } from './RouteRevocationControl'
 import type { ExplicitMockInput } from '../../types/api'
@@ -140,7 +140,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
     {dirty&&<Alert color="yellow">拓扑草稿未保存：先保存，再选择服务器完整通路；不会采集旧图而高亮草稿。</Alert>}
     {mode==='calibration'&&<Alert color="blue">此模式用于编辑参考接线。请切回正常测试模式选择完整待测通路；历史记录身份不随模式改变。</Alert>}
     <div style={{display:phase==='prepare'&&method==='fixed'?'block':'none'}} data-testid="fixed-route-preparation">
-    <Alert color="yellow">{field ? fieldRouteNotice : '此入口可供全模拟仪器演练，不产生现场校准数据。'}</Alert>
+    <Alert color="yellow">{field ? fieldRouteNotice : routeRehearsalNotice}</Alert>
     <Select label="完整校准通路" placeholder="选择已保存的CE→探头通路" searchable value={activeRunId?activeSnapshot?.chain_id??null:chainId}
       disabled={busy||dirty||saving||mode==='calibration'||paths.isFetching}
       data={(activeRunId?(activeSnapshot?[activeSnapshot]:[]):paths.data)?.map(row=>({value:row.chain_id,label:`${row.ce_port} → 探头${row.probe_id} ${row.polarization} · ${row.chain_id}${activeSnapshot?'（本次冻结）':''}`}))??[]}

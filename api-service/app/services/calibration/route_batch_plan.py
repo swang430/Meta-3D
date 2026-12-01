@@ -75,8 +75,10 @@ def build_batch_plan(db: Session,lab_id: UUID,request: BatchPlanRequest,hal) -> 
                 configuration_scope=scope,switch_steps=steps,transition_kind='manual',
                 transition_reasons=('核对本项参考天线位置与接线；自动资格须由本次作业严格写读核验',)))
     from app.services.calibration.fixed_route_jobs import require_route_acquisition_context
+    # 先识别整张清单涉及的仪器；首项直连不代表后面的项没有真实开关。
+    require_route_acquisition_context(db,lab_id,hal,switch_steps=tuple(
+        step for item in items for step in item.switch_steps))
     for item in items:
-        require_route_acquisition_context(db,lab_id,hal,switch_steps=item.switch_steps)
         if item.request.mock_model:
             from app.services.calibration.fixed_route_simulation import model_quantities
             route=item.route_selection

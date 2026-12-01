@@ -6,7 +6,7 @@ import { previewRouteCalibrationBatch, startRouteCalibrationBatch, fetchRouteCal
   continueRouteCalibrationBatch, cancelRouteCalibrationBatch, fetchFixedRouteAcquisition } from '../../api/labProfileService'
 import { useOperationalLab } from '../OperationalLab'
 import {parseMockCalibrationCsv} from './mockCalibrationCsv'
-import {fieldRouteNotice} from './calibrationChainView'
+import {fieldRouteNotice,routeRehearsalNotice} from './calibrationChainView'
 import {MockCalibrationResult} from './MockCalibrationResult'
 import {batchResultRecord} from './calibrationResultView'
 import {fixedRouteDisplay,withSimulationMarker} from '../LabWorkspace/fixedRouteDisplay'
@@ -190,7 +190,7 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
     <div style={{display:preparationVisible?'block':'none'}} data-testid="batch-route-preparation">
     <Title order={5}>采集清单</Title>
     {fieldUnavailable?<Alert color="yellow">{fieldRouteNotice}</Alert>:<>
-    <Alert color="yellow">此入口可供全模拟仪器演练，不产生现场校准数据。</Alert>
+    <Alert color="yellow">{routeRehearsalNotice}</Alert>
     <Text size="sm">一条路径、一个频点也是一项清单；可能切换开关，须先核对服务器预览。</Text>
     <Alert color="blue">使用本图保存路径，先完整预览再明确开始。自动切换仅限服务器核验支持的SP6T目标槽；SPDT／未知拒绝。固定直连零开关I/O、无需开关接线声明；换线或移动参考天线等待人工。声明不是RF认证。</Alert>
     <fieldset disabled={formBlocked||preview.isPending} style={{border:0,padding:0,minWidth:0}}><Stack gap="xs">

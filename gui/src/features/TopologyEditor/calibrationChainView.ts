@@ -5,6 +5,7 @@ import type { HALReadinessResponse, InstrumentCategory } from '../../types/api'
 export const calibrationNodeTypes = new Set(['reference_antenna', 'signal_analyzer', 'sa_port', 'vna', 'signal_generator', 'receive_cable', 'air_path'])
 
 export const fieldRouteNotice = '现场通路自动采集尚未开放：本方法使用 F64 和频谱分析仪，不能核验整个工程及全部输出的启动范围；ZNA 扫频也未接入此入口。无需修改仪器地址。'
+export const routeRehearsalNotice = '现场真机自动采集尚未开放。下方仅为模拟演练设置；显示表单不代表当前仪器是模拟的。“自动”由服务器在预览或开始时核实，只有参与仪器全部确认为模拟才可演练。请勿为此修改现场仪器配置。'
 
 /** 只隐藏已知不适用的方法，不以界面快照授权采集；启动时以后端为准。 */
 export function fieldRouteUnavailable(categories: InstrumentCategory[], binding: HALReadinessResponse['channel_emulator_binding'] | undefined, labId: string) {
