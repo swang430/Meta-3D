@@ -54,3 +54,14 @@ def _immutable_revocation(mapper, connection, target):
 @event.listens_for(RouteCalibrationApplication,'before_delete')
 def _immutable_application(mapper,connection,target):
     raise ValueError('确认采用记录不可修改或删除；请追加新记录')
+
+
+class CalibrationReplacement(Base):
+    """实际换件的追加记录。保留登记时各模式的接线依据。"""
+    __tablename__ = 'calibration_replacements'
+    id = Column(UUID(as_uuid=True), primary_key=True)
+    lab_id = Column(UUID(as_uuid=True), ForeignKey('lab_profiles.id'), nullable=False)
+    chamber_id = Column(UUID(as_uuid=True), ForeignKey('chamber_configurations.id'), nullable=False, index=True)
+    topology_id = Column(UUID(as_uuid=True), ForeignKey('switch_topologies.id'), nullable=False)
+    request = Column(JSON, nullable=False)
+    impact = Column(JSON, nullable=False)

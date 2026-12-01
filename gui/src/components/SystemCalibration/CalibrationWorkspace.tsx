@@ -7,9 +7,10 @@ import { loadTopologyLibrary } from '../../features/TopologyEditor/topologyLibra
 import { RouteAvailabilityCard } from '../../features/LabWorkspace/RouteAvailabilityCard'
 import { useOperationalLabSwitchGuard } from '../../features/OperationalLab'
 import { routeMatchesSaved } from '../../features/TopologyEditor/routeCalibrationState'
+import { ReplacementPanel, useReplacementImpact } from './ReplacementPanel'
 import { VnaSweepPanel } from './VnaSweepPanel'
 import { RouteCalibrationPanel } from '../../features/TopologyEditor/RouteCalibrationPanel'
-import { loadDraft, pathsThroughPart, storeDraft, type CalibrationDraft } from './calibrationTask'
+import { loadDraft, storeDraft, type CalibrationDraft } from './calibrationTask'
 
 const noChange = () => {}
 const blank = (kind:CalibrationDraft['kind']):CalibrationDraft => ({kind,topology:'',revision:0,mode:'',part:''})
@@ -66,8 +67,12 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
     ...graph.connections.map(e=>({value:'edge:'+e.id,label:`${graph.nodes.find(n=>n.id===e.source)?.label??e.source}（${e.source_pin??'接头未知'}） → ${graph.nodes.find(n=>n.id===e.target)?.label??e.target}（${e.target_pin??'接头未知'}） · ${e.id}` })),
     ...graph.nodes.map(n=>({value:'node:'+n.id,label:n.label+' · '+n.id}))
   ]:[]
-  const verified=current && !!mode && paths.isSuccess && !paths.isFetching && !paths.isPaused
-  const rows=verified ? (draft?.kind==='maintenance' ? pathsThroughPart(paths.data,draft.part) : paths.data):[]
+  const maintenance = draft?.kind==='maintenance'
+  const impact = useReplacementImpact(labId,graph?.id??'',draft?.revision??0,draft?.part??'',current&&maintenance&&!!draft?.part)
+  const verified=current && !!mode && paths.isSuccess && !paths.isFetching && !paths.isPaused &&
+    (!maintenance || !draft.part || (impact.isSuccess && !impact.isFetching && !impact.isPaused))
+  const included = impact.data?.routes.filter(r=>r.mode===mode && r.status!=='unaffected').map(r=>r.digest)??[]
+  const rows=verified ? (maintenance ? paths.data.filter(r=>included.includes(r.route_digest)) : paths.data):[]
   return <Stack gap="sm">
     <Group><Button disabled={busy} onClick={()=>update(blank('initial'))}>首次校准系统</Button>
       <Button disabled={busy} variant="light" onClick={()=>update(blank('maintenance'))}>更换部件后复校</Button>
@@ -85,16 +90,18 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
         onChange={m=>update({...draft,mode:m??'',part:''})}/>
         {draft.kind==='maintenance'&&<Select searchable label="更换的部件或接线" disabled={busy} value={draft.part||null} data={parts}
           onChange={part=>update({...draft,part:part??''})}/>}</>}
+      {current&&draft.kind==='maintenance'&&draft.part&&<ReplacementPanel impact={impact} key={JSON.stringify(['replacement',graph.id,graph.revision,draft.part])}
+        labId={labId} topologyId={graph.id!} revision={graph.revision} part={draft.part} busy={busy}/>}
       {current&&<VnaSweepPanel key={JSON.stringify([graph.id,graph.revision,draft.part])} labId={labId} graph={graph} selectedPart={draft.part}/>}
       {paths.isError&&current&&<Alert color="yellow">通路范围待核对：{paths.error.message}<Button variant="subtle" disabled={busy} onClick={reloadScope}>重新读取接线与通路</Button></Alert>}
-      {verified&&<><Text>{draft.kind==='maintenance'&&!draft.part?'请选择被更换的部件或接线。':rows.length?`在已保存的接线图中匹配到 ${rows.length} 条通路。`:'范围待核对：当前接线没有可确认的匹配通路。'}</Text>
+      {verified&&<><Text>{draft.kind==='maintenance'&&!draft.part?'请选择被更换的部件或接线。':maintenance && impact.data?.routes.some(r=>r.mode===mode && r.status==='unknown')?`确认受影响 ${impact.data.routes.filter(r=>r.mode===mode && r.status==='affected').length} 条，范围待核对 ${impact.data.routes.filter(r=>r.mode===mode && r.status==='unknown').length} 条。`:rows.length?`在已保存的接线图中匹配到 ${rows.length} 条通路。`:'范围待核对：当前接线没有可确认的匹配通路。'}</Text>
         {rows.length>0&&<Table><Table.Thead><Table.Tr><Table.Th>起点端口</Table.Th><Table.Th>探头及极化</Table.Th><Table.Th>接头与经过的部件</Table.Th></Table.Tr></Table.Thead>
           <Table.Tbody>{rows.map(r=><Table.Tr key={r.route_digest}><Table.Td>{r.ce_port}</Table.Td><Table.Td>{r.probe_id} · {r.polarization}</Table.Td><Table.Td><details><summary>{r.chain_id}</summary>{r.ports.map(p=><Text key={p.connection_id} size="sm">{p.source}（{p.source_pin}） → {p.target}（{p.target_pin}）</Text>)}
           <Text size="sm">校准参考接线：{r.calibration_connection_ids.join(' → ') || '待核对'}</Text></details></Table.Td></Table.Tr>)}</Table.Tbody></Table>}
       </>}
-      {graph&&mode&&draft.kind==='initial'&&<>{!collect&&<Button disabled={busy||!verified} variant="light" onClick={()=>setCollect(true)}>打开接线、采集与采用</Button>}
+      {graph&&mode&&(draft.kind==='initial'||!!draft.part)&&<>{!collect&&<Button disabled={busy||!verified||(maintenance&&!rows.length)} variant="light" onClick={()=>setCollect(true)}>{draft.kind==='initial'?'打开接线、采集与采用':'打开受影响通路的复测与采用'}</Button>}
         {collect&&<RouteCalibrationPanel key={graph.id+mode} labId={labId} topologyId={graph.id!} mode={mode} dirty={!verified} saving={false}
-          showGraphHighlight={false} revision={JSON.stringify([graph.nodes,graph.connections,graph.operating_modes])} graph={graph}
+          allowedDigests={maintenance?included:undefined} showGraphHighlight={false} revision={JSON.stringify([graph.nodes,graph.connections,graph.operating_modes])} graph={graph}
           onSelectRoute={noChange} onRunningRoute={noChange} onBusyChange={setBusy}/>}</>}
       {current&&<details><summary>核对当前实验室的目标频点校准来源</summary><RouteAvailabilityCard labId={labId}/></details>}
     </>}

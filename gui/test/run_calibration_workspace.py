@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from playwright.sync_api import sync_playwright, expect
 from vna_sweep_workflow import verify_sweeps
+from calibration_replacement_workflow import seed_replacement_graph, verify_replacement
 from run_vrt_cdl import API, GUI, local_service
 
 
@@ -29,7 +30,8 @@ def verify(page, url):
     labs = page.request.get(url + "/api/v1/lab-profiles").json()
     lab_id = next(item["id"] for item in labs if item["name"] == "PC06A2入口甲")
     path = url + "/api/v1/switch-topologies"
-    saved = page.request.get(path, params={"lab_profile_id": lab_id}).json()["items"][0]
+    saved = next(g for g in page.request.get(path, params={"lab_profile_id": lab_id}).json()["items"]
+                 if g["name"]=="PC06A2入口显式路径甲")
     changed = page.request.patch(path + "/" + saved["id"], params={"lab_profile_id": lab_id},
                                  data={"expected_revision": saved["revision"], "name": saved["name"] + "新版"})
     assert changed.ok, changed.text()
@@ -72,6 +74,7 @@ def main():
         with sqlite3.connect(directory / "browser.sqlite") as db:
             changed = db.execute("UPDATE lab_profiles SET instrument_bindings = '[]' WHERE name = ?", ("PC06A2入口乙",))
             assert changed.rowcount == 1
+            seed_replacement_graph(db)
         api = local_service(stack, directory, "api", env, [python, "-m", "uvicorn", "app.main:app", "--port"], directory, "/api/openapi.json")
         url = local_service(stack, directory, "gui", {**env, "PC06A1_API_TARGET": api, "VRT_VITE_CACHE": str(directory / "vite-cache")},
                             [str(GUI / "node_modules/.bin/vite"), "--config", "test/pc06a1Vite.config.mjs", "--configLoader", "runner", "--port"], GUI, "/")
@@ -81,9 +84,13 @@ def main():
                 page = browser.new_page()
                 verify(page, url)
                 verify_sweeps(page, directory / "browser.sqlite")
+                verify_replacement(page)
+            except Exception:
+                print(page.locator("body").inner_text()[-8000:])
+                raise
             finally:
                 browser.close()
-    print("通过：首次校准、局部复校、刷新继续、从射频拓扑带入接线，以及无仪器绑定实验室的导入、逐频回读、原件下载和新旧曲线比较。")
+    print("通过：首次校准、局部复校、刷新继续、从射频拓扑带入接线，以及无仪器绑定实验室的导入、逐频回读、原件下载和新旧曲线比较；专用线、共用馈线、参考线及未知映射的范围预览和换件登记。")
 
 
 if __name__ == "__main__":

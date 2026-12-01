@@ -256,6 +256,14 @@ def evaluate_route_application(db, lab_id: UUID, run_id: UUID) -> RouteApplicati
                     warnings.append('保存图的显示或其他声明有变化，请复核；未据此要求重新校准')
             except (LookupError,ValueError):
                 blockers.append('route_unavailable')
+    from app.services.calibration.replacement import current_events, replacement_reason
+    events = current_events(db, selection.chamber_id) if selection is not None else []
+    if events:
+        reason = replacement_reason(events, selection.topology_id, selection.operating_mode,
+                                    selection.chain_id, selection.route_digest, row.run_at)
+        if reason:
+            blockers.append(reason)
+            measured_value = None
     if run_id in revoked:
         blockers.append('acquisition_revoked')
         measured_value = None
@@ -274,7 +282,11 @@ def evaluate_route_application(db, lab_id: UUID, run_id: UUID) -> RouteApplicati
             if saved is not None and saved.acquisition_run_id not in revoked:
                 previous=RouteApplicationRecord.model_validate(saved.record)
                 if datetime.fromisoformat(previous.coverage_snapshot['adoption_valid_until'].replace('Z','+00:00'))>datetime.now(timezone.utc):
-                    old_value=previous.net_loss_db
+                    previous_run = db.get(DiagnosticRun, previous.acquisition_run_id) if events else None
+                    if not replacement_reason(events, selection.topology_id, selection.operating_mode,
+                                              selection.chain_id, selection.route_digest,
+                                              previous_run.run_at if previous_run else None):
+                        old_value=previous.net_loss_db
                 else:
                     warnings.append('当前选择的操作员选用窗口已过期，不作为有效旧量值')
     return RouteApplicationPreview(selection=selection,acquisition_run_id=run_id,
@@ -325,6 +337,10 @@ def confirm_route_application(db,lab_id: UUID,request: ConfirmRouteApplication,a
         existing=_replay(db,lab_id,request)
         if existing is not None:
             return existing,False
+        from app.services.calibration.replacement import lock_chamber
+        lab = db.get(LabProfile, lab_id)
+        if lab and lab.chamber_config_id:
+            lock_chamber(db, lab.chamber_config_id, writing=False)
         row=db.query(DiagnosticRun).filter_by(id=request.acquisition_run_id,lab_profile_id=lab_id,
             target_name=jobs.TARGET,kind='scpi_sequence').with_for_update().one_or_none()
         if row is None:

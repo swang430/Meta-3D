@@ -55,6 +55,11 @@ def resolve_effective_route_compensation(db,lab_id,mode,frequency_mhz,*,lock_sou
             selected_at=datetime.now(timezone.utc).isoformat(),
             warnings=['未绑定暗室，执行校准来源不可用；创建会话不表示可以正式执行硬件'],
             legacy_selection_reason='missing_configuration',legacy_selected_certificate_id=None)
+    from app.services.calibration.replacement import lock_chamber, current_events, replacement_conflict, describe_conflict
+    from app.models.diagnostic_run import DiagnosticRun
+    if lock_sources:
+        lock_chamber(db, lab.chamber_config_id, writing=False)
+    replacements = current_events(db, lab.chamber_config_id)
     resolution=resolve_rf_chains(db,lab.id,mode)
     routes={}
     warnings=list(resolution.warnings)
@@ -126,6 +131,14 @@ def resolve_effective_route_compensation(db,lab_id,mode,frequency_mhz,*,lock_sou
                     entry['reason'] = 'acquisition_revoked'
                     continue
                 record=RouteApplicationRecord.model_validate(saved.record)
+                if replacements:
+                    capture = db.get(DiagnosticRun, saved.acquisition_run_id)
+                    conflict = replacement_conflict(replacements, route.topology_id, mode, chain.chain_id,
+                                                route.route_digest, capture.run_at if capture else None)
+                    if conflict:
+                        warnings.append(describe_conflict(chain.chain_id, conflict))
+                        entry['reason'] = conflict[0]
+                        continue
                 coverage=record.coverage_snapshot
                 if (record.selection_snapshot.route_digest!=route.route_digest or
                     record.frequency_mhz!=frequency_mhz or coverage.get('frequency_mhz')!=frequency_mhz or
@@ -152,6 +165,12 @@ def resolve_effective_route_compensation(db,lab_id,mode,frequency_mhz,*,lock_sou
                 _finite(data.get('total_insertion_loss_db')) and
                 certificate.lab_profile_id in (None,lab.id) and
                 (certificate.topology_id is None or str(certificate.topology_id)==resolution.topology_id)):
+                conflict = replacement_conflict(replacements, resolution.topology_id, mode, chain.chain_id,
+                                            route.route_digest if route else None, certificate.calibrated_at)
+                if conflict:
+                    warnings.append(describe_conflict(chain.chain_id, conflict))
+                    entry['reason'] = conflict[0]
+                    continue
                 entry.update(source_kind='legacy_certificate',source_id=str(certificate.id),
                     method='legacy_probe_path_loss',reference_plane=_PLANES['legacy_certificate'],
                     value_db=data['total_insertion_loss_db'],measurement_provenance='real',reason='selected')
@@ -215,6 +234,26 @@ def frozen_route_identity_error(db,frozen,*,resolved_topology=None):
     """只比较实际执行接线身份，不刷新冻结来源，也不要求重新校准。"""
     if frozen.get('version')!=1 or frozen.get('topology_id') is None:
         return None
+    # 创建时已冻结的量值不改写；真正测量前仍要检查后续登记的物理换件。
+    from app.services.calibration.replacement import current_events, replacement_conflict, describe_conflict
+    from app.models.diagnostic_run import DiagnosticRun
+    events = current_events(db, UUID(frozen['chamber_id']))
+    if events:
+        sources = {(s['source_kind'],s['source_id']):s['snapshot'] for s in frozen['source_records']}
+        for row in frozen['route_entries']:
+            kind = row['source_kind']
+            if kind == 'unavailable':
+                continue
+            source = sources[(kind,row['source_id'])]
+            if kind == 'confirmed_route':
+                run = db.get(DiagnosticRun, UUID(source['acquisition_run_id']))
+                measured = run.run_at if run else None
+            else:
+                measured = datetime.fromisoformat(source['calibrated_at']) if source.get('calibrated_at') else None
+            conflict = replacement_conflict(events, frozen['topology_id'], frozen['operating_mode'],
+                                            row['chain_id'], row['route_digest'], measured)
+            if conflict:
+                return describe_conflict(row['chain_id'], conflict)
     expected={(row['chain_id'],row['ce_port'],row['probe_id'],row['polarization']) for row in frozen['route_entries']}
     if resolved_topology is not None:
         # 最终消费者提供的对象是权威，不再用另一遍DB查询替它作判定。
