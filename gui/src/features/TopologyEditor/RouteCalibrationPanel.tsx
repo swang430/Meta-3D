@@ -24,9 +24,9 @@ function failure(error:unknown) {
 }
 
 /** 当前选择、活动run、历史查看各有身份；后台只读轮询在离开页面后仍保留跨lab锁直到服务器终态。 */
-export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revision,graph,onSelectRoute,onRunningRoute,onBusyChange,showGraphHighlight=true}:{
+export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revision,graph,onSelectRoute,onRunningRoute,onBusyChange,allowedDigests,showGraphHighlight=true}:{
   labId:string;topologyId:string;mode:string;dirty:boolean;saving:boolean;revision:string;
-  graph:SwitchTopology;showGraphHighlight?:boolean;
+  graph:SwitchTopology;showGraphHighlight?:boolean;allowedDigests?:string[];
   onSelectRoute:(route:RouteSelection|null)=>void;onBusyChange:(busy:boolean)=>void
   onRunningRoute:(route:RouteSelection)=>void
 }) {
@@ -61,7 +61,9 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
   const batchPaths=useQuery({queryKey:['individual-route-calibration-paths',labId,topologyId,mode,revision],
     queryFn:()=>fetchRouteCalibrationPaths(labId,topologyId,mode,'individual'),enabled:!dirty&&!saving&&mode==='mimo_ota',retry:false})
   const history=useQuery({queryKey:['fixed-route-acquisitions',labId],queryFn:()=>fetchFixedRouteAcquisitions(labId),retry:false})
-  const route=paths.data?.find(row=>row.chain_id===chainId)
+  const withinScope=(row:RouteSelection)=>!allowedDigests||allowedDigests.includes(row.route_digest)
+  const scopedRoutes=paths.data?.filter(withinScope)
+  const route=scopedRoutes?.find(row=>row.chain_id===chainId)
   const progress=useQuery({queryKey:['fixed-route-acquisition',labId,runId],
     queryFn:()=>fetchFixedRouteAcquisition(labId,runId!),enabled:Boolean(runId),retry:false})
   const result=!progress.isError&&!progress.isPaused&&progress.data?.lab_profile_id===labId&&progress.data.run_id===runId?progress.data:undefined
@@ -143,7 +145,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
     <Alert color="yellow">{field ? fieldRouteNotice : routeRehearsalNotice}</Alert>
     <Select label="完整校准通路" placeholder="选择已保存的CE→探头通路" searchable value={activeRunId?activeSnapshot?.chain_id??null:chainId}
       disabled={busy||dirty||saving||mode==='calibration'||paths.isFetching}
-      data={(activeRunId?(activeSnapshot?[activeSnapshot]:[]):paths.data)?.map(row=>({value:row.chain_id,label:`${row.ce_port} → 探头${row.probe_id} ${row.polarization} · ${row.chain_id}${activeSnapshot?'（本次冻结）':''}`}))??[]}
+      data={(activeRunId?(activeSnapshot?[activeSnapshot]:[]):scopedRoutes)?.map(row=>({value:row.chain_id,label:`${row.ce_port} → 探头${row.probe_id} ${row.polarization} · ${row.chain_id}${activeSnapshot?'（本次冻结）':''}`}))??[]}
       onChange={value=>{setBatchRoute(null);setChainId(value);setRunId(null);adopt.reset();setInputError('')}}/>
     {paths.isError&&<Alert color="red">正式同时集合路径读取失败：{failure(paths.error)}；串行批候选单独读取，不放宽正式集合门。</Alert>}
     {route&&!dirty&&!saving&&mode!=='calibration'&&!routeMatchesSaved(scope,route)&&<Alert color="yellow">
@@ -189,7 +191,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
     {cancel.isError&&<Alert color="red">停止请求失败：{failure(cancel.error)}；仍保留采集锁，请重试。</Alert>}
     {progress.isError&&<Alert color="red">记录读取失败，不能据此认为停发：{failure(progress.error)}<Button variant="subtle" onClick={()=>void progress.refetch()}>重读本次记录</Button></Alert>}
     {batchPaths.isError&&<Alert color="red">逐项保存路径候选读取失败：{failure(batchPaths.error)}</Alert>}
-    <RouteBatchPanel key={`${labId}:${topologyId}:${mode}`} scope={scope} fieldUnavailable={field} preparationVisible={phase==='prepare'&&method==='list'} reviewVisible={phase==='review'} onPhaseChange={setPhase} paths={!batchPaths.isError&&!batchPaths.isPaused?batchPaths.data??[]:[]} blocked={busy} onSelectRoute={setBatchRoute} onRunningRoute={onRunningRoute}
+    <RouteBatchPanel key={`${labId}:${topologyId}:${mode}`} scope={scope} fieldUnavailable={field} preparationVisible={phase==='prepare'&&method==='list'} reviewVisible={phase==='review'} onPhaseChange={setPhase} paths={!batchPaths.isError&&!batchPaths.isPaused?batchPaths.data?.filter(withinScope)??[]:[]} blocked={busy} onSelectRoute={setBatchRoute} onRunningRoute={onRunningRoute}
       onInspectChild={(id,selection)=>{setPhase('review');setRunId(id);if(selection){setChainId(selection.chain_id);setBatchRoute(selection)}adopt.reset();setInputError('')}}/>
     {shown&&result&&<Alert color={result.status==='simulated'?'yellow':result.status==='completed'?'blue':'red'} data-testid="route-acquisition-result">
       <Text fw={600}>{shown.label}</Text><Text size="sm">记录：{result.run_id}</Text>
@@ -217,7 +219,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
       <Text fw={600}>服务器采用预览（认证资格未知）</Text>
       <Text>原值：{display.old} · 新值：{display.next} · 差值：{display.delta}</Text>
       <Text size="xs">旧来源与新整条参考面不同的情形由服务器判定；不在页面相减或猜值。</Text>
-      {preview.data.eligibility.blockers.map((text,index)=><Text c="red" size="sm" key={index}>{text}</Text>)}
+      {preview.data.eligibility.blockers.map((text,index)=><Text c="red" size="sm" key={index}>{text==='component_replaced'?'测量后更换过部件，请复测。':text==='replacement_scope_unknown'?'换件影响范围待核对，请核对接线后复测。':text}</Text>)}
       {preview.data.eligibility.warnings.map((text,index)=><Text size="sm" key={index}>{text}</Text>)}
       {!allowed&&<Text size="sm" c="dimmed">仅当前保存路径上服务器核验为真实且适用的记录可确认；模拟、历史或不匹配记录不能采用。</Text>}
       <TextInput label="选用截止时间（本地时间，明确填写）" type="datetime-local" value={deadline} disabled={!allowed||adopt.isPending}

@@ -31,6 +31,7 @@ _CALIBRATION_CHAMBER_TABLES = (
     "probe_calibration_validity",
     "channel_phase_calibrations",
     "calibration_baselines",
+    "calibration_replacements",
     "rf_switch_calibrations",
     "e2e_compensation_matrices",
 )

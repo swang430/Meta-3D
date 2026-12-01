@@ -38,7 +38,7 @@ export function RouteAvailabilityCard({labId}:{labId:string}) {
       </Table.Tr></Table.Thead><Table.Tbody>{result.routes.map(row=><Table.Tr key={row.chain_id}>
         <Table.Td>{row.chain_id} / {row.ce_port}</Table.Td><Table.Td>{row.probe_id} / {row.polarization}</Table.Td>
         <Table.Td>{({confirmed_route:'确认采用',legacy_certificate:'既有证书',unavailable:'无可用来源'})[row.source_kind]}<Text size="xs">{row.source_id??'—'}</Text></Table.Td>
-        <Table.Td>{row.value_db??'未知'}</Table.Td><Table.Td>{row.reason}</Table.Td>
+        <Table.Td>{row.value_db??'未知'}</Table.Td><Table.Td>{row.reason==='component_replaced'?'换件后须重新测量':row.reason==='replacement_scope_unknown'?'换件影响范围待核对':row.reason}</Table.Td>
       </Table.Tr>)}</Table.Tbody></Table></Table.ScrollContainer>
       {[...result.warnings,...result.limitations].map((text,index)=><Text size="sm" key={index}>{text}</Text>)}
     </>}

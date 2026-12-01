@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/api/v1/lab-profiles/{lab_id}/calibration-replacements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_v1_lab_profiles__lab_id__calibration_replacements_get"];
+        put?: never;
+        /** Register */
+        post: operations["register_api_v1_lab_profiles__lab_id__calibration_replacements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/calibration-replacements/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["preview_api_v1_lab_profiles__lab_id__calibration_replacements_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lab-profiles/{lab_id}/vna-sweeps": {
         parameters: {
             query?: never;
@@ -4563,6 +4598,93 @@ export interface components {
             measured_at: string;
             /** Reference Ohms */
             reference_ohms?: number | null;
+        };
+        /** ReplacementPreview */
+        ReplacementPreview: {
+            /** Routes */
+            routes: components["schemas"]["ReplacementRoute"][];
+            /** Warnings */
+            warnings: string[];
+            /** Digest */
+            digest: string;
+        };
+        /** ReplacementRecord */
+        ReplacementRecord: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            request: components["schemas"]["ReplacementRequest"];
+            impact: components["schemas"]["ReplacementPreview"];
+        };
+        /** ReplacementRequest */
+        ReplacementRequest: {
+            /**
+             * Topology Id
+             * Format: uuid
+             */
+            topology_id: string;
+            /** Revision */
+            revision: number;
+            /** Part */
+            part: string;
+            /** Previous Part */
+            previous_part: string;
+            /** New Part */
+            new_part: string;
+            /**
+             * Effective At
+             * Format: date-time
+             */
+            effective_at: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Preview Digest */
+            preview_digest: string;
+        };
+        /** ReplacementRoute */
+        ReplacementRoute: {
+            /** Mode */
+            mode: string;
+            /** Chain Id */
+            chain_id: string;
+            /** Digest */
+            digest: string;
+            /** Ce Port */
+            ce_port: string;
+            /** Probe Id */
+            probe_id: number;
+            /** Polarization */
+            polarization: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "affected" | "unaffected" | "unknown";
+            /** Reason */
+            reason: string;
+            /** Sources */
+            sources: components["schemas"]["ReplacementSource"][];
+        };
+        /** ReplacementSource */
+        ReplacementSource: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** Frequency Mhz */
+            frequency_mhz: number | null;
+            /** Reference */
+            reference: string | null;
+            /** Deducted Db */
+            deducted_db: number | null;
         };
         /** SweepComparison */
         SweepComparison: {
@@ -12276,6 +12398,110 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    history_api_v1_lab_profiles__lab_id__calibration_replacements_get: {
+        parameters: {
+            query: {
+                topology_id: string;
+                part: string;
+            };
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_api_v1_lab_profiles__lab_id__calibration_replacements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplacementRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v1_lab_profiles__lab_id__calibration_replacements_preview_get: {
+        parameters: {
+            query: {
+                topology_id: string;
+                revision: number;
+                part: string;
+            };
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sweeps_api_v1_lab_profiles__lab_id__vna_sweeps_get: {
         parameters: {
             query: {
