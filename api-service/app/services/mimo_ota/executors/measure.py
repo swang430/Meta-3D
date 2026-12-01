@@ -1995,7 +1995,7 @@ class MeasureExecutor(IStepExecutor):
                     status=StepExecutionStatus.FAILED,
                     error_message=(
                         f"F64 工程声明带宽 {width:g} MHz 无法覆盖输入载波的 "
-                        f"{pcell.bandwidth_mhz:g} MHz；未启动仪器。"
+                        f"{pcell.bandwidth_mhz:g} MHz；本测量步骤未连接转台或基站。"
                     ),
                 )
 
