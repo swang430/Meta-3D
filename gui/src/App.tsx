@@ -163,6 +163,8 @@ const hexToRgba = (hex: string, alpha: number) => {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
+import type { CalibrationEntry } from './components/SystemCalibration/calibrationTask'
+
 type SectionKey = 'dashboard' | 'labWorkspace' | 'equipment' | 'probeManager' | 'topologyEditor' | 'assetProfiles' | 'channelWorkbench' | 'testManagement' | 'results' | 'systemCalibration' | 'commissioning' | 'diagnostics' | 'chartsDemo'
 
 type ProbeFormState = Pick<ProbeType, 'ring' | 'polarization' | 'position' | 'is_active'>
@@ -307,7 +309,7 @@ const sections: Array<{
   {
     key: 'systemCalibration',
     label: '系统校准',
-    description: '查看校准方法与原记录；路径校准进入当前实验室射频拓扑，独立方法尚未开放。',
+    description: '按实验室接线建立校准范围、更换部件后复校，查看采集和采用记录。',
   },
   {
     key: 'commissioning',
@@ -396,6 +398,8 @@ function App() {
     setColorScheme(isDark ? 'light' : 'dark')
   }, [isDark, setColorScheme])
 
+  const [calibrationEntry,setCalibrationEntry]=useState<CalibrationEntry|null>(null)
+  const consumeCalibrationEntry=useCallback(()=>setCalibrationEntry(null),[])
   const [activeSection, setActiveSection] = useState<SectionKey>('dashboard')
   const [mobileNavOpened, setMobileNavOpened] = useState(false)
   // P1-39: 执行历史「查看日志」→ 切到报告页并预填日志过滤。
@@ -659,6 +663,7 @@ function App() {
         selectedResultCount: selectedResultIds.length,
         onResultToggle: handleResultToggle,
         setActiveSection,
+        calibrationEntry,setCalibrationEntry,consumeCalibrationEntry,
         pendingLogExecutionId,
         onViewExecutionLogs: handleViewExecutionLogs,
         onPendingLogConsumed: handlePendingLogConsumed,
@@ -679,7 +684,7 @@ function App() {
       logEntries,
       selectedResultIds,
       handleResultToggle,
-      setActiveSection,
+      setActiveSection,calibrationEntry,consumeCalibrationEntry,
       pendingLogExecutionId,
       handleViewExecutionLogs,
       handlePendingLogConsumed,
@@ -909,6 +914,9 @@ function App() {
 }
 
 type RenderPayload = {
+  calibrationEntry:CalibrationEntry|null
+  setCalibrationEntry:(entry:CalibrationEntry)=>void
+  consumeCalibrationEntry:()=>void
   logs: LogEntry[]
   setLogs: Dispatch<SetStateAction<LogEntry[]>>
   selectedResults: string[]
@@ -946,7 +954,7 @@ function renderSection(section: SectionKey, payload: RenderPayload) {
       return <LabWorkspace view={section} onNavigate={payload.setActiveSection}>
         {section === 'equipment' ? <EquipmentManager />
           : section === 'probeManager' ? <ProbeManager onNavigate={payload.setActiveSection} />
-          : section === 'topologyEditor' ? <TopologyEditor onOpenResources={() => payload.setActiveSection('equipment')} /> : null}
+          : section === 'topologyEditor' ? <TopologyEditor onOpenCalibration={entry=>{payload.setCalibrationEntry(entry);payload.setActiveSection('systemCalibration')}} onOpenResources={() => payload.setActiveSection('equipment')} /> : null}
       </LabWorkspace>
     case 'assetProfiles':
       return <AssetProfilesPanel />
@@ -962,7 +970,7 @@ function renderSection(section: SectionKey, payload: RenderPayload) {
         />
       )
     case 'systemCalibration':
-      return <SystemCalibration onOpenPathCalibration={() => payload.setActiveSection('topologyEditor')} />
+      return <SystemCalibration entry={payload.calibrationEntry} consume={payload.consumeCalibrationEntry} onOpenPathCalibration={() => payload.setActiveSection('topologyEditor')} />
     case 'commissioning':
       return <CommissioningSandbox />
     case 'diagnostics':
