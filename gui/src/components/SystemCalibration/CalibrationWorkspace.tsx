@@ -7,6 +7,7 @@ import { loadTopologyLibrary } from '../../features/TopologyEditor/topologyLibra
 import { RouteAvailabilityCard } from '../../features/LabWorkspace/RouteAvailabilityCard'
 import { useOperationalLabSwitchGuard } from '../../features/OperationalLab'
 import { routeMatchesSaved } from '../../features/TopologyEditor/routeCalibrationState'
+import { VnaSweepPanel } from './VnaSweepPanel'
 import { RouteCalibrationPanel } from '../../features/TopologyEditor/RouteCalibrationPanel'
 import { loadDraft, pathsThroughPart, storeDraft, type CalibrationDraft } from './calibrationTask'
 
@@ -84,6 +85,7 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
         onChange={m=>update({...draft,mode:m??'',part:''})}/>
         {draft.kind==='maintenance'&&<Select searchable label="更换的部件或接线" disabled={busy} value={draft.part||null} data={parts}
           onChange={part=>update({...draft,part:part??''})}/>}</>}
+      {current&&<VnaSweepPanel key={JSON.stringify([graph.id,graph.revision,draft.part])} labId={labId} graph={graph} selectedPart={draft.part}/>}
       {paths.isError&&current&&<Alert color="yellow">通路范围待核对：{paths.error.message}<Button variant="subtle" disabled={busy} onClick={reloadScope}>重新读取接线与通路</Button></Alert>}
       {verified&&<><Text>{draft.kind==='maintenance'&&!draft.part?'请选择被更换的部件或接线。':rows.length?`在已保存的接线图中匹配到 ${rows.length} 条通路。`:'范围待核对：当前接线没有可确认的匹配通路。'}</Text>
         {rows.length>0&&<Table><Table.Thead><Table.Tr><Table.Th>起点端口</Table.Th><Table.Th>探头及极化</Table.Th><Table.Th>接头与经过的部件</Table.Th></Table.Tr></Table.Thead>

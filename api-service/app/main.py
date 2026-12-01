@@ -307,6 +307,8 @@ from app.api import fixed_route_acquisition
 app.include_router(fixed_route_acquisition.router, prefix=settings.api_v1_prefix)
 from app.api import route_calibration
 app.include_router(route_calibration.router, prefix=settings.api_v1_prefix)
+from app.api import vna_sweep
+app.include_router(vna_sweep.router, prefix=settings.api_v1_prefix)
 from app.api import route_batch
 app.include_router(route_batch.router, prefix=settings.api_v1_prefix)
 
