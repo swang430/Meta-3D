@@ -80,7 +80,7 @@ def main():
             try:
                 page = browser.new_page()
                 verify(page, url)
-                verify_sweeps(page)
+                verify_sweeps(page, directory / "browser.sqlite")
             finally:
                 browser.close()
     print("通过：首次校准、局部复校、刷新继续、从射频拓扑带入接线，以及无仪器绑定实验室的导入、逐频回读、原件下载和新旧曲线比较。")

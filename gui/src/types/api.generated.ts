@@ -4582,7 +4582,7 @@ export interface components {
         /** SweepDifference */
         SweepDifference: {
             /** Frequency Hz */
-            frequency_hz: number;
+            frequency_hz: string;
             /** Gain Change Db */
             gain_change_db: number | null;
             /** Phase Change Deg */
@@ -4591,7 +4591,7 @@ export interface components {
         /** SweepSample */
         SweepSample: {
             /** Frequency Hz */
-            frequency_hz: number;
+            frequency_hz: string;
             /** Gain Db */
             gain_db: number | null;
             /** Phase Deg */
@@ -4641,9 +4641,9 @@ export interface components {
             /** Count */
             count: number;
             /** Start Hz */
-            start_hz: number;
+            start_hz: string;
             /** End Hz */
-            end_hz: number;
+            end_hz: string;
             /** Phase Count */
             phase_count: number;
             /**
@@ -12383,8 +12383,8 @@ export interface operations {
     view_sweep_api_v1_lab_profiles__lab_id__vna_sweeps__sweep_id__get: {
         parameters: {
             query?: {
-                frequency_hz?: number | null;
                 purpose?: "gain" | "phase" | "field" | "system";
+                frequency_hz?: string | null;
             };
             header?: never;
             path: {
@@ -12417,7 +12417,9 @@ export interface operations {
     };
     compare_api_v1_lab_profiles__lab_id__vna_sweeps__sweep_id__compare__before_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                frequency_hz?: string | null;
+            };
             header?: never;
             path: {
                 lab_id: string;

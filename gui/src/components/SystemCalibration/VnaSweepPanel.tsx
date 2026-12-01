@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Alert, Button, FileInput, Group, NumberInput, Select, Stack, Table, Text, TextInput } from '@mantine/core'
+import { Alert, Button, FileInput, Group, Select, Stack, Table, Text, TextInput } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import api from '../../api/client'
@@ -11,6 +11,7 @@ type Delta = components['schemas']['SweepDifference']
 const sourceNames: Record<string,string> = {instrument_export:'仪器导出（操作员声明）',simulated:'模拟演练',unknown:'来源待核对'}
 function message(e: Error) {
   const detail = isAxiosError(e) ? e.response?.data?.detail : undefined
+  if (Array.isArray(detail) && detail.some(item => item?.loc?.includes('frequency_hz'))) return '请输入大于零的有效频率，单位为 Hz。'
   return typeof detail === 'string' ? detail : e.message
 }
 
@@ -31,9 +32,9 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
   const [selected,setSelected]=useState('')
   const [before,setBefore]=useState('')
   const [skip,setSkip]=useState(0)
-  const [frequency,setFrequency]=useState<number|string>('')
+  const [frequency,setFrequency]=useState('')
   const [purpose,setPurpose]=useState('gain')
-  const [target,setTarget]=useState<number|null>(null)
+  const [target,setTarget]=useState<string|null>(null)
   const cache=useQueryClient()
   const base='/lab-profiles/'+labId+'/vna-sweeps'
   const key=['vna-sweeps',labId,graph.id,edge]
@@ -41,8 +42,8 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
     {params:{topology_id:graph.id,connection_id:edge,skip}})).data,retry:false})
   const detail=useQuery({queryKey:[...key,selected,target,purpose],enabled:!!selected,queryFn:async()=>(await api.get<components['schemas']['SweepDetail']>(
     base+'/'+selected,{params:{frequency_hz:target??undefined,purpose}})).data,retry:false})
-  const compare=useQuery({queryKey:[...key,'compare',selected,before],enabled:!!before&&!!selected,queryFn:async()=>
-    (await api.get<{samples:Delta[]}>(base+'/'+selected+'/compare/'+before)).data,retry:false})
+  const compare=useQuery({queryKey:[...key,'compare',selected,before,target],enabled:!!before&&!!selected,queryFn:async()=>
+    (await api.get<{samples:Delta[]}>(base+'/'+selected+'/compare/'+before,{params:{frequency_hz:target??undefined}})).data,retry:false})
   const save=useMutation({mutationFn:async (form:FormData)=>(await api.post<RecordSummary>(base,form,{params:{topology_id:graph.id}})).data,
     onSuccess:row=>{setSelected(row.id);setBefore('');setSkip(0);setTarget(null);void cache.invalidateQueries({queryKey:key})}})
   function submit(event:FormEvent<HTMLFormElement>) {
@@ -60,6 +61,8 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
   }
   const records=(history.data??[]).map(r=>({value:r.id,label:r.filename+' · '+r.measurement.measured_at+' · '+r.id.slice(0,8)}))
   const result=detail.data?.record
+  const differences = compare.data?.samples ?? []
+  const visibleDifferences = differences.slice(0, 20)
   return <Stack>
     <form onSubmit={submit}><Stack gap="xs">
       <Select label="仪器端口 1 到端口 2 的测量方向" value={direction} allowDeselect={false}
@@ -81,6 +84,9 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
     <Group><Button variant="subtle" disabled={!skip} onClick={()=>setSkip(skip-50)}>前 50 份</Button>
       <Button variant="subtle" disabled={history.data?.length!==50} onClick={()=>setSkip(skip+50)}>后 50 份</Button></Group>
     {history.isError&&<Alert color="red">{message(history.error)}</Alert>}
+    {selected&&<Group><TextInput label="要核对的实际频点（Hz）" inputMode="decimal" value={frequency} onChange={e=>setFrequency(e.currentTarget.value)}/>
+      <Button disabled={!frequency.trim()} onClick={()=>setTarget(frequency.trim())}>核对该频点</Button>
+      {target!==null&&<Button variant="subtle" onClick={()=>{setFrequency('');setTarget(null)}}>返回频点概览</Button>}</Group>}
     {detail.isError&&<Alert color="red">{message(detail.error)}</Alert>}
     {result&&<><Text>{sourceNames[result.measurement.source]} · 待审阅 · 本记录不进入正式判定</Text>
       <Text>{result.endpoints.map(e=>e.join(' / ')).join(' → ')} · {result.start_hz} 至 {result.end_hz} Hz · 共 {result.count} 点，其中 {result.phase_count} 点有相位</Text>
@@ -90,8 +96,7 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
         {value:'gain',label:'两端接头间的传输增益'},{value:'phase',label:'两端接头间的传输相位'},
         {value:'field',label:'测试区场强'},{value:'system',label:'整机与空间均匀性'}]}/>
       {detail.data?.review_notes.map(note=><Text size="sm" key={note}>{note}</Text>)}
-      <Group><NumberInput label="要核对的实际频点（Hz）" value={frequency} onChange={setFrequency}/>
-      <Button disabled={typeof frequency!=='number'||frequency<=0} onClick={()=>setTarget(Number(frequency))}>核对该频点</Button></Group>
+
       {detail.data?.samples.length===0&&<Text>此记录没有该频点的实测值。</Text>}
       {!!detail.data?.samples.length&&<><Text>显示前 {Math.min(20,detail.data.samples.length)} 个实测点，可按频点查询其余数据。</Text>
       <Table><Table.Thead><Table.Tr><Table.Th>频率（Hz）</Table.Th><Table.Th>传输增益（dB）</Table.Th><Table.Th>相位（°）</Table.Th></Table.Tr></Table.Thead>
@@ -99,7 +104,9 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
       <Select label="选择要对照的另一份扫频" clearable value={before||null} data={records.filter(r=>r.value!==selected)} onChange={v=>setBefore(v||'')}/>
       {compare.isError&&<Alert color="yellow">{message(compare.error)}</Alert>}
       {compare.data&&<><Text>相同实测频点 {compare.data.samples.length} 个，差值为当前减对照。没有批准公差和不确定度，合格性待核对。</Text>
-      {compare.data.samples.slice(0,20).map(s=><Text key={s.frequency_hz}>{s.frequency_hz} Hz · 幅度变化 {s.gain_change_db??'未知'} dB · 相位变化 {s.phase_change_deg??'未知'} °</Text>)}</>}
+      {target===null&&differences.length>20&&<Text>当前显示前 20 个差值。输入实际频点可查看其余差值。</Text>}
+      {target!==null&&!visibleDifferences.length&&<Text>两份记录在该频点没有共同实测值。</Text>}
+      {visibleDifferences.map(s=><Text key={s.frequency_hz}>{s.frequency_hz} Hz · 幅度变化 {s.gain_change_db??'未知'} dB · 相位变化 {s.phase_change_deg??'未知'} °</Text>)}</>}
     </>}
   </Stack>
 }

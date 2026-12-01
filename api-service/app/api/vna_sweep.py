@@ -1,5 +1,6 @@
 """无须连接仪器，按保存接线的一段登记网络分析仪原始记录。"""
 from datetime import datetime
+from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import PurePath
@@ -7,18 +8,20 @@ from typing import Annotated, Literal
 from uuid import UUID, NAMESPACE_URL, uuid5
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
-from pydantic import WithJsonSchema, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BeforeValidator, WithJsonSchema, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.models.switch_topology import SwitchTopology
 from app.models.vna_sweep import VnaSweep
-from app.services.calibration.vna_sweep import MAX_BYTES, compare_sweeps, read_s21
+from app.services.calibration.vna_sweep import FREQUENCY_PATTERN, MAX_BYTES, compare_sweeps, frequency_text, parse_frequency, read_s21
 from app.services.chamber_resolution import resolve_current_chamber
 
 router = APIRouter(prefix="/lab-profiles/{lab_id}/vna-sweeps", tags=["网络分析仪扫频记录"])
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+FrequencyText = Annotated[str, BeforeValidator(lambda v: frequency_text(v) if isinstance(v, Decimal) else v)]
 
 
 class Measurement(BaseModel):
@@ -48,14 +51,14 @@ class SweepSummary(BaseModel):
     measurement: Measurement
     endpoints: list[tuple[str, str]]
     count: int
-    start_hz: float
-    end_hz: float
+    start_hz: FrequencyText
+    end_hz: FrequencyText
     phase_count: int
     status: Literal["待审阅"]
 
 
 class SweepSample(BaseModel):
-    frequency_hz: float
+    frequency_hz: FrequencyText
     gain_db: float | None
     phase_deg: float | None
 
@@ -67,7 +70,7 @@ class SweepDetail(BaseModel):
 
 
 class SweepDifference(BaseModel):
-    frequency_hz: float
+    frequency_hz: FrequencyText
     gain_change_db: float | None
     phase_change_deg: float | None
 
@@ -84,10 +87,22 @@ def _record(db, lab_id, sweep_id):
     return row
 
 
-def _summary(row):
+def _saved_samples(row):
+    legacy = not isinstance(row.details["start_hz"], str)
+    return read_s21(row.filename, row.raw, legacy=legacy)
+
+
+def _summary(row, samples=None):
+    details = row.details
+    if not isinstance(details["start_hz"], str) or not isinstance(details["end_hz"], str):
+        # 旧版摘要使用浮点数。频点以保存的原始文件为准。
+        if samples is None:
+            samples = _saved_samples(row)
+        details = dict(details, start_hz=frequency_text(samples[0]["frequency_hz"]),
+                       end_hz=frequency_text(samples[-1]["frequency_hz"]))
     return dict(id=row.id, lab_id=row.lab_id, topology_id=row.topology_id, revision=row.revision,
                 connection_id=row.connection_id, filename=row.filename, sha256=row.sha256,
-                registered_at=row.created_at, **row.details)
+                registered_at=row.created_at, **details)
 
 
 @router.post("", response_model=SweepSummary)
@@ -117,14 +132,19 @@ def import_sweep(lab_id: UUID, topology_id: UUID, file: Annotated[UploadFile, Fi
     if spec.direction == "reverse":
         endpoints.reverse()
     signature = sha256(raw).hexdigest()
-    details = dict(measurement=spec.model_dump(mode="json"), chamber_id=str(chamber.id), endpoints=endpoints,
-                   count=len(samples), start_hz=samples[0]["frequency_hz"], end_hz=samples[-1]["frequency_hz"],
-                   phase_count=sum(s["phase_deg"] is not None for s in samples), status="待审阅")
-    identity = json.dumps([str(lab_id), str(topology_id), filename, signature, details], sort_keys=True)
+    measured = dict(measurement=spec.model_dump(mode="json"), chamber_id=str(chamber.id), endpoints=endpoints)
+    identity = json.dumps([str(lab_id), str(topology_id), filename, signature, measured], sort_keys=True)
     identifier = uuid5(NAMESPACE_URL, identity)
-    existing = db.get(VnaSweep, identifier)
-    if existing:
-        return _summary(existing)
+    # 按原件、接线和测量条件辨认旧编号，解析器显示精度的变化不会产生第二份档案。
+    candidates = db.query(VnaSweep).filter_by(lab_id=lab_id, topology_id=topology_id, filename=filename,
+                                               revision=graph.revision, connection_id=spec.connection_id,
+                                               sha256=signature)
+    for existing in candidates:
+        if all(existing.details.get(key) == value for key, value in measured.items()):
+            return _summary(existing, samples)
+    details = dict(measured, count=len(samples), start_hz=frequency_text(samples[0]["frequency_hz"]),
+                   end_hz=frequency_text(samples[-1]["frequency_hz"]),
+                   phase_count=sum(s["phase_deg"] is not None for s in samples), status="待审阅")
     row = VnaSweep(id=identifier, lab_id=lab_id, topology_id=topology_id, revision=graph.revision,
                    connection_id=spec.connection_id, filename=filename, sha256=signature, raw=raw, details=details)
     db.add(row)
@@ -153,12 +173,22 @@ def raw_sweep(lab_id: UUID, sweep_id: UUID, db: Session = Depends(get_db)):
                     headers={"Content-Disposition": f'attachment; filename="{row.id}{PurePath(row.filename).suffix.lower()}"'})
 
 
+def _target_frequency(frequency_hz: Annotated[str, StringConstraints(pattern=FREQUENCY_PATTERN)] | None = None):
+    if frequency_hz is None:
+        return None
+    try:
+        return parse_frequency(frequency_hz)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.get("/{sweep_id}", response_model=SweepDetail)
-def view_sweep(lab_id: UUID, sweep_id: UUID, frequency_hz: float | None = Query(None, gt=0, allow_inf_nan=False),
+def view_sweep(lab_id: UUID, sweep_id: UUID, frequency_hz: Decimal | None = Depends(_target_frequency),
                purpose: Literal["gain", "phase", "field", "system"] = "gain",
                db: Session = Depends(get_db)):
     row = _record(db, lab_id, sweep_id)
-    samples = read_s21(row.filename, row.raw)
+    samples = _saved_samples(row)
+    summary = _summary(row, samples)
     if frequency_hz is not None:
         samples = [s for s in samples if s["frequency_hz"] == frequency_hz]
     notes = []
@@ -188,11 +218,13 @@ def view_sweep(lab_id: UUID, sweep_id: UUID, frequency_hz: float | None = Query(
         notes.append("目标频点没有有限幅度读数。")
     if not notes:
         notes.append("可按记录中的端点和频点审阅这段传输；正式采用仍需另行确认。")
-    return dict(record=_summary(row), samples=samples, review_notes=notes)
+    return dict(record=summary, samples=samples, review_notes=notes)
 
 
 @router.get("/{sweep_id}/compare/{before_id}", response_model=SweepComparison)
-def compare(lab_id: UUID, sweep_id: UUID, before_id: UUID, db: Session = Depends(get_db)):
+def compare(lab_id: UUID, sweep_id: UUID, before_id: UUID,
+            frequency_hz: Decimal | None = Depends(_target_frequency),
+            db: Session = Depends(get_db)):
     new, old = [_record(db, lab_id, key) for key in (sweep_id, before_id)]
     left, right = old.details, new.details
     if (old.id == new.id or old.topology_id != new.topology_id or old.connection_id != new.connection_id
@@ -204,5 +236,5 @@ def compare(lab_id: UUID, sweep_id: UUID, before_id: UUID, db: Session = Depends
         a, b = (detail["measurement"].get(key) for detail in (left, right))
         if not a or a != b or (key == "source" and a == "unknown"):
             raise HTTPException(422, f"两次测量的{label}缺失或不一致，暂不能对照。")
-    return {"samples": compare_sweeps(read_s21(old.filename, old.raw), read_s21(new.filename, new.raw)),
+    return {"samples": compare_sweeps(_saved_samples(old), _saved_samples(new), frequency_hz),
             "formal_verdict": None}

@@ -1,10 +1,12 @@
 """在没有仪器绑定的隔离实验室，通过真实界面上传并回读模拟曲线。"""
+import sqlite3
 from pathlib import Path
+from uuid import uuid4, UUID
 
 from playwright.sync_api import expect
 
 
-def verify_sweeps(page):
+def verify_sweeps(page, fixture_database):
     def select(label, text):
         page.get_by_role("textbox", name=label, exact=True).click()
         page.get_by_role("option").filter(has_text=text).click()
@@ -43,10 +45,44 @@ def verify_sweeps(page):
     page.get_by_label("两端的校准参考面和转接件").fill("两个接头处")
     page.get_by_label("仪器校准状态和参考记录").fill("模拟直通参考 A")
     page.get_by_label("测量已扣除的引线或补偿").fill("模拟直通时扣除测试引线")
-    second = save("before.s2p", b"# MHz S DB R 50\n3549.99 -40 0 -3 90 -2 70 -40 0")
-    third = save("after.s2p", b"# MHz S DB R 50\n3549.99 -40 0 -2 100 -2 70 -40 0")
+    def sweep(points, gain, phase):
+        rows = [f"{1000+i} -40 0 {gain} {phase} -2 70 -40 0" for i in range(points)]
+        return ("# MHz S DB R 50\n" + "\n".join(rows)).encode()
+    second = save("before.s2p", sweep(21, -3, 90))
+    third = save("after.s2p", sweep(22, -2, 100))
     assert len({first, second, third}) == 3
     select("选择要对照的另一份扫频", "no-phase.csv")
     page.get_by_text("两次测量的参考面缺失或不一致", exact=False).wait_for()
     select("选择要对照的另一份扫频", "before.s2p")
-    expect(page.get_by_text("幅度变化 1 dB · 相位变化 10 °", exact=False)).to_be_visible()
+    expect(page.get_by_text("1000000000 Hz · 幅度变化 1 dB · 相位变化 10 °", exact=True)).to_be_visible()
+    page.get_by_label("要核对的实际频点（Hz）").fill("1020000000")
+    page.get_by_role("button", name="核对该频点").click()
+    expect(page.get_by_text("1020000000 Hz · 幅度变化 1 dB · 相位变化 10 °", exact=True)).to_be_visible()
+    page.get_by_label("要核对的实际频点（Hz）").fill("1021000000")
+    page.get_by_role("button", name="核对该频点").click()
+    page.get_by_text("两份记录在该频点没有共同实测值。").wait_for()
+
+    page.get_by_label("要核对的实际频点（Hz）").fill("1e_9")
+    page.get_by_role("button", name="核对该频点").click()
+    expect(page.get_by_text("请输入大于零的有效频率，单位为 Hz。")).to_be_visible()
+    expect(page.get_by_role("button", name="返回频点概览")).to_be_visible()
+    # 这个小数在浏览器双精度下会落到已有频点，逐点回读与比较均应返回未测。
+    page.get_by_label("要核对的实际频点（Hz）").fill("1020000000.00000005")
+    page.get_by_role("button", name="核对该频点").click()
+    expect(page.get_by_text("此记录没有该频点的实测值。")).to_be_visible()
+    expect(page.get_by_text("两份记录在该频点没有共同实测值。")).to_be_visible()
+    page.get_by_label("要核对的实际频点（Hz）").fill("1.020e9")
+    page.get_by_role("button", name="核对该频点").click()
+    expect(page.get_by_text("1020000000 Hz · 幅度变化 1 dB · 相位变化 10 °")).to_be_visible()
+
+    # 隔离库中模拟旧版记录。重导同一文件要沿用原编号，列表与逐点回读按原件取频点。
+    legacy = uuid4()
+    with sqlite3.connect(fixture_database) as db:
+        result = db.execute("UPDATE vna_sweep_imports SET id=?, details=json_set(details, "
+                            "'$.start_hz', 1000000000.0000001, '$.end_hz', 1020000000.0000001) WHERE id=?",
+                            (legacy.hex, UUID(second).hex))
+        assert result.rowcount == 1
+    assert save("before.s2p", sweep(21, -3, 90)) == str(legacy)
+    expect(page.get_by_text("1000000000 至 1020000000 Hz", exact=False)).to_be_visible()
+    with sqlite3.connect(fixture_database) as db:
+        assert db.execute("SELECT count(*) FROM vna_sweep_imports").fetchone()[0] == 3
