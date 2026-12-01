@@ -215,7 +215,7 @@ class RealRsZnaDriver(VNADriver):
         """在持有仪器租约的工作线程中采集；其他入口仍沿用原有驱动方法。"""
         from app.hal.zna_s21_capture import capture_s21, SweepStopUnknown
         if self._visa_session is None:
-            raise ValueError("网络分析仪尚未连接，请在仪器资源页确认设备")
+            raise SweepStopUnknown("网络分析仪尚未连接，请在目标仪器面板确认停发并核对仪器资源")
         transport_failure = None
 
         def query(command):

@@ -82,7 +82,8 @@ def test_upload_cannot_declare_direct_acquisition():
 def test_wrong_instrument_model_refused_before_any_write():
     from app.hal.zna_s21_capture import capture_s21
     writes = []
-    with pytest.raises(ValueError, match="型号"):
+    from app.hal.zna_s21_capture import SweepStopUnknown
+    with pytest.raises(SweepStopUnknown, match="型号"):
         capture_s21(lambda command: "Rohde&Schwarz,ZNA26,12345,4", writes.append,
                     lambda: False, expected_model="ZNA67")
     assert writes == []
@@ -149,3 +150,17 @@ def test_full_length_direct_sweep_is_readable_without_relaxing_upload_limit():
     assert samples[-1]["frequency_hz"] == 1000100000
     with pytest.raises(ValueError, match="2 MiB"):
         read_s21("import.csv", raw)
+
+
+@pytest.mark.parametrize("output,expected", [("0", InterruptedError), ("1", RuntimeError)])
+def test_cancel_before_worker_starts_still_verifies_stop(output, expected):
+    from app.hal.zna_s21_capture import capture_s21
+    operations = []
+    replies = {"*IDN?": "Rohde-Schwarz,ZNA67-4Port,12345,4", "SYST:LANG?": "SCPI",
+               "*OPC?": "1", "OUTP?": output, "SYST:ERR?": '0,"No error"'}
+    def query(command):
+        operations.append(command)
+        return replies[command]
+    with pytest.raises(expected):
+        capture_s21(query, operations.append, lambda: True, expected_model="ZNA67")
+    assert operations == ["*IDN?", "SYST:LANG?", "INIT1:STOP", "OUTP OFF", "*OPC?", "OUTP?", "SYST:ERR?"]

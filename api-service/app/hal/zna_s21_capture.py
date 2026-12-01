@@ -8,13 +8,17 @@ MAX_SWEEP_POINTS = 100001  # ZNA 手册第 1727 页。
 
 
 class SweepStopUnknown(RuntimeError):
-    """本次已尝试停止，但没有取得完整的停止证据。"""
+    """没有取得完整的停止证据，须人工核对。"""
+
+
+class SweepCancelled(InterruptedError):
+    """取消来自操作员；返回作业层前必须经过停发核对。"""
 
 
 def capture_s21(query, write, cancelled, *, expected_model=None):
     def check_cancel():
         if cancelled():
-            raise InterruptedError("已取消本次网络分析仪采集")
+            raise SweepCancelled("已取消本次网络分析仪采集")
 
     def check_errors():
         # 第 1863 页：读出并删除最早的一条；非零或不能辨认均不可采用。
@@ -22,18 +26,19 @@ def capture_s21(query, write, cancelled, *, expected_model=None):
         if reply.partition(",")[0].strip() not in {"0", "+0"} or "," not in reply:
             raise ValueError(f"网络分析仪错误队列返回 {reply!r}")
 
-    check_cancel()
     # 第 1086、1864、1867 页：身份串可编辑，同时核对实际方言；不尝试自动切换。
     identity = query("*IDN?").strip()
     fields = [field.strip() for field in identity.split(",")]
     if (len(fields) < 4 or fields[0].upper() not in {"ROHDE&SCHWARZ", "ROHDE-SCHWARZ"}
             or not re.fullmatch(r"ZNA[0-9]+(?:-[A-Za-z0-9.]+)?", fields[1], re.I) or not fields[2]):
-        raise ValueError("连接设备未返回可识别的 ZNA 型号和序列号，请核对仪器资源")
+        raise SweepStopUnknown("连接设备未返回可识别的 ZNA 型号和序列号，请核对仪器资源并在目标仪器面板确认停发")
     if expected_model and fields[1].split("-")[0].upper() != expected_model.upper():
-        raise ValueError(f"仪器回读型号 {fields[1]} 与实验室登记的 {expected_model} 不一致")
+        raise SweepStopUnknown(f"仪器回读型号 {fields[1]} 与实验室登记的 {expected_model} 不一致，请在目标仪器面板确认停发")
     if query("SYST:LANG?").strip().strip("'\042").upper() != "SCPI":
-        raise ValueError("请在 ZNA 面板选择原生远程命令模式")
+        raise SweepStopUnknown("请在 ZNA 面板核对停发，并选择原生远程命令模式")
     try:
+        # 面板可能已开启射频；即使采集开始前就取消，也必须走停发与回读。
+        check_cancel()
         check_errors()
         # 第 1421、1731–1732 页。只接受频率轴，功率/时间扫描不能写成 Hz。
         if query("INIT1:CONT?").strip() not in {"0", "OFF"}:

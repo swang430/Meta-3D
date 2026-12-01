@@ -15,7 +15,7 @@ from app.db.database import SessionLocal, get_db
 from app.hal.base import resolve_configured_tcpip_connection
 from app.hal.rs_zna import RealRsZnaDriver
 from app.hal.vna import MockVNA
-from app.hal.zna_s21_capture import SweepStopUnknown
+from app.hal.zna_s21_capture import SweepCancelled, SweepStopUnknown
 from app.models.diagnostic_run import DiagnosticRun
 from app.models.instrument import InstrumentCategory, InstrumentConnection, InstrumentModel
 from app.models.lab_profile import LabProfile
@@ -144,24 +144,26 @@ async def _execute(run_id, lab_id, request, driver, binding, token, cancel):
     began = monotonic()
     status, message = "failed", "采集未完成"
     committed = False
+    entered_driver = False
     try:
         async with instrument_test_lease(f"vna:{run_id}", control_f64=False, control_uxm=False, enable_monitoring=False):
             with SessionLocal() as db:
                 current, current_binding = _configuration(db, lab_id, request, get_hal_service())
                 if current is not driver or current_binding != binding or has_running_case_run_row(db):
                     raise ValueError("测试状态、仪器或测段已变化，请重新准备")
+            entered_driver = True
             outcome = await await_completion_despite_cancellation(asyncio.to_thread(driver.capture_prepared_s21, cancel.is_set, expected_model=binding[-1]))
             if outcome.error:
                 raise outcome.error
             if cancel.is_set() or outcome.delayed_cancellation:
-                raise InterruptedError("采集已取消，本次读数未保存")
+                raise SweepCancelled("采集已取消，本次读数未保存")
             identity, raw = outcome.value
         spec = Measurement(**request.model_dump(include={"revision","connection_id","direction","reference_planes",
             "calibration_reference","applied_corrections","reference_ohms"}), instrument=identity,
             measured_at=datetime.now(timezone.utc), source="simulated" if is_mock_driver(driver) else "instrument_direct")
         with SessionLocal() as db:
             if cancel.is_set():
-                raise InterruptedError("采集已取消，本次读数未保存")
+                raise SweepCancelled("采集已取消，本次读数未保存")
             saved = save_sweep(db, lab_id, request.topology_id, spec, "S21.zna.json", raw, commit=False)
             row = _row(db, lab_id, run_id)
             row.duration_ms = round((monotonic() - began) * 1000)
@@ -169,12 +171,15 @@ async def _execute(run_id, lab_id, request, driver, binding, token, cancel):
             db.commit()
             committed = True
         return
-    except InterruptedError as exc:
+    except SweepCancelled as exc:
         status, message = "cancelled", str(exc)
     except (SweepStopUnknown, asyncio.CancelledError) as exc:
         status, message = "stop_unknown", str(exc) or "采集被中断，停止状态待核对"
     except Exception as exc:
         message = str(exc.detail) if isinstance(exc, HTTPException) else str(exc)
+        if not entered_driver and request.mode == "real":
+            status = "stop_unknown"
+            message += "；采集前未取得目标仪器控制权，请在面板确认停发"
     finally:
         try:
             if not committed:
