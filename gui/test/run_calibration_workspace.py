@@ -2,12 +2,14 @@
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 from contextlib import ExitStack
 from pathlib import Path
 from uuid import uuid4
 
 from playwright.sync_api import sync_playwright, expect
+from vna_sweep_workflow import verify_sweeps
 from run_vrt_cdl import API, GUI, local_service
 
 
@@ -66,16 +68,22 @@ def main():
                "PYTHONPATH": str(API), "USE_MOCK_INSTRUMENTS": "true", "AUTH_MODE": "disabled",
                "BOOTSTRAP_ON_STARTUP": "true", "LOG_DIR": str(directory / "logs")}
         subprocess.run([python, str(API / "tests/pc06a2_entry_browser_fixture.py")], cwd=directory, env=env, check=True)
+        # 乙实验室专用于离线导入：移除它自己的全部仪器绑定，甲维持原入口回归。
+        with sqlite3.connect(directory / "browser.sqlite") as db:
+            changed = db.execute("UPDATE lab_profiles SET instrument_bindings = '[]' WHERE name = ?", ("PC06A2入口乙",))
+            assert changed.rowcount == 1
         api = local_service(stack, directory, "api", env, [python, "-m", "uvicorn", "app.main:app", "--port"], directory, "/api/openapi.json")
         url = local_service(stack, directory, "gui", {**env, "PC06A1_API_TARGET": api, "VRT_VITE_CACHE": str(directory / "vite-cache")},
                             [str(GUI / "node_modules/.bin/vite"), "--config", "test/pc06a1Vite.config.mjs", "--configLoader", "runner", "--port"], GUI, "/")
         with sync_playwright() as p:
             browser = p.chromium.launch(channel="chrome")
             try:
-                verify(browser.new_page(), url)
+                page = browser.new_page()
+                verify(page, url)
+                verify_sweeps(page, directory / "browser.sqlite")
             finally:
                 browser.close()
-    print("通过：首次校准、局部复校、刷新继续、从射频拓扑带入接线。")
+    print("通过：首次校准、局部复校、刷新继续、从射频拓扑带入接线，以及无仪器绑定实验室的导入、逐频回读、原件下载和新旧曲线比较。")
 
 
 if __name__ == "__main__":

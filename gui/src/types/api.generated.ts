@@ -4,6 +4,75 @@
  */
 
 export interface paths {
+    "/api/v1/lab-profiles/{lab_id}/vna-sweeps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sweeps */
+        get: operations["list_sweeps_api_v1_lab_profiles__lab_id__vna_sweeps_get"];
+        put?: never;
+        /** Import Sweep */
+        post: operations["import_sweep_api_v1_lab_profiles__lab_id__vna_sweeps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/vna-sweeps/{sweep_id}/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Raw Sweep */
+        get: operations["raw_sweep_api_v1_lab_profiles__lab_id__vna_sweeps__sweep_id__raw_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/vna-sweeps/{sweep_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** View Sweep */
+        get: operations["view_sweep_api_v1_lab_profiles__lab_id__vna_sweeps__sweep_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/vna-sweeps/{sweep_id}/compare/{before_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare */
+        get: operations["compare_api_v1_lab_profiles__lab_id__vna_sweeps__sweep_id__compare__before_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channel-assets/standard-cdl-projects": {
         parameters: {
             query?: never;
@@ -4453,6 +4522,136 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Body_import_sweep_api_v1_lab_profiles__lab_id__vna_sweeps_post */
+        Body_import_sweep_api_v1_lab_profiles__lab_id__vna_sweeps_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Measurement */
+            measurement: string;
+        };
+        /** Measurement */
+        Measurement: {
+            /** Revision */
+            revision: number;
+            /** Connection Id */
+            connection_id: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "forward" | "reverse";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "instrument_export" | "simulated" | "unknown";
+            /** Instrument */
+            instrument: string;
+            /** Reference Planes */
+            reference_planes?: string | null;
+            /** Calibration Reference */
+            calibration_reference?: string | null;
+            /** Applied Corrections */
+            applied_corrections?: string | null;
+            /**
+             * Measured At
+             * Format: date-time
+             */
+            measured_at: string;
+            /** Reference Ohms */
+            reference_ohms?: number | null;
+        };
+        /** SweepComparison */
+        SweepComparison: {
+            /** Samples */
+            samples: components["schemas"]["SweepDifference"][];
+            /** Formal Verdict */
+            formal_verdict: null;
+        };
+        /** SweepDetail */
+        SweepDetail: {
+            record: components["schemas"]["SweepSummary"];
+            /** Samples */
+            samples: components["schemas"]["SweepSample"][];
+            /** Review Notes */
+            review_notes: string[];
+        };
+        /** SweepDifference */
+        SweepDifference: {
+            /** Frequency Hz */
+            frequency_hz: string;
+            /** Gain Change Db */
+            gain_change_db: number | null;
+            /** Phase Change Deg */
+            phase_change_deg: number | null;
+        };
+        /** SweepSample */
+        SweepSample: {
+            /** Frequency Hz */
+            frequency_hz: string;
+            /** Gain Db */
+            gain_db: number | null;
+            /** Phase Deg */
+            phase_deg: number | null;
+        };
+        /** SweepSummary */
+        SweepSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /**
+             * Topology Id
+             * Format: uuid
+             */
+            topology_id: string;
+            /**
+             * Chamber Id
+             * Format: uuid
+             */
+            chamber_id: string;
+            /** Revision */
+            revision: number;
+            /** Connection Id */
+            connection_id: string;
+            /** Filename */
+            filename: string;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Registered At
+             * Format: date-time
+             */
+            registered_at: string;
+            measurement: components["schemas"]["Measurement"];
+            /** Endpoints */
+            endpoints: [
+                string,
+                string
+            ][];
+            /** Count */
+            count: number;
+            /** Start Hz */
+            start_hz: string;
+            /** End Hz */
+            end_hz: string;
+            /** Phase Count */
+            phase_count: number;
+            /**
+             * Status
+             * @constant
+             */
+            status: "待审阅";
+        };
         /** StandardConductedRequest */
         StandardConductedRequest: {
             /** Name */
@@ -12077,6 +12276,180 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_sweeps_api_v1_lab_profiles__lab_id__vna_sweeps_get: {
+        parameters: {
+            query: {
+                topology_id: string;
+                connection_id: string;
+                skip?: number;
+            };
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SweepSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_sweep_api_v1_lab_profiles__lab_id__vna_sweeps_post: {
+        parameters: {
+            query: {
+                topology_id: string;
+            };
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_sweep_api_v1_lab_profiles__lab_id__vna_sweeps_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SweepSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    raw_sweep_api_v1_lab_profiles__lab_id__vna_sweeps__sweep_id__raw_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                sweep_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    view_sweep_api_v1_lab_profiles__lab_id__vna_sweeps__sweep_id__get: {
+        parameters: {
+            query?: {
+                purpose?: "gain" | "phase" | "field" | "system";
+                frequency_hz?: string | null;
+            };
+            header?: never;
+            path: {
+                lab_id: string;
+                sweep_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SweepDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_api_v1_lab_profiles__lab_id__vna_sweeps__sweep_id__compare__before_id__get: {
+        parameters: {
+            query?: {
+                frequency_hz?: string | null;
+            };
+            header?: never;
+            path: {
+                lab_id: string;
+                sweep_id: string;
+                before_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SweepComparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     generate_standard_conducted_api_v1_channel_assets_standard_cdl_projects_post: {
         parameters: {
             query?: never;
