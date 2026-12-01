@@ -6,6 +6,7 @@ import { fetchRouteCalibrationPaths } from '../../api/labProfileService'
 import { loadTopologyLibrary } from '../../features/TopologyEditor/topologyLibraryState'
 import { RouteAvailabilityCard } from '../../features/LabWorkspace/RouteAvailabilityCard'
 import { useOperationalLabSwitchGuard } from '../../features/OperationalLab'
+import { routeMatchesSaved } from '../../features/TopologyEditor/routeCalibrationState'
 import { RouteCalibrationPanel } from '../../features/TopologyEditor/RouteCalibrationPanel'
 import { loadDraft, pathsThroughPart, storeDraft, type CalibrationDraft } from './calibrationTask'
 
@@ -26,7 +27,24 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
   const mode=draft?.mode??''
   const paths=useQuery({queryKey:['calibration-task-paths',labId,graph?.id,graph?.revision,mode],
     enabled:current && !!mode,
-    queryFn:()=>fetchRouteCalibrationPaths(labId,graph!.id!,mode,'individual'),retry:false})
+    queryFn:async () => {
+      if (!graph?.id) throw new Error('请选择已保存的接线图。')
+      const topologyId = graph.id
+      const routes = await fetchRouteCalibrationPaths(labId, topologyId, mode, 'individual')
+      // 核对集合所属修订。即使通路已被删除，剩下的行也可能逐一匹配旧图。
+      const latest = await switchTopologyService.getTopology(topologyId, labId)
+      const scope = { labId, topologyId, mode, graph, dirty: false }
+      if (latest.id !== topologyId || latest.chamber_id !== chamberId || latest.revision !== graph.revision ||
+          !routes.every(route => route.chamber_id === chamberId && routeMatchesSaved(scope, route))) {
+        throw new Error('服务器的接线与所选版本不一致，请重新读取接线并核对范围。')
+      }
+      return routes
+    },retry:false})
+  async function reloadScope() {
+    const refreshed = await graphs.refetch()
+    const latest = refreshed.data?.find(item => item.id === graph?.id && item.chamber_id === chamberId)
+    if (refreshed.isSuccess && latest && latest.revision === draft?.revision) await paths.refetch()
+  }
   function update(next:CalibrationDraft) {
     setCollect(false);setDraft(next);setNotice('')
     try {storeDraft(localStorage,labId,chamberId,next);setStorageError('')}
@@ -66,14 +84,14 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
         onChange={m=>update({...draft,mode:m??'',part:''})}/>
         {draft.kind==='maintenance'&&<Select searchable label="更换的部件或接线" disabled={busy} value={draft.part||null} data={parts}
           onChange={part=>update({...draft,part:part??''})}/>}</>}
-      {paths.isError&&current&&<Alert color="yellow">通路范围待核对：{paths.error.message}</Alert>}
+      {paths.isError&&current&&<Alert color="yellow">通路范围待核对：{paths.error.message}<Button variant="subtle" disabled={busy} onClick={reloadScope}>重新读取接线与通路</Button></Alert>}
       {verified&&<><Text>{draft.kind==='maintenance'&&!draft.part?'请选择被更换的部件或接线。':rows.length?`在已保存的接线图中匹配到 ${rows.length} 条通路。`:'范围待核对：当前接线没有可确认的匹配通路。'}</Text>
         {rows.length>0&&<Table><Table.Thead><Table.Tr><Table.Th>起点端口</Table.Th><Table.Th>探头及极化</Table.Th><Table.Th>接头与经过的部件</Table.Th></Table.Tr></Table.Thead>
           <Table.Tbody>{rows.map(r=><Table.Tr key={r.route_digest}><Table.Td>{r.ce_port}</Table.Td><Table.Td>{r.probe_id} · {r.polarization}</Table.Td><Table.Td><details><summary>{r.chain_id}</summary>{r.ports.map(p=><Text key={p.connection_id} size="sm">{p.source}（{p.source_pin}） → {p.target}（{p.target_pin}）</Text>)}
           <Text size="sm">校准参考接线：{r.calibration_connection_ids.join(' → ') || '待核对'}</Text></details></Table.Td></Table.Tr>)}</Table.Tbody></Table>}
       </>}
-      {graph&&mode&&draft.kind==='initial'&&<>{!collect&&<Button disabled={busy||!current} variant="light" onClick={()=>setCollect(true)}>打开接线、采集与采用</Button>}
-        {collect&&<RouteCalibrationPanel key={graph.id+mode} labId={labId} topologyId={graph.id!} mode={mode} dirty={!current} saving={false}
+      {graph&&mode&&draft.kind==='initial'&&<>{!collect&&<Button disabled={busy||!verified} variant="light" onClick={()=>setCollect(true)}>打开接线、采集与采用</Button>}
+        {collect&&<RouteCalibrationPanel key={graph.id+mode} labId={labId} topologyId={graph.id!} mode={mode} dirty={!verified} saving={false}
           showGraphHighlight={false} revision={JSON.stringify([graph.nodes,graph.connections,graph.operating_modes])} graph={graph}
           onSelectRoute={noChange} onRunningRoute={noChange} onBusyChange={setBusy}/>}</>}
       {current&&<details><summary>核对当前实验室的目标频点校准来源</summary><RouteAvailabilityCard labId={labId}/></details>}

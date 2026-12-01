@@ -22,7 +22,20 @@ def verify(page, url):
     system.click()
     page.get_by_role("button", name="首次校准系统").click()
     graph = page.get_by_role("textbox", name="本次采用的接线图")
+    # 在操作员读完图库、尚未选择接线图时，另一客户端保存了新版接线。
+    expect(graph).to_be_enabled()
+    labs = page.request.get(url + "/api/v1/lab-profiles").json()
+    lab_id = next(item["id"] for item in labs if item["name"] == "PC06A2入口甲")
+    path = url + "/api/v1/switch-topologies"
+    saved = page.request.get(path, params={"lab_profile_id": lab_id}).json()["items"][0]
+    changed = page.request.patch(path + "/" + saved["id"], params={"lab_profile_id": lab_id},
+                                 data={"expected_revision": saved["revision"], "name": saved["name"] + "新版"})
+    assert changed.ok, changed.text()
     select(graph, "显式路径甲")
+    expect(page.get_by_text("通路范围待核对", exact=False)).to_be_visible()
+    expect(page.get_by_text("在已保存的接线图中匹配到", exact=False)).to_have_count(0)
+    page.get_by_role("button", name="重新读取接线与通路").click()
+    page.get_by_role("button", name="按当前接线重新核对").click()
     page.get_by_text("在已保存的接线图中匹配到 2 条通路。").wait_for()
     page.get_by_role("button", name="打开接线、采集与采用").click()
     page.get_by_test_id("route-calibration-panel").wait_for()
