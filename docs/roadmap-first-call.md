@@ -1,5 +1,11 @@
 # MIMO-First — First-Call Roadmap
 
+### P2-127 现场修复：真机通路校准被误报为模拟配置错误（软件修复，真实自动采集未开放）
+
+现场使用真实仪器，从固定通路校准入口尝试采集时，原提示要求检查模拟绑定，容易让操作员误改仪器地址或运行模式。本片区分现场方法与模拟演练：已识别为现场模式时说明缺少哪些安全条件、当前入口未接入 ZNA；不启动 F64，不把模拟读数当成现场结果。单路和批量预览/启动均纳入核对，原有执行互斥和模拟准入保留。
+
+现场取证和下一步见[12 月 1 日现场记录：校准入口、F64 控制与校正映射](site-debug/2026-12-01-calibration-field-findings.md)。P1-2 与 V3/P2-86 的关闭仅指相应待办，不证明正式校准或三种缺路工况已通过；既有 PC-04B 等正式现场验收范围不变。
+
 ### P2-126 回归基线：客户接口说明、升级验证和历史记录检查（软件已修复）
 
 按以下顺序在一个 PR 内处理，保留原来的接口一致性断言、临时数据库保护和历史验收原件：
@@ -458,7 +464,7 @@ PC-04A-2应用边界：`L_NET=P_CE−(P_SA+L_RX)`保持正损耗/负增益；新
 | **PC-07B** | 同次真实执行、参考与校准原始资料、真实报告；经批准的不确定度计算方法、各项贡献来源及完整预算 | 测试/计量负责人能由报告追到原始测量和实际补偿；独立正式资格仍按 **P2-52/54、P2-61/62** 原条件验收 | PC-05B、PC-07A；默认在 PC-06B 演练后 |
 | **PC-08B** | 已知激励、合格测量仪器、获批准的同步/估计方法、独立参考数据及验收条件 | 真实硬件再现按批准方法对照；代理结果不能签标准 PDP；RT/38.901 仍按独立 R01～R04 签收 | PC-02B、PC-08A，以及该方法依赖的已验证参考/校准；独立窗口，不能跳过安全前置 |
 
-默认校准现场顺序 **PC-01B → PC-02B → PC-03B → PC-04B → PC-05B → PC-06B → PC-07B**；PC-03B 状态核验在其表列依赖齐备时可先于 PC-02B 的下游参考件验收；PC-08B 在独立测量条件具备后插入单一现场窗口。它不替换当前真实运行 V1→V2→V6→V3→V4→V5 的验证安排；具体校准先完成所依赖的安全与物理链前置，而非机械要求全部无关扩域完成。详见[现场验证清单](guides/hardware-blocker-verification.md)。
+默认校准现场顺序 **PC-01B → PC-02B → PC-03B → PC-04B → PC-05B → PC-06B → PC-07B**；PC-03B 状态核验在其表列依赖齐备时可先于 PC-02B 的下游参考件验收；PC-08B 在独立测量条件具备后插入单一现场窗口。真实运行按本路线图「现场验证分类与执行顺序」中的未关闭项排期；已关闭的 V3 不再安排三种工况复测；具体校准先完成所依赖的安全与物理链前置，而非机械要求全部无关扩域完成。详见[现场验证清单](guides/hardware-blocker-verification.md)。
 
 #### 暂时 HOLD（不进入自动取用队列）
 
@@ -521,7 +527,7 @@ PC-04A-2应用边界：`L_NET=P_CE−(P_SA+L_RX)`保持正损耗/负增益；新
 |---|---|---|---|
 | 1 | P2-85 F64 STOP 幂等语义与终态证据 | 取证和 A 方案已批准；停止目标换源至同事务权威 STATE，GOS 应用与倒回不补真 | ✅ 软件 PR #510，merge `5f58c266`，现场复验未完成 |
 | 2 | P3-24 GUI 回归基线治理 | 对既有9项失败按过时预期、测试运行问题、真实产品缺陷分类；最小修复测试与复用浏览器载体 | ✅ PR #511 已合并；不是产品重构 |
-| 3 | P2-86 Cell-ready 受控功率测量（A） | 复用既有 measure_input 与同次执行证据；测量未确认严格拒绝，不判 LTE 有效 | ✅ PR #512 已合并（d7407975）；缺路现场复验仍阻塞 |
+| 3 | P2-86 Cell-ready 受控功率测量（A） | 复用既有 measure_input 与同次执行证据；测量未确认严格拒绝，不判 LTE 有效 | ✅ PR #512 已合并（d7407975）；V3 现场任务按负责人裁决关闭，三种工况未补测 |
 
 CMW fake transport 的枚举/顺序校验（D13）仍在候选池，不随本次排期自动提升；P2-63、P1-6 HOLD 与全部现场项不变。除 P2-85 已批准的软件实施外，排入 todo 不代表功能已开工；本片未连接硬件。
 
@@ -587,7 +593,7 @@ Codex R1 的两条 P1 已按 TDD 收口：RF KPI 缺证据不再顺带清空独�
 判据；当前来源不可信时吞吐同样保持 N/A。
 
 **Current Focus（现场）= 无进行中的 P0：P0-9 已于 2026-09-17 由用户裁决关闭，开放的 P0 只剩 P0-5（UXM 5G NR，等 UXM 在场）。下文凡写「P0-9 待关闭」「P2-55 / P2-56 现场半待真机」的段落均为 2026-09-17 之前的表述，原文保留审计，现状以本行与「Blocked on hardware」表为准；
-Current Focus（非现场）= **P2-79～P2-85 软件已全部合并（#498～#510）。P3-24 已由 PR #511 合并。P2-86 A Cell-ready 受控测量软件已由 PR #512 合并，P2-87 #513 已合并；P2-88 #514 已合并并同步清理；P2-89 #515 已合并并同步清理；P2-90 #516 已合并并同步清理；批准队列 P2-88→P2-89→P2-90 已收尾；P1-81 已由 #517 合并；P2-93 已由 #520 合并（20164e8e）；PC 当前软件收口范围及剩余验收条件统一见顶部 [PC 专项](#pc-roadmap)；P2-91 #518 与 P2-92 #519 已合并并同步清理；真实缺路验收仍在现场池。** 下段保留前序交付背景，不再作为当前开工顺序：**P1-79D 软件实现与本地验证已完成，交付状态以本片 PR 为准：CMW500 只从同次正式配置回执已确认的 Band / DL EARFCN / bandwidth 形成 RAT-aware 频率身份；请求描述、构造默认缓存、失败/取消/断连旧状态均不得补真。共同 HAL 默认 fail-closed，执行器不再用 `hasattr` 猜频率身份能力。P1-79C 已由 PR #494 合并。P1-79E 已形成[Aerotech 活跃身份查询裁决](plans/2026-09-22-p1-79e-aerotech-identity-research.md)，当前资料不足，转 Hardware/Vendor-Protocol Blocked。** 设计与实施边界见[P1-79D 设计](plans/2026-09-23-p1-79d-cmw-frequency-identity-design.md)和[计划](plans/2026-09-23-p1-79d-cmw-frequency-identity-plan.md)。前序队列收尾后，新的非现场排期由 2026-10-05 用户批准（见顶部）；P2-78 已由 PR #489 合并（merge `bd14901c`）：GCM/local、B2 与 ASC 三条成功工程替换路径都在 FILE 紧邻错误门确认干净后、首次后续 `await` 前清除旧 bounded-frequency proof；FTP 失败或 CLOSE 未确认时保留旧工程证明，FILE 被拒沿用既有 unload/failure reset；未新增/修改 SCPI。R2 无 P1，按规则立即收口；R2 报告的「FILE 已发出但 `*OPC?` / 错误门尚未完成时取消」P2 只报告、不阻塞、未自动进入 Discovered/backlog，若要做须独立 triage。P2-77 软件验证仍不替代同一真实 F8800A 上的多频点/越界/逐组回读现场验收。P2-71 调研已形成[证据裁决](plans/2026-09-13-p2-71-f64-file-provisioning-research.md)，设备侧仍待现场。
+Current Focus（非现场）= **P2-79～P2-85 软件已全部合并（#498～#510）。P3-24 已由 PR #511 合并。P2-86 A Cell-ready 受控测量软件已由 PR #512 合并，P2-87 #513 已合并；P2-88 #514 已合并并同步清理；P2-89 #515 已合并并同步清理；P2-90 #516 已合并并同步清理；批准队列 P2-88→P2-89→P2-90 已收尾；P1-81 已由 #517 合并；P2-93 已由 #520 合并（20164e8e）；PC 当前软件收口范围及剩余验收条件统一见顶部 [PC 专项](#pc-roadmap)；P2-91 #518 与 P2-92 #519 已合并并同步清理；V3 缺路复验已按现场裁决关闭，不作三类工况实测通过。** 下段保留前序交付背景，不再作为当前开工顺序：**P1-79D 软件实现与本地验证已完成，交付状态以本片 PR 为准：CMW500 只从同次正式配置回执已确认的 Band / DL EARFCN / bandwidth 形成 RAT-aware 频率身份；请求描述、构造默认缓存、失败/取消/断连旧状态均不得补真。共同 HAL 默认 fail-closed，执行器不再用 `hasattr` 猜频率身份能力。P1-79C 已由 PR #494 合并。P1-79E 已形成[Aerotech 活跃身份查询裁决](plans/2026-09-22-p1-79e-aerotech-identity-research.md)，当前资料不足，转 Hardware/Vendor-Protocol Blocked。** 设计与实施边界见[P1-79D 设计](plans/2026-09-23-p1-79d-cmw-frequency-identity-design.md)和[计划](plans/2026-09-23-p1-79d-cmw-frequency-identity-plan.md)。前序队列收尾后，新的非现场排期由 2026-10-05 用户批准（见顶部）；P2-78 已由 PR #489 合并（merge `bd14901c`）：GCM/local、B2 与 ASC 三条成功工程替换路径都在 FILE 紧邻错误门确认干净后、首次后续 `await` 前清除旧 bounded-frequency proof；FTP 失败或 CLOSE 未确认时保留旧工程证明，FILE 被拒沿用既有 unload/failure reset；未新增/修改 SCPI。R2 无 P1，按规则立即收口；R2 报告的「FILE 已发出但 `*OPC?` / 错误门尚未完成时取消」P2 只报告、不阻塞、未自动进入 Discovered/backlog，若要做须独立 triage。P2-77 软件验证仍不替代同一真实 F8800A 上的多频点/越界/逐组回读现场验收。P2-71 调研已形成[证据裁决](plans/2026-09-13-p2-71-f64-file-provisioning-research.md)，设备侧仍待现场。
 P1-75 已由 PR #431 合并（`cd427f78`）：执行兼容性硬门两站点落地（freeze 拒入口 + measure 锁内防漂移），外审 Gemini R1→R5 走到 clean。P1-74 非现场半已由 PR #429 合并（`150f96eb`）：统计基下发 + 回读 + 全域 fail-closed，外审 Gemini R1→R4 走到 clean；**其现场半（真机两个不同统计长度、证明不继承旧状态）仍未完成**，在此之前 CMW Extended BLER 的窗口 outcome 未经真机确认。P2-53 已由 PR #424 合并；随后 PR #425 修复
 Diagnostic/Simulated BaseStation 完整生命周期仍被误判 incomplete，PR #426 完成分型号已保存 preset、
 原子保存与只消费 resolver-valid 已保存配置的 LabProfile 同步，PR #427 收口 HAL reload 后旧 Mock
@@ -639,7 +645,7 @@ P3-20/P3-21 仍不得自动启动。
    与逐方位双坐标证据的本地半，两者当前
    等待真机只读复验。这些修复不能伪造现场通过，完成后状态仍是“待现场复验”。P2-42～P2-45
    的上一轮架构收敛已经全部合并（队列现状见上一条，不在此重复）。
-3. **First-call / on-site 队列按当前分类排期**：P0-5、P1-2、P1-4、P2-4，以及
+3. **First-call / on-site 队列按当前分类排期**：P0-5、P1-4、P2-4，以及
    P1-17 / P2-9 / P2-10 / P2-12 / P2-13 的现场半；P1-5 已退出当前 PFS power-only 队列，P1-6 继续 HOLD。
    到场后按「现场验证分类与执行顺序」推进；非现场只能准备载体，不能把本地测试或文档更新记成现场完成。
 
@@ -1242,8 +1248,8 @@ P0-5 正式 TestCase 复验，P0-3 / P0-4 已完成，不要求重跑
 
 | 桶 | 内容 |
 |----|------|
-| **LOCAL-OPEN (roadmap 内)** | P2-79～P2-85 软件已全部合并（#498～#510）；P3-24 #511 已合并；**P2-86 A 受控功率测量软件已由 PR #512 合并；P2-88 #514 已合并并同步清理；P2-89 #515 已合并并同步清理；P2-90 #516 已合并并同步清理；P1-81 #517 已合并；P2-91 #518 已合并并同步清理；P2-92 #519 已合并并同步清理；P2-93 已由 #520 合并（20164e8e）；PC 当前软件收口范围及剩余验收条件统一见顶部 [PC 专项](#pc-roadmap)**，不承诺 LTE 信号有效性判据，真实缺路仍现场阻塞。P2-32B 软件安全片 #497 已完成，真机口径/SA 标量功率来源仍阻塞；不启动 P2-32C。现场/HOLD 与 P3-20/P3-21 非阻塞维护池保持原位置。 |
-| **ON-SITE-BLOCKED** | **PC-05～08当前软件开发已按用户决定收口，PC-01B～08B仍未完成；硬件、方法资料及外部验收条件统一见[PC专项B验收表](#pc-roadmap)。**  P0-5 UXM 5G NR 正式复验 + P1-2 + P1-4 + P2-4，以及 P1-17 / P2-9 / P2-10 / P2-12 / P2-13 / **P2-52** / **P2-74** 的现场半；另记 **P2-61/62 平台的真实 CE 认证验收**。**2026-09-17 出列**：P0-9（整项，用户裁决）、P0-8b、P2-51 / P2-55 / P2-56 现场半 —— 依据见下表各行与[现场总结](site-debug/2026-09-16-cmw500-f64-onsite-summary.md) §4。2026-10-07 P1-5 退出当前 PFS power-only 队列；载体与解除证据按本节当前分类/清单，HOME 缺批准载体仍阻塞。UXM 方言来源缺口先查手册，取得出处前不能靠现场盲试。P2-70 已提供 TM1/1 TX 与 TM3/2 TX 本地诊断载体，本地验证完成，交付状态见 PR；P2-55 真机抽样已按 2026-09-17 改后的验收收口（TM3+2TX 由 `dbd53e6f` 同次回执签收，TM1+1TX 降为扩域前置）。P1-33 已完成，不再列开放项。 |
+| **LOCAL-OPEN (roadmap 内)** | P2-79～P2-85 软件已全部合并（#498～#510）；P3-24 #511 已合并；**P2-86 A 受控功率测量软件已由 PR #512 合并；P2-88 #514 已合并并同步清理；P2-89 #515 已合并并同步清理；P2-90 #516 已合并并同步清理；P1-81 #517 已合并；P2-91 #518 已合并并同步清理；P2-92 #519 已合并并同步清理；P2-93 已由 #520 合并（20164e8e）；PC 当前软件收口范围及剩余验收条件统一见顶部 [PC 专项](#pc-roadmap)**，不承诺 LTE 信号有效性判据，V3 按现场裁决关闭，未新增缺路实测。P2-32B 软件安全片 #497 已完成，真机口径/SA 标量功率来源仍阻塞；不启动 P2-32C。现场/HOLD 与 P3-20/P3-21 非阻塞维护池保持原位置。 |
+| **ON-SITE-BLOCKED** | **PC-05～08当前软件开发已按用户决定收口，PC-01B～08B仍未完成；硬件、方法资料及外部验收条件统一见[PC专项B验收表](#pc-roadmap)。**  P0-5 UXM 5G NR 正式复验 + P1-4 + P2-4，以及 P1-17 / P2-9 / P2-10 / P2-12 / P2-13 / **P2-52** / **P2-74** 的现场半；另记 **P2-61/62 平台的真实 CE 认证验收**。**2026-09-17 出列**：P0-9（整项，用户裁决）、P0-8b、P2-51 / P2-55 / P2-56 现场半 —— 依据见下表各行与[现场总结](site-debug/2026-09-16-cmw500-f64-onsite-summary.md) §4。2026-10-07 P1-5 退出当前 PFS power-only 队列；载体与解除证据按本节当前分类/清单，HOME 缺批准载体仍阻塞。UXM 方言来源缺口先查手册，取得出处前不能靠现场盲试。P2-70 已提供 TM1/1 TX 与 TM3/2 TX 本地诊断载体，本地验证完成，交付状态见 PR；P2-55 真机抽样已按 2026-09-17 改后的验收收口（TM3+2TX 由 `dbd53e6f` 同次回执签收，TM1+1TX 降为扩域前置）。P1-33 已完成，不再列开放项。 |
 | **HOLD** | P1-6 现场半（真 idle-close 复现）；P2-63（下一真实 CE 型号/协议/手册及现场窗口待确定）；PC-09 真实方向图/QZ 激活与 PC-10 条件扩域（解除条件见顶部 PC 专项，原编号不重复计项） |
 | **已决策不做 / 保持现状** | `#2000` (依赖 #2001(2) → 连带搁置) / `#2001(2)(3)` / `#2002` |
 | **off-roadmap 候选 (需先 triage，非积压)** | CMW fake transport 枚举/顺序校验（D13）/ HTTP distributed pytest 缺口 / 后端告警规则引擎 / Auth Context 等独立候选。GUI 测试框架是否必要已纳入 P3-24 的范围裁决，不再作为第二个待立项条目；已拆除的 Queue 重排序不作为当前候选，不能按旧架构施工。 |
@@ -1317,7 +1323,7 @@ UXM 与 CE 认证按相应设备/手册和前置证据就绪情况另排。以�
 | **P0-9** | **CMW500 LTE 2×2 MIMO OTA 真实执行与正式证据闭环** | ✅ **2026-09-17 用户裁决整项关闭**：A / B-1 由 09-16 现场证据完成；B-2（路损校准）与 C（正式验收）以校准为前提 —— 校准尚未正式启动，不再作为本项关闭条件，校准启动时另立项；B-3（转台方位 / HOME 复验）的内容本就同时挂在 P0-5 行与 NEW-4 / P1-56 行，随那两行走。以下为关闭前的表述： **2026-09-16 现场：P0-9A ✅（`a4168179` / `dbd53e6f` 真实 Attach + 全流程 + 报告）；P0-9B-1 ✅（专用七字段 route query 真机回读逐字段一致）。** 仍缺：P0-9B-2 真实路损校准（SA 当日不可达）、P0-9B-3 多方位 / HOME 复验（当日 `-90°` 移动结局未知并急停）、现场认证，以及 CMW500 两处纯软件缺口（配置回执三字段恒 unknown、无频率身份回读 → 正式判词恒 `unknown`），见[现场总结](site-debug/2026-09-16-cmw500-f64-onsite-summary.md) §4。以下为此前表述： 2026-08-27 已证明 CMW500/F64/转台链到 Attach 前；P0-9B-3 已完成 `+90°` 偏置的 execution freeze 与证据消费。本地仍缺真实 DUT/SIM Attach、`PCCBBBoard` 专用有据 query 的真机复验、真实路径损耗校准、同一 TestCase 转台方位/HOME 复验，以及同一 attempt 的真实报告/cleanup/release 证据 | ✅ 正式载体：当前 LTE UMa 20 MHz MIMO_OTA TestCase；诊断辅助：CMW500/F64/Aerotech 已登记序列。按 P0-9A/B/C 顺序关闭；任一正式前置未知时允许诊断运行但 KPI 保持 UNKNOWN/N/A |
 | P0-5 | DUT attach → bearer → PDSCH on UXM 5G NR | 2026-07-21 物理 attach + 转台四方向已跑通；P1-47C 已完成本地同次执行证据机制。2026-08-27 诊断已证明 Aerotech degree 单位和 +90° MOVEABS↔PFBK 偏置，P0-9B-3 已把该合同冻结进 execution 并接入 evidence。当前阻塞为：现场复验同一 TestCase 方位、独立证明 HOME 最终 PFBK、补 Aerotech 实时型号/固件依据，以及 on-site real DUT 的正式 TestCase 复验 | ✅ 诊断：[`baseStation_attach_check`](../api-service/app/diagnostics/sequences/baseStation_attach_check.py)；正式关闭：MIMO_OTA TestCase。只有受支持环境下同一 execution 的 mandatory E0–E4 全部成立才可关闭；`uxm_config_mode=inherit`、ASC/B2 模型加载和未冻结进 execution 的转台真值会按设计保持 unknown，**现场已观察事实不等于正式通过** |
 | ~~P0-8~~ ✅ **2026-09-16 现场完成** | ~~F64 driver 现场修复落地~~ —— real F64 上 load→run→改参全 0 error + 输入口变绿 + DL 不失真 | **P0-8b ✅**：执行 `dbd53e6f` 在 SCME UMa 衰落下 DL ACK 100 % / BLER 0 %，吞吐 45.82 Mbps，且 NACK 0 % / DTX 0 % —— 调度的传输块全部被确认，即该调度下的满额（原始回复见[现场总结](site-debug/2026-09-16-cmw500-f64-onsite-summary.md) §3）；最难的衰落态已满额，bypass 半不再单独要求。✅ **2026-08-27 P0-8a 历史现场证据已通过**：LTE UMa 20 MHz SMU 加载/运行，输入侧测到 CMW500 信号，配置链正常。仅余 P0-8b：DUT Attach 后证明 DL 非 0% ACK/不失真 | ✅ [`propsim_f64_p08_gate`](../api-service/app/diagnostics/sequences/propsim_f64_p08_gate.py) 已由 P2-73 收紧为服务器权威的 UXM-only 诊断载体：CMW500、Mock、缺少/漂移在 Remote/F64 I/O 前 fail-closed；`uxm_dl_confirmed` 只是物理满 RB DL 确认。CMW500 复验仍用 P0-9 同一 LTE MIMO_OTA TestCase，不使用本序列 |
-| P1-2 | F64 license probe SCPI 现场验证 | ⚠️ **2026-09-16 现场发现阻塞，不能关闭**：同机连续两次运行 `e916b910` / `c3a445a2` 均在第一轮已排空队列后复现同一 `-200 No simulation opened` + `-100 ATE command not supported`。许可真值 `SYSTem:INFO?` 已确认且与驱动 `INT-GEN` 对账一致，但当前校准有效性与用户对齐状态未确认。**P1-80 软件半已完成**：空回复不再脱离错误队列显示为绿色 | ✅ 载体仍为 [`propsim_f64_license_truth`](../api-service/app/diagnostics/sequences/propsim_f64_license_truth.py)：开场 residue 归档、逐查询错误归属、命令值域 fail-closed、license/calibration/user-alignment 分判均已落地且未新增/猜测 SCPI。仍须在同一 F8800A 上从干净队列复验；只有有效子判决 + 终态零残留才关闭。现场原始证据见 [`guides/2026-09-16-cmw500-f64-onsite-runbook.md`](guides/2026-09-16-cmw500-f64-onsite-runbook.md#propsim_f64_license_truth-%E6%8A%8A%E9%94%99%E8%AF%AF%E7%A9%BA%E5%9B%9E%E5%A4%8D%E6%98%BE%E7%A4%BA%E4%B8%BA%E6%88%90%E5%8A%9F) |
+| P1-2 | F64 许可现场只读复测 | 2026-12-01 现场复测后按负责人决定关闭待办；诊断结果为 `BLOCKER`，不是校准通过。运行 `a7105e54-7eb3-4022-86d6-33adb041e860`：F8800A 8.0，STOPPED；许可清单 10 项，使用中的 `CalibrationConfig12` 被仪器标为无效；用户对齐查询返回 `-100`（不支持），状态未知。开场、结束错误队列均为空。未启动工程或发射。 | 许可与驱动对账无差异。正式校准与用户对齐验收不随此项关闭。 |
 | P1-4 | first-call repeatability test | on-site 全链路 | ✅ **软件载体已由 P1-72 / #396 补齐**：同一 MIMO_OTA TestCase 两次 execution，使用 execution 级 ReportComparison 与 repeatability_tests 对齐；现场实际重复执行及对比证据仍未关闭。不再把旧 plan_id 契约当待开发缺口 |
 | P1-5 **退出当前现场队列** | CAL-04 phase calibration | 不作为 PFS power-only 测试前置 | 当前 [`POST /api/v1/calibration/probe/phase/start`](../api-service/app/api/probe_calibration.py) 已受控拒绝，旧 mock 落库入口已关闭；PFS power-only 不需要相位校准。不安排现场执行、不以关闭旧入口冒充真校准完成；未来确有相位需求时另立项。 |
 | P1-17 **现场半** | UXM fresh-start 配置落地 | on-site real UXM | ⚠️ **部分载体**：[`uxm_config_truth_probe`](../api-service/app/diagnostics/sequences/uxm_config_truth_probe.py) 只在已 ON 小区扰动/恢复 ARFCN；不触发 fresh-start/HAL reload、`default_state_file` recall、默认 profile/state 自动应用、全配置/MIMO 对齐或 `.state` 盘点。保留 Blocked；不并入 P1-46 **✅ 载体补全（P1-65 #380）**：[`uxm_fresh_start_truth`](../api-service/app/diagnostics/sequences/uxm_fresh_start_truth.py) —— 手册 `SYSTem:SCPI:IMPort` 系列只读真值 + 显式确认后导入。**✅ 驱动侧收口（P1-67 #383）**：`STATE_LOAD/STATE_SAVE` 已换 `SYSTem:SCPI:IMPort/EXPort`（写后 STATus? + 错误队列复核），`STATE_LIST=None`（手册无文件列表命令） |
@@ -1358,7 +1364,7 @@ P2-74 / P2-85 / P2-86 / P2-32B / P1-79E 共 24 条。P1-5 撤出后当时为 **2
 - [ ] V1：活动 RF 路径、安全与逐口电平窗（P2-9 / NEW-1）；未知安全不放行。
 - [ ] V2：当前 main 固定方位 LTE baseline（现有 TestCase，伴随 P2-85）；保留真实 Attach/吞吐/cleanup。P0-9 等已关闭项不重开。
 - [ ] V6：停止→释放→面板 Local→第二次执行（P2-85 / NEW-2 / P1-4 运行子项）。
-- [ ] V3：无输入/缺一路/正常输入三类 Cell-ready 测量语义（P2-86）；有功率异常时提前到 V2 前排查，不能证明 LTE 信号有效。
+- [x] V3 / P2-86：2026-12-01 按现场负责人决定关闭，不再要求补跑无输入、缺一路、正常输入三种工况。未新增实测证据；功率读数不证明 LTE 信号有效，正式测试判据不变。
 - [x] V4：两合法统计长度连续执行（P1-74），2026-11-20 真机 1000 → 5000 已验证。P1-4 正式重复性单独跟踪。
 - [ ] V5：安全小步→多方位/长运动与 offset-aware 返回（NEW-4/P1-56 / P2-74）；可信多方位测试必须完成，不可仅测固定位置。独立 HOME 是剩余阻塞子项：当前非零偏置下无批准载体，GUI HOME 在 I/O 前拒绝，cleanup MOVEABS(0) 不能补真，另行批准方案后才排。
 
@@ -1957,11 +1963,13 @@ but unverified on real F64. Verify on next site visit.
 **Acceptance**: probe correctly reports presence/absence of each license
 on a unit where the licensed state is known a priori.
 
-**Status**: 🚧 现场程序化证据未关闭。2026-08-27 在清理历史 `-100` 后，操作员曾按
+**Status**: 2026-12-01 现场复测后按负责人决定关闭待办；诊断结果为 `BLOCKER`，不是校准通过。运行 `a7105e54-7eb3-4022-86d6-33adb041e860`：F8800A 8.0，STOPPED；许可清单 10 项，使用中的 `CalibrationConfig12` 被仪器标为无效；用户对齐查询返回 `-100`（不支持），状态未知。开场、结束错误队列均为空。未启动工程或发射。
+
+历史记录：2026-08-27 在清理历史 `-100` 后，操作员曾按
 `propsim_f64_license_truth` 的手册只读路径判通过；2026-09-16 的连续两次运行随后证明旧序列会把
 带错误队列条目的空回复显示为绿色。P1-80 已完成软件修复：开场 residue 单独归档、诊断期间关闭后台
 仪表监控且整段持有 F64 SCPI 事务锁、错误逐查询归属、空回复与畸形返回按命令值域 fail-closed，并分列
-license/calibration/user-alignment。剩余动作是在同一 F8800A
+license/calibration/user-alignment。当时要求在同一 F8800A
 的干净错误队列上复跑留证；不恢复旧探针，也不把本地回归替代现场结果。
 **Estimate**: on-site 10 minutes
 
@@ -6016,7 +6024,7 @@ B/C批准设计见[生效状态与受控操作](design/2026-10-06-p2-83bc-effect
 
 ### P2-86 — 功率观察的缺路信号判定调研
 
-**状态**：2026-10-07 A 软件片已由 PR #512 合并（d7407975），main 已同步。现场型号/固件的缺路复验仍阻塞，按 V3 留证，不自动真机试探。
+**状态**：2026-10-07 A 软件片已由 PR #512 合并（d7407975），main 已同步。2026-12-01 按现场负责人决定关闭 V3，不再排缺路复验；三类工况未补测。
 
 **可观察缺口**：`measure.py::_observe_cell_ready_power` 的有限数值/记录成功，不能等价于每路存在有效信号。历史缺一路 TX 的观察仍可能是有限低功率；不能把“取得读数”改称“链路合格”。P2-84 没有持久功率缓存，也不补足本项判定来源。
 
@@ -6024,7 +6032,7 @@ B/C批准设计见[生效状态与受控操作](design/2026-10-06-p2-83bc-effect
 
 **批准的软件片**：按 [P2-86 取证与实施计划](plans/p2-86-cell-ready-power.md)，复用既有 `measure_input` 1 秒查询，消费同锁的本次错误队列；活动口拓扑、measurement pair 与 execution/lease/instrument 归属均受控。latest GET 不作为本窗口确认来源；未确认在 strict 模式阻止 attach，非 strict 保留 warning，不能升级手动输入验证。成功仍只表示测量确认，不证明 LTE 有效，不升级正式 KPI、不设阈值、不新增 RSRP 查询、不重算历史执行。
 
-**现场验收仍待办**：用同一现场 F8800A/固件的无输入、缺一路、有效信号三类载体核测量回复与错误队列；设备错误也可能因输出过强，不能简单命名为缺路。手册取证与本地测试都不替代该项。
+**原拟现场复验（不再排期，非通过记录）**：用同一现场 F8800A/固件的无输入、缺一路、有效信号三类载体核测量回复与错误队列；设备错误也可能因输出过强，不能简单命名为缺路。手册取证与本地测试都不替代该项。
 
 ## 🟢 P3 — Polish / tooling
 

@@ -59,7 +59,7 @@ def real_capture(client, configured, db_session, monkeypatch):
             def get(self,*args,**kwargs): return client.get(*args,**kwargs)
             def post(self,url,*,json): return FixedRouteRequest.model_validate(json)
         body=start(HistoricalRequestBuilder(),configured)
-        with patch.object(jobs,'require_explicit_mock_context',lambda *a,**k:None):
+        with patch.object(jobs,'require_route_acquisition_context',lambda *a,**k:None):
             config,port,_,_=jobs.resolve_configuration(db_session,configured.id,body,hal)
         result=FixedRouteResult(version=2,run_id=uuid4(),lab_profile_id=configured.id,request=body,configuration=config)
         from concurrent.futures import ThreadPoolExecutor

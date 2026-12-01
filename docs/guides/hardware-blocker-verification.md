@@ -51,17 +51,17 @@ GUI：调试维护 → 调试序列 / 单阶段 ad-hoc / 转台控制。调试�
 |---|---|---|
 | V1 活动 RF 路径与安全 | 当前实际使用开关/接线核对；`emcenter_switch_health`，场景已加载后 `propsim_f64_output_level_windows` | 活动口集、映射、逐口窗与当前值、互锁已确认安全或独立可审计安全依据。无拓扑/互锁依据保持 blocked。NEW-1 需同场景 SUCCESS；P2-9 的真实切换与 mapping 还要分别验 |
 | V2 当前 main 固定方位 LTE baseline | 真实 DUT 支持的频段、合法 LTE MAC/frame/route、已加载资产、已确认安全站位；保存的 MIMO_OTA TestCase | 同 execution 的 route/config、Cell ON、Attach、真实吞吐、终态与 cleanup/release raw。这是当前版本回归，P0-9/P2-55/56 不重新开项；一份运行结果不解除其余验证包 |
-| V3 Cell-ready 三种输入条件 | V1 安全通过；在独占窗口由操作员设置无输入/缺一路/正常输入，使用同一 TestCase 的功率观察配置 | 同固件、活动输入口、本窗口 avg/crest、错误队列和 strict 拒绝/non-strict warning；失败需排除过强等原因。P2-86 只确认测量语义，不以有限功率判 LTE 有效。改线前按站点安全流程停输出，禁止带功率拔接 |
+| V3 Cell-ready 三种输入条件（已关闭，不排期） | 原方案区分无输入、缺一路及正常输入。2026-12-01 负责人关闭该项，不要求为此改线或补测。 | 三种工况没有新增实测；功率读数不能判定 LTE 信号有效。严格执行仍按既有规则判定，不得带功率拔接。 |
 | V4 统计长度与连续执行 | V2 可运行；在 GUI 保存两个不同且服务器接受的合法 MAC statistical_window.count 配置，完整连续执行 | 两次各自 frozen requested/applied、receipt、起止/真实吞吐/错误队列、无旧窗口残留。按 adapter 域选择，不在本文另设数值范围。P1-74 解除仍需边界证据；P1-4 要保留同一配置的两次 execution 与 ReportComparison/repeatability 记录，改长度的两次不能代替重复性对比 |
 | V5 多方位、长运动与返回 | 人工清场，已验证 coordinate profile/degree/偏置与批准安全范围；先 `aerotech_positioner_motion_truth`，后同一 TestCase 多方位及 offset-aware 返回 | 各方位实际 PFBK/VFBK、到位/静止、长运动未因 socket idle 中断。小步序列不足以解除 P2-74 长运动；先按该条目在原超时下复验。当前非零 +90° 偏置下 GUI HOME 在 I/O 前拒绝，独立 HOME 无批准载体，继续 blocked；cleanup 的 MOVEABS(0) 不是 HOME，不补真。HOME 与 P1-79E 身份缺口另待方案/资料，不自动解除整行 |
 | V6 停止、释放、Local 与再入 | V2 后正常 cleanup，再用 `propsim_f64_local_handback_check` release→面板观察→confirm，随后第二次完整执行 | P2-85 同事务终态及 GOS 拒绝 raw，不把 STOPPED 当 rewind/RF off；NEW-2 需面板 Local 原文；第二次执行无残留资源冲突。正式末态 CLOSED 仍按现有门判 invalid，不据 stop 的安全终态放行 |
 
-最小固定方位通路先做 V1→V2→V6；功率异常优先插 V3。统计窗口正确性做 V4，真实多方位做 V5。V1 不过不得发射/运动；任何未知停止/运动结局按现有安全机制终止，不能为了完成顺序放行。
+固定方位通路按路线图未关闭项安排。遇到功率异常，保留本次运行的输入端口、读数及错误回执，不自动插入已关闭的 V3 或要求改线。统计窗口正确性做 V4，真实多方位做 V5。V1 不过不得发射/运动；任何未知停止/运动结局按现有安全机制终止，不能为了完成顺序放行。
 
 ## 4. 其余验证出口与交接
 
 - UXM 单独排期：P1-17 `uxm_fresh_start_truth` → 合法配置与身份 → P0-5 同一 TestCase；P1-17 含显式导入而非纯只读。NEW-3 `uxm_offset_to_carrier_probe` 仅在已证实本配置需要且原有显式确认/Cell OFF 前置下使用；候选原因不写成必需修复。P2-52/P2-54 无匹配方言结束窗口出处时继续 blocked，不靠 CMW500 结果解除。
-- 校准：P1-2 复跑 license_truth 分类，错误/空回复归档；其证据回链 PC-03B，但状态核验不代替 PC-04B 真实逐链路校准。P2-32B 需权威天线口径与对应 SA 标量功率来源及真实链验收，PC-09 不在条件未齐时提前激活。无依据不试探，不要求首次诊断吞吐先完成全部校准。P1-5 不在当前队列。
+- 校准：P1-2 已按负责人决定关闭，不再排期复跑；原 license_truth 诊断仍为阻塞，错误/空回复保留并回链 PC-03B，但状态核验不代替 PC-04B 真实逐链路校准。P2-32B 需权威天线口径与对应 SA 标量功率来源及真实链验收，PC-09 不在条件未齐时提前激活。无依据不试探，不要求首次诊断吞吐先完成全部校准。P1-5 不在当前队列。
 - 正式资格：P2-61/62 按既有 CE commissioning→认证激活→下一真实执行→冷释放/再入流程；P1-79E 先取得匹配现场控制器的 runtime identity 资料/批准采集载体。运行通不能解除资格。
 - 扩域/维护：P2-4 使用 `connection_idle_hold_probe`；P2-13 使用 `uxm_sim_identity_truth`；P2-77 用同资产两合法频点、一越界频点及全组 raw。P2-10/P2-12 未完成事项需先拆验收；P2-71 health 仅支持分类维护，写入/字节验约/回滚缺受控载体仍 blocked。P1-6/P2-63 HOLD 不启动。
 

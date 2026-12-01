@@ -6,6 +6,7 @@ import { previewRouteCalibrationBatch, startRouteCalibrationBatch, fetchRouteCal
   continueRouteCalibrationBatch, cancelRouteCalibrationBatch, fetchFixedRouteAcquisition } from '../../api/labProfileService'
 import { useOperationalLab } from '../OperationalLab'
 import {parseMockCalibrationCsv} from './mockCalibrationCsv'
+import {fieldRouteNotice,routeRehearsalNotice} from './calibrationChainView'
 import {MockCalibrationResult} from './MockCalibrationResult'
 import {batchResultRecord} from './calibrationResultView'
 import {fixedRouteDisplay,withSimulationMarker} from '../LabWorkspace/fixedRouteDisplay'
@@ -23,7 +24,7 @@ const message=(error:unknown)=>{
   return typeof detail==='string'?detail:error instanceof Error?error.message:'请求失败，服务器状态未知'
 }
 
-export function RouteBatchPanel({scope,paths,blocked,onSelectRoute,onInspectChild,onRunningRoute,preparationVisible=true,reviewVisible=true,onPhaseChange}:{scope:RouteScope;paths:RouteSelection[];blocked:boolean;
+export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRoute,onInspectChild,onRunningRoute,preparationVisible=true,reviewVisible=true,onPhaseChange}:{scope:RouteScope;paths:RouteSelection[];blocked:boolean;fieldUnavailable:boolean;
   preparationVisible?:boolean;reviewVisible?:boolean;onPhaseChange?:(phase:'prepare'|'collect'|'review')=>void;
   onSelectRoute:(route:RouteSelection|null)=>void;onInspectChild:(runId:string,route:RouteSelection|undefined)=>void;onRunningRoute:(route:RouteSelection)=>void}) {
   const {beginWork}=useOperationalLab(),cache=useQueryClient(),key=`${scope.labId}:${scope.topologyId}`
@@ -188,7 +189,8 @@ export function RouteBatchPanel({scope,paths,blocked,onSelectRoute,onInspectChil
   return <Stack gap="sm" data-testid="route-batch-panel">
     <div style={{display:preparationVisible?'block':'none'}} data-testid="batch-route-preparation">
     <Title order={5}>采集清单</Title>
-    <Alert color="yellow">当前仅开放全模拟采集；真实F64场景启动授权及全部输出安全范围尚待核对，不能按本模拟结果操作真机。</Alert>
+    {fieldUnavailable?<Alert color="yellow">{fieldRouteNotice}</Alert>:<>
+    <Alert color="yellow">{routeRehearsalNotice}</Alert>
     <Text size="sm">一条路径、一个频点也是一项清单；可能切换开关，须先核对服务器预览。</Text>
     <Alert color="blue">使用本图保存路径，先完整预览再明确开始。自动切换仅限服务器核验支持的SP6T目标槽；SPDT／未知拒绝。固定直连零开关I/O、无需开关接线声明；换线或移动参考天线等待人工。声明不是RF认证。</Alert>
     <fieldset disabled={formBlocked||preview.isPending} style={{border:0,padding:0,minWidth:0}}><Stack gap="xs">
@@ -249,6 +251,7 @@ export function RouteBatchPanel({scope,paths,blocked,onSelectRoute,onInspectChil
       <Text size="xs" style={{overflowWrap:'anywhere'}}>预览摘要：{plan.preview_digest}</Text>
       <Button disabled={formBlocked||preview.isPending||Boolean(plan.switch_scope_digest&&(!plan.switch_wiring_confirmation||!request.switch_wiring_confirmation))} loading={start.isPending} onClick={begin}>明确开始此批校准</Button>
     </Stack></Card>}
+    </>}
     </div>
     {unknown&&!activeId&&<Alert color="yellow"><Text>启动回执未知，空历史不代表未启动。保持请求及UUID不变；锁未释放。</Text>
       <Button loading={start.isPending} disabled={!sessions.get(key)?.attempt} onClick={()=>{const attempt=sessions.get(key)?.attempt;if(attempt)start.mutate(attempt)}}>用同一幂等键重读开始回执</Button></Alert>}

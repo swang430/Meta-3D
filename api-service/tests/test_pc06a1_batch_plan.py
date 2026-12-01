@@ -337,4 +337,4 @@ def test_batch_output_nested_working_copies_cannot_rewrite_frozen_plan(db_sessio
 @pytest.fixture(autouse=True)
 def internal_plan_only(monkeypatch):
     """本模块只验证纯计划构造；PC13全Mock公开入口守卫有独立API测试。"""
-    monkeypatch.setattr('app.services.calibration.fixed_route_jobs.require_explicit_mock_context',lambda *a,**k:None)
+    monkeypatch.setattr('app.services.calibration.fixed_route_jobs.require_route_acquisition_context',lambda *a,**k:None)

@@ -249,8 +249,9 @@ def test_real_http_refuses_unverified_whole_scene_before_lease(client, configure
     db_session.commit()
     response = start(client, configured)
     assert response.status_code == 422, response.text
-    assert 'mock' in response.text.lower()
+    assert '现场通路自动采集尚未开放' in response.json()['detail']
     assert ce_resource.commands == []
+    assert sa_resource.commands == []
     assert not lease.is_active
 
 

@@ -13,6 +13,8 @@ from app.schemas.fixed_route_acquisition import FixedRouteResult, FixedRouteSamp
 from app.services.instrument_hal_service import is_mock_driver
 from app.services.instrument_test_lease import await_completion_despite_cancellation
 
+FIELD_METHOD_UNAVAILABLE = ('现场通路自动采集尚未开放：当前方法使用 F64 发射、频谱分析仪接收，'
+                            '尚不能核验整个工程及全部输出的启动范围；本入口也未接入 ZNA 扫频。未操作仪器。')
 
 async def _settle():
     # §20.4.5.22：输出实测固定0.5秒平均窗口；不是硬件同步或设备内部采样时间证明。
@@ -40,7 +42,8 @@ async def collect_fixed_route(ce, sa, result: FixedRouteResult, *, output_port: 
     """公开入口暂只开放全Mock；未核全场景及其它输出身份前不得启动真实F64。"""
     if not (is_mock_driver(ce) and is_mock_driver(sa)):
         result.status = 'failed'
-        result.error = '当前采集仅开放全Mock；真实场景及全部输出的身份和启动授权尚未核验，未操作仪器'
+        result.error = ('模拟输入仅允许全Mock驱动，未操作仪器' if result.request.mock_input or result.request.mock_model
+                        else FIELD_METHOD_UNAVAILABLE)
         result.net_loss_db = result.sample_std_db = None
         return result
     result.states['measurement_provenance'] = 'simulated'

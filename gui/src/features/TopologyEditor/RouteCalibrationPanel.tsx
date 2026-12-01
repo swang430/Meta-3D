@@ -12,6 +12,8 @@ import type { SwitchTopology } from '../../api/switchTopologyService'
 import { buildRouteAcquisitionRequest, buildRouteConfirmation, canAdoptRoute, routePreviewDisplay,
   routeMatchesSaved, routeForAdoption, routeGraphMatchesSaved, runningRouteIdentity, canReleaseRouteStart, batchChildReady, type RouteFields } from './routeCalibrationState'
 import { RouteBatchPanel } from './RouteBatchPanel'
+import { fetchInstrumentCatalog, fetchReadiness } from '../../api/service'
+import { fieldRouteNotice, fieldRouteUnavailable, routeRehearsalNotice } from './calibrationChainView'
 import { MockCalibrationResult } from './MockCalibrationResult'
 import { RouteRevocationControl } from './RouteRevocationControl'
 import type { ExplicitMockInput } from '../../types/api'
@@ -29,6 +31,9 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
   onRunningRoute:(route:RouteSelection)=>void
 }) {
   const {beginWork,activeWork}=useOperationalLab(), cache=useQueryClient()
+  const catalog=useQuery({queryKey:['instruments','catalog'],queryFn:fetchInstrumentCatalog,retry:false})
+  const readiness=useQuery({queryKey:['cockpit','readiness',labId],queryFn:()=>fetchReadiness(labId),retry:false})
+  const field=fieldRouteUnavailable(catalog.data?.categories??[],readiness.data?.channel_emulator_binding,labId)
   const [phase,setPhase]=useState<'prepare'|'collect'|'review'>('prepare')
   const [method,setMethod]=useState<'fixed'|'list'>(mode==='mimo_ota'?'list':'fixed')
   useEffect(()=>{setPhase('prepare');setMethod(mode==='mimo_ota'?'list':'fixed')},[labId,topologyId,mode])
@@ -135,7 +140,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
     {dirty&&<Alert color="yellow">拓扑草稿未保存：先保存，再选择服务器完整通路；不会采集旧图而高亮草稿。</Alert>}
     {mode==='calibration'&&<Alert color="blue">此模式用于编辑参考接线。请切回正常测试模式选择完整待测通路；历史记录身份不随模式改变。</Alert>}
     <div style={{display:phase==='prepare'&&method==='fixed'?'block':'none'}} data-testid="fixed-route-preparation">
-    <Alert color="yellow">自动采集当前仅开放全模拟仪器。真实F64须补齐已加载场景、全部输出及启动授权核对，尚未开放；安全确认不替代这些证据。</Alert>
+    <Alert color="yellow">{field ? fieldRouteNotice : routeRehearsalNotice}</Alert>
     <Select label="完整校准通路" placeholder="选择已保存的CE→探头通路" searchable value={activeRunId?activeSnapshot?.chain_id??null:chainId}
       disabled={busy||dirty||saving||mode==='calibration'||paths.isFetching}
       data={(activeRunId?(activeSnapshot?[activeSnapshot]:[]):paths.data)?.map(row=>({value:row.chain_id,label:`${row.ce_port} → 探头${row.probe_id} ${row.polarization} · ${row.chain_id}${activeSnapshot?'（本次冻结）':''}`}))??[]}
@@ -151,7 +156,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
       <Text size="sm">参考测量段：{route.calibration_node_ids.join(' → ')||'尚未声明参考接线'}</Text>
       <Badge variant="light">原图完整通路已高亮 · {route.polarization}极化</Badge>
     </Stack>}
-    <form onSubmit={event=>{event.preventDefault();try{
+    {!field&&<form onSubmit={event=>{event.preventDefault();try{
       if(!route)throw new Error('请先选择当前保存的完整路径')
       if(!Number.isInteger(Number(values.samples))||Number(values.samples)<2||Number(values.samples)>10)throw new Error('采样次数须为2–10的整数')
       const number=(v:string)=>{if(!v.trim()||!Number.isFinite(Number(v)))throw new Error('每个模拟功率须明确填写有限数值');return Number(v)}
@@ -172,7 +177,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
         </Stack>}
         <Button mt="sm" type="submit" disabled={!routeMatchesSaved(scope,route)||!values.fixed||!values.safe||history.isPending||history.isError} loading={start.isPending}>开始自动采集</Button>
       </fieldset>
-    </form>
+    </form>}
     </div>
     {busy&&(Boolean(activeRunId)||trackingBusy)&&<Alert color="yellow"><Text>采集状态未确认结束；图编辑、模式、设备及实验室切换已锁定。关闭页面不等于停止。</Text>
       {activeSnapshot&&!routeGraphMatchesSaved(graph,activeSnapshot)&&<Text size="sm">活动记录的冻结路径与当前保存画布不同，未拿任一端替另一端背书。请看本次记录原文核对，服务器取消仍可用。</Text>}
@@ -184,7 +189,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
     {cancel.isError&&<Alert color="red">停止请求失败：{failure(cancel.error)}；仍保留采集锁，请重试。</Alert>}
     {progress.isError&&<Alert color="red">记录读取失败，不能据此认为停发：{failure(progress.error)}<Button variant="subtle" onClick={()=>void progress.refetch()}>重读本次记录</Button></Alert>}
     {batchPaths.isError&&<Alert color="red">逐项保存路径候选读取失败：{failure(batchPaths.error)}</Alert>}
-    <RouteBatchPanel key={`${labId}:${topologyId}:${mode}`} scope={scope} preparationVisible={phase==='prepare'&&method==='list'} reviewVisible={phase==='review'} onPhaseChange={setPhase} paths={!batchPaths.isError&&!batchPaths.isPaused?batchPaths.data??[]:[]} blocked={busy} onSelectRoute={setBatchRoute} onRunningRoute={onRunningRoute}
+    <RouteBatchPanel key={`${labId}:${topologyId}:${mode}`} scope={scope} fieldUnavailable={field} preparationVisible={phase==='prepare'&&method==='list'} reviewVisible={phase==='review'} onPhaseChange={setPhase} paths={!batchPaths.isError&&!batchPaths.isPaused?batchPaths.data??[]:[]} blocked={busy} onSelectRoute={setBatchRoute} onRunningRoute={onRunningRoute}
       onInspectChild={(id,selection)=>{setPhase('review');setRunId(id);if(selection){setChainId(selection.chain_id);setBatchRoute(selection)}adopt.reset();setInputError('')}}/>
     {shown&&result&&<Alert color={result.status==='simulated'?'yellow':result.status==='completed'?'blue':'red'} data-testid="route-acquisition-result">
       <Text fw={600}>{shown.label}</Text><Text size="sm">记录：{result.run_id}</Text>
