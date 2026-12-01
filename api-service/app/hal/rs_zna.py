@@ -211,6 +211,35 @@ class RealRsZnaDriver(VNADriver):
             logger.error(f"[ZNA] Get trace data failed: {e}")
             return []
 
+    def capture_prepared_s21(self, cancelled, *, expected_model=None):
+        """在持有仪器租约的工作线程中采集；其他入口仍沿用原有驱动方法。"""
+        from app.hal.zna_s21_capture import capture_s21, SweepStopUnknown
+        if self._visa_session is None:
+            raise ValueError("网络分析仪尚未连接，请在仪器资源页确认设备")
+        transport_failure = None
+
+        def query(command):
+            nonlocal transport_failure
+            if transport_failure is not None:
+                raise IOError("上一次查询失败，无法把后续应答归到正确的命令")
+            try:
+                return self._query(command)
+            except Exception as exc:
+                transport_failure = exc
+                raise
+
+        try:
+            return capture_s21(query, self._write, cancelled, expected_model=expected_model)
+        finally:
+            if transport_failure is not None:
+                # 禁止下一次采集读到本次迟到的应答。仅关闭自己的 VISA 会话。
+                session, self._visa_session = self._visa_session, None
+                self._set_status(InstrumentStatus.ERROR, str(transport_failure))
+                try:
+                    session.close()
+                finally:
+                    raise SweepStopUnknown("网络分析仪应答中断，请在面板核对停发，并在仪器资源页重新连接") from transport_failure
+
     async def get_capabilities(self) -> list[InstrumentCapability]:
         return [
             InstrumentCapability(

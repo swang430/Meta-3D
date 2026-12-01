@@ -4,6 +4,75 @@
  */
 
 export interface paths {
+    "/api/v1/lab-profiles/{lab_id}/vna-captures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent */
+        get: operations["recent_api_v1_lab_profiles__lab_id__vna_captures_get"];
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_lab_profiles__lab_id__vna_captures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/vna-captures/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_v1_lab_profiles__lab_id__vna_captures__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/vna-captures/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_v1_lab_profiles__lab_id__vna_captures__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/vna-captures/{run_id}/confirm-stopped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Stopped */
+        post: operations["confirm_stopped_api_v1_lab_profiles__lab_id__vna_captures__run_id__confirm_stopped_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lab-profiles/{lab_id}/calibration-replacements": {
         parameters: {
             query?: never;
@@ -4557,6 +4626,65 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CaptureRequest */
+        CaptureRequest: {
+            /**
+             * Topology Id
+             * Format: uuid
+             */
+            topology_id: string;
+            /** Revision */
+            revision: number;
+            /** Connection Id */
+            connection_id: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "forward" | "reverse";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "simulated" | "real";
+            /**
+             * Passive Cable Confirmed
+             * @constant
+             */
+            passive_cable_confirmed: true;
+            /** Reference Planes */
+            reference_planes: string;
+            /** Calibration Reference */
+            calibration_reference: string;
+            /** Applied Corrections */
+            applied_corrections: string;
+            /** Reference Ohms */
+            reference_ohms?: number | null;
+        };
+        /** CaptureStatus */
+        CaptureStatus: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "cancelled" | "failed" | "stop_unknown" | "completed" | "stop_checked";
+            /** Message */
+            message: string;
+            /** Sweep Id */
+            sweep_id?: string | null;
+            /**
+             * Topology Id
+             * Format: uuid
+             */
+            topology_id: string;
+            /** Connection Id */
+            connection_id: string;
+        };
         /** Body_import_sweep_api_v1_lab_profiles__lab_id__vna_sweeps_post */
         Body_import_sweep_api_v1_lab_profiles__lab_id__vna_sweeps_post: {
             /**
@@ -4582,7 +4710,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "instrument_export" | "simulated" | "unknown";
+            source: "instrument_export" | "instrument_direct" | "simulated" | "unknown";
             /** Instrument */
             instrument: string;
             /** Reference Planes */
@@ -12398,6 +12526,168 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    recent_api_v1_lab_profiles__lab_id__vna_captures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureStatus"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_lab_profiles__lab_id__vna_captures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_v1_lab_profiles__lab_id__vna_captures__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_lab_profiles__lab_id__vna_captures__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_stopped_api_v1_lab_profiles__lab_id__vna_captures__run_id__confirm_stopped_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     history_api_v1_lab_profiles__lab_id__calibration_replacements_get: {
         parameters: {
             query: {

@@ -13,7 +13,7 @@ def verify_sweeps(page, fixture_database):
     select("当前 LabProfile", "PC06A2入口乙")
     page.get_by_role("button", name="首次校准系统").click()
     select("本次采用的接线图", "显式路径乙")
-    page.get_by_text("导入网络分析仪扫频记录（无需 F64）", exact=True).click()
+    page.get_by_text("网络分析仪扫频：直接采集或导入（无需 F64）", exact=True).click()
     select("本次测量的物理接线", "fixed-v")
     select("原始数据来源", "模拟演练")
     page.get_by_label("网络分析仪型号与设备编号").fill("软件回归用仪器")
@@ -86,3 +86,40 @@ def verify_sweeps(page, fixture_database):
     expect(page.get_by_text("1000000000 至 1020000000 Hz", exact=False)).to_be_visible()
     with sqlite3.connect(fixture_database) as db:
         assert db.execute("SELECT count(*) FROM vna_sweep_imports").fetchone()[0] == 3
+
+
+def verify_direct_capture(page):
+    panel = page.locator("details").filter(has=page.get_by_text("网络分析仪扫频：直接采集或导入（无需 F64）", exact=True)).last
+    if not panel.locator("summary").first.evaluate("node => node.parentElement.open"):
+        panel.locator("summary").first.click()
+    combo = panel.get_by_role("textbox", name="本次测量的物理接线", exact=True)
+    if "fixed-v" not in combo.input_value():
+        combo.click()
+        page.get_by_role("option").filter(has_text="fixed-v").click()
+    panel.get_by_text("从网络分析仪直接采集",exact=True).click()
+    panel.get_by_label("本次采集的校准参考面和转接件").fill("演练 · 无源线两端")
+    panel.get_by_label("本次仪器校准依据").fill("模拟双端口参考")
+    panel.get_by_label("本次已扣除的补偿",exact=False).fill("无")
+    panel.get_by_role("checkbox",name="已确认所选测段",exact=False).check()
+    mode = panel.get_by_role("textbox", name="本次采集方式")
+    mode.click()
+    page.get_by_role("option", name="已登记的 ZNA 实机").click()
+    panel.get_by_role("checkbox",name="已确认所选测段",exact=False).check()
+    panel.get_by_role("button",name="开始直接采集").click()
+    expect(panel.get_by_text("选择的采集方式与实际加载的网络分析仪不一致")).to_be_visible()
+    mode.click()
+    page.get_by_role("option", name="模拟演练",exact=True).click()
+    panel.get_by_role("checkbox",name="已确认所选测段",exact=False).check()
+    panel.get_by_role("button",name="开始直接采集").click()
+    panel.get_by_role("button",name="取消采集并等待停发").click()
+    expect(panel.get_by_text("已取消",exact=False).last).to_be_visible()
+    with page.expect_response(lambda r: r.request.method=="POST" and r.url.endswith("/vna-captures")) as started:
+        panel.get_by_role("button",name="开始直接采集").click()
+    assert started.value.status==202, started.value.text()
+    panel.get_by_role("button",name="查看本次逐频原件").click(timeout=15000)
+    expect(panel.get_by_text("模拟演练 · 待审阅 · 本记录不进入正式判定")).to_be_visible()
+    expect(panel.get_by_text("其中 3 点有相位",exact=False)).to_be_visible()
+    with page.expect_download() as dl:
+        panel.get_by_role("link",name="下载原始文件").click()
+    import json
+    assert json.loads(Path(dl.value.path()).read_bytes())["s21_sdata_reply"] == "0.5,0,0,0.5,-0.5,0"

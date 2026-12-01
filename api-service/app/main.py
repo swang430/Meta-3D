@@ -161,6 +161,8 @@ async def lifespan(app: FastAPI):
     from app.services.calibration.fixed_route_jobs import shutdown_fixed_route_jobs
     from app.services.calibration.route_batch_jobs import shutdown_route_batch_jobs
     await shutdown_route_batch_jobs()
+    from app.api.vna_capture import shutdown_vna_jobs
+    await shutdown_vna_jobs()
     await shutdown_fixed_route_jobs()
 
     from app.services.road_test.conducted_runner import shutdown_conducted_runs
@@ -307,9 +309,10 @@ from app.api import fixed_route_acquisition
 app.include_router(fixed_route_acquisition.router, prefix=settings.api_v1_prefix)
 from app.api import route_calibration
 app.include_router(route_calibration.router, prefix=settings.api_v1_prefix)
-from app.api import vna_sweep
+from app.api import vna_capture, vna_sweep
 from app.api import calibration_replacement
 app.include_router(vna_sweep.router, prefix=settings.api_v1_prefix)
+app.include_router(vna_capture.router, prefix=settings.api_v1_prefix)
 app.include_router(calibration_replacement.router, prefix=settings.api_v1_prefix)
 from app.api import route_batch
 app.include_router(route_batch.router, prefix=settings.api_v1_prefix)

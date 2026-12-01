@@ -87,6 +87,39 @@ class MockVNA(VNADriver):
             metrics={"start_freq": self._start_freq, "points": self._points}
         )
 
+    def capture_prepared_s21(self, cancelled, *, expected_model=None):
+        """仅模拟仪器应答；采集、停止和错误判定与实际仪器共用。"""
+        from app.hal.zna_s21_capture import capture_s21
+        import time
+        output_on = True
+        completion_at = None
+        replies = {
+            "*IDN?": "Rohde-Schwarz,ZNA67-4Port,SIMULATED,0", "SYST:LANG?": "SCPI",
+            "SYST:ERR?": '0,"No error"', "INIT1:CONT?": "0", "SENS1:SWE:TYPE?": "LIN",
+            "SENS1:SWE:COUN?": "1", "SENS1:SWE:POIN?": "3", "CALC1:PAR:CAT?": "'Trc1,S21'",
+            "*OPC?": "1", "STAT:QUES:INT:HARD:COND?": "0", "STAT:QUES:INT:HARD:EVEN?": "0",
+            "CALC1:DATA:STIM?": "1000000000,1100000000,1200000000",
+            "CALC1:DATA? SDAT": "0.5,0,0,0.5,-0.5,0",
+        }
+
+        def query(command):
+            if command == "*ESR?":
+                return "1" if completion_at is not None and time.monotonic() >= completion_at else "0"
+            if command == "OUTP?":
+                return "1" if output_on else "0"
+            return replies[command]
+
+        def write(command):
+            nonlocal output_on, completion_at
+            if command == "INIT1:IMM;*OPC":
+                completion_at = time.monotonic() + 1
+            elif command == "OUTP OFF":
+                output_on = False
+            elif command not in {"CALC1:PAR:SEL 'Trc1'", "FORM:DATA ASC", "INIT1:STOP"}:
+                raise ValueError(f"模拟仪器未定义此操作 {command}")
+
+        return capture_s21(query, write, cancelled, expected_model=expected_model)
+
     async def reset(self) -> bool:
         self._set_status(InstrumentStatus.READY)
         return True

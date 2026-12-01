@@ -1,3 +1,4 @@
+import { VnaDirectCapture } from './VnaDirectCapture'
 import { useState, type FormEvent } from 'react'
 import { Alert, Button, FileInput, Group, Select, Stack, Table, Text, TextInput } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -19,7 +20,7 @@ export function VnaSweepPanel({labId, graph, selectedPart}:{labId:string; graph:
   const [edge, setEdge] = useState(selectedPart.startsWith('edge:') ? selectedPart.slice(5) : '')
   const connections = graph.connections.map(e => ({value:e.id, label:
     [e.source, e.source_pin || '接头待填', '→', e.target, e.target_pin || '接头待填', '·', e.id].join(' ')}))
-  return <details><summary>导入网络分析仪扫频记录（无需 F64）</summary><Stack mt="sm">
+  return <details><summary>网络分析仪扫频：直接采集或导入（无需 F64）</summary><Stack mt="sm">
     <Select label="本次测量的物理接线" searchable data={connections} value={edge || null} onChange={v=>setEdge(v||'')}/>
     {edge && <SweepForm key={edge} labId={labId} graph={graph} edge={edge}/>}
   </Stack></details>
@@ -64,9 +65,11 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
   const differences = compare.data?.samples ?? []
   const visibleDifferences = differences.slice(0, 20)
   return <Stack>
-    <form onSubmit={submit}><Stack gap="xs">
       <Select label="仪器端口 1 到端口 2 的测量方向" value={direction} allowDeselect={false}
         onChange={v=>v&&setDirection(v)} data={[{value:'forward',label:'沿所选接线箭头'},{value:'reverse',label:'与所选接线箭头相反'}]}/>
+    {graph.id && <VnaDirectCapture labId={labId} topologyId={graph.id} revision={graph.revision} connection={edge}
+      direction={direction} openSweep={id=>{setSelected(id);setBefore('');setTarget(null);setSkip(0);void cache.invalidateQueries({queryKey:key})}}/>}
+    <form onSubmit={submit}><Stack gap="xs">
       <FileInput required label="原始扫频文件" description="两端口 .s2p，或 CSV 表头 frequency_hz,s21_db，可另加 phase_deg。" accept=".s2p,.csv" value={file} onChange={setFile}/>
       <Select label="原始数据来源" value={source} allowDeselect={false} onChange={v=>v&&setSource(v)}
         data={Object.entries(sourceNames).map(([value,label])=>({value,label}))}/>
@@ -88,7 +91,7 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
       <Button disabled={!frequency.trim()} onClick={()=>setTarget(frequency.trim())}>核对该频点</Button>
       {target!==null&&<Button variant="subtle" onClick={()=>{setFrequency('');setTarget(null)}}>返回频点概览</Button>}</Group>}
     {detail.isError&&<Alert color="red">{message(detail.error)}</Alert>}
-    {result&&<><Text>{sourceNames[result.measurement.source]} · 待审阅 · 本记录不进入正式判定</Text>
+    {result&&<><Text>{result.measurement.source === 'instrument_direct' ? '从仪器直接采集' : sourceNames[result.measurement.source]} · 待审阅 · 本记录不进入正式判定</Text>
       <Text>{result.endpoints.map(e=>e.join(' / ')).join(' → ')} · {result.start_hz} 至 {result.end_hz} Hz · 共 {result.count} 点，其中 {result.phase_count} 点有相位</Text>
       <Text size="xs">原始文件 SHA-256：{result.sha256}</Text>
       <a href={'/api/v1'+base+'/'+result.id+'/raw'} download>下载原始文件</a>

@@ -1,10 +1,13 @@
 """读取逐频的正向传输。保留有符号增益和相位；无相位或零幅度不补零。"""
 import csv
 import io
+import json
 import math
 import re
 from decimal import Decimal, DecimalException
 from pathlib import Path
+
+from app.hal.zna_s21_capture import MAX_SWEEP_POINTS
 
 MAX_BYTES = 2 * 1024 * 1024
 HZ_EXPONENT = {"hz": 0, "khz": 3, "mhz": 6, "ghz": 9}
@@ -87,8 +90,31 @@ def _csv_sweep(text, frequency_reader):
         yield frequency_reader(row[0]), _number(row[1]), _number(row[2]) if len(row) == 3 and row[2].strip() else None
 
 
+def _zna_sweep(text):
+    """ZNA User Manual 1178.6462.02-40，第 1095–1096、1102 页：频率扫频轴和 SDATa 实虚部。"""
+    replies = json.loads(text)
+    if not isinstance(replies, dict) or not all(
+        isinstance(replies.get(key), str) for key in ("frequency_hz_reply", "s21_sdata_reply")
+    ):
+        raise ValueError("缺少网络分析仪的实际频点或复数读数")
+    axis = replies["frequency_hz_reply"].split(",")
+    pairs = replies["s21_sdata_reply"].split(",")
+    if len(axis) > MAX_SWEEP_POINTS:
+        raise ValueError("仪器原件超出支持的扫频点数")
+    if len(pairs) != 2 * len(axis):
+        raise ValueError("实际频点和复数读数数量不匹配，请重新采集")
+    for index, frequency in enumerate(axis):
+        real, imag = map(_number, pairs[2 * index:2 * index + 2])
+        magnitude = math.hypot(real, imag)
+        gain = 20 * math.log10(magnitude) if magnitude else None
+        phase = math.degrees(math.atan2(imag, real)) if magnitude else None
+        yield parse_frequency(frequency), gain, phase
+
+
 def read_s21(filename: str, raw: bytes, *, legacy=False) -> list[dict]:
-    if not raw or len(raw) > MAX_BYTES:
+    # 工作台生成的原件按仪器点数核对。用户上传的 CSV、Touchstone 保留字节上限。
+    direct = filename.lower().endswith(".zna.json")
+    if not direct and (not raw or len(raw) > MAX_BYTES):
         raise ValueError("请提供不超过 2 MiB 的原始扫频文件")
     text = raw.decode("utf-8-sig")
     frequency_reader = _archived_frequency if legacy else parse_frequency
@@ -96,6 +122,8 @@ def read_s21(filename: str, raw: bytes, *, legacy=False) -> list[dict]:
     if suffix == ".s2p":
         lines = (line.split("!", 1)[0].strip() for line in text.splitlines())
         data = _touchstone((line for line in lines if line), frequency_reader)
+    elif direct:
+        data = _zna_sweep(text)
     elif suffix == ".csv":
         data = _csv_sweep(text, frequency_reader)
     else:
