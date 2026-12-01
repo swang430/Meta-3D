@@ -13,6 +13,7 @@ TestCase 还是默认 fallback, 最后都校验多方同频, 保护测试结果�
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isfinite
 from typing import Dict, List, Literal, Optional, Union
 
 from app.hal.lte_earfcn import (
@@ -213,6 +214,14 @@ class CenterFrequencyBandwidthObservation:
         )
 
 
+class F64ProjectPassband(CenterFrequencyBandwidthObservation):
+    """F64 实际中心频率和本次工程声明的可用带宽，不是输入载波的带宽。"""
+
+    @staticmethod
+    def covers(project_mhz: float, input_mhz: float) -> bool:
+        return isfinite(project_mhz) and 0 < input_mhz <= project_mhz
+
+
 @dataclass(frozen=True)
 class FrequencyMismatch:
     instrument: str
@@ -241,7 +250,7 @@ class FrequencyConsistencyResult:
             for m in self.mismatches
         ]
         return (
-            "频率不一致 — 各仪表中心 ARFCN/带宽必须跟 TestCase 一致: "
+            "频率不一致 — 请核对载波配置；单载波 F64 工程须同中心频率且带宽覆盖输入: "
             + "; ".join(parts)
         )
 
@@ -272,7 +281,7 @@ def check_frequency_consistency(
         ],
     ],
 ) -> FrequencyConsistencyResult:
-    """校验各仪表频率规范标识跟 TestCase 精确一致。
+    """校验载波身份；单载波 F64 工程带宽是可用范围，不是载波身份。
 
     Args:
         testcase: TestCase 派生的频率规范标识 (真值源)。
@@ -297,6 +306,11 @@ def check_frequency_consistency(
         if isinstance(ident, CenterFrequencyObservation):
             unverified.append(name)
             matches = ident.center_frequency_hz == expected.center_frequency_hz
+        elif isinstance(ident, F64ProjectPassband):
+            matches = (
+                ident.center_frequency_hz == expected.center_frequency_hz
+                and ident.covers(ident.bandwidth_mhz, expected.bandwidth_mhz)
+            )
         elif isinstance(ident, CenterFrequencyBandwidthObservation):
             matches = (
                 ident.center_frequency_hz == expected.center_frequency_hz

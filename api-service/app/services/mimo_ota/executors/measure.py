@@ -1979,6 +1979,26 @@ class MeasureExecutor(IStepExecutor):
         # 同一规则算进计划；缺席 / 漂移都 fail-loud，不能先触碰其它仪器再拒绝。
         ce_plan = self._channel_emulator_plan_context(context, hal, config)
 
+        from app.services.mimo_ota.frequency_consistency import F64ProjectPassband
+
+        # 当前比较的是一个输入载波；不能拿主载波带宽代替聚合信号的频谱。
+        f64_single_carrier_project = (
+            ce_plan.adapter_id == "propsim_f64"
+            and len(config.component_carriers or []) == 1
+            and resolved_asset is not None
+            and resolved_asset.asset.source_type == "vendor_file"
+        )
+        if f64_single_carrier_project and resolved_asset.declared_bandwidth_mhz is not None:
+            width = resolved_asset.declared_bandwidth_mhz
+            if not F64ProjectPassband.covers(width, pcell.bandwidth_mhz):
+                return StepExecutionResult(
+                    status=StepExecutionStatus.FAILED,
+                    error_message=(
+                        f"F64 工程声明带宽 {width:g} MHz 无法覆盖输入载波的 "
+                        f"{pcell.bandwidth_mhz:g} MHz；未启动仪器。"
+                    ),
+                )
+
         await positioner.connect()
         await base_station.connect()
         # Anything from here through the azimuth loop must be wrapped so an
@@ -2701,7 +2721,11 @@ class MeasureExecutor(IStepExecutor):
                 and runtime_vendor_frequency.runtime_bounded
                 and declared_f64_bandwidth_mhz is not None
             ):
-                f64_identity = CenterFrequencyBandwidthObservation(
+                observation_type = (
+                    F64ProjectPassband if f64_single_carrier_project
+                    else CenterFrequencyBandwidthObservation
+                )
+                f64_identity = observation_type(
                     center_frequency_hz=int(
                         round(float(f64_center_mhz) * 1_000_000)
                     ),

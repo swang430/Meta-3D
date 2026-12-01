@@ -389,6 +389,30 @@ def test_legacy_plan_keeps_vendor_project_frequency_as_fixed_identity() -> None:
     assert resolution.application_payload is None
 
 
+@pytest.mark.parametrize(
+    "project_width, center_hz, station_width, accepted",
+    [(100, 2565000000, 20, True), (20, 2565000000, 20, True),
+     (10, 2565000000, 20, False), (100, 2566000000, 20, False),
+     (100, 2565000000, 10, False)],
+)
+def test_f64_project_must_cover_lte_input_but_station_must_match(
+    project_width, center_hz, station_width, accepted,
+) -> None:
+    from app.services.mimo_ota.frequency_consistency import F64ProjectPassband
+
+    def carrier(width):
+        return ChannelFrequencyIdentity.from_lte_earfcn(
+            band="B41", dl_earfcn=40340, bandwidth_mhz=width,
+        )
+
+    observed = F64ProjectPassband(center_hz, project_width, "工程声明带宽；中心来自回读")
+    result = check_frequency_consistency(
+        carrier(20), {"BaseStation": carrier(station_width), "F64": observed},
+    )
+    assert result.consistent is accepted
+    assert result.fully_verified is accepted
+
+
 def test_runtime_center_and_asset_bandwidth_form_a_fully_verified_observation() -> None:
     expected = ChannelFrequencyIdentity.from_lte_earfcn(
         band="B2", dl_earfcn=900, bandwidth_mhz=20.0
