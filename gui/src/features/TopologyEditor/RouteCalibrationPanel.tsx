@@ -24,9 +24,9 @@ function failure(error:unknown) {
 }
 
 /** 当前选择、活动run、历史查看各有身份；后台只读轮询在离开页面后仍保留跨lab锁直到服务器终态。 */
-export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revision,graph,onSelectRoute,onRunningRoute,onBusyChange}:{
+export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revision,graph,onSelectRoute,onRunningRoute,onBusyChange,showGraphHighlight=true}:{
   labId:string;topologyId:string;mode:string;dirty:boolean;saving:boolean;revision:string;
-  graph:SwitchTopology;
+  graph:SwitchTopology;showGraphHighlight?:boolean;
   onSelectRoute:(route:RouteSelection|null)=>void;onBusyChange:(busy:boolean)=>void
   onRunningRoute:(route:RouteSelection)=>void
 }) {
@@ -154,7 +154,7 @@ export function RouteCalibrationPanel({labId,topologyId,mode,dirty,saving,revisi
       <Text size="sm" fw={600}>正常通路：{route.node_ids.join(' → ')}</Text>
       <Text size="sm">端口：{route.ports.map(row=>`${row.source_pin} → ${row.target_pin}`).join(' / ')}</Text>
       <Text size="sm">参考测量段：{route.calibration_node_ids.join(' → ')||'尚未声明参考接线'}</Text>
-      <Badge variant="light">原图完整通路已高亮 · {route.polarization}极化</Badge>
+      <Badge variant="light">{showGraphHighlight?'原图完整通路已高亮':'已选择完整通路'} · {route.polarization}极化</Badge>
     </Stack>}
     {!field&&<form onSubmit={event=>{event.preventDefault();try{
       if(!route)throw new Error('请先选择当前保存的完整路径')

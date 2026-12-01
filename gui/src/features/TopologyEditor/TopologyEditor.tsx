@@ -1,3 +1,4 @@
+import type { CalibrationEntry } from '../../components/SystemCalibration/calibrationTask'
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   ReactFlow, 
@@ -84,6 +85,7 @@ interface SwitchOption {
 interface TopologyEditorProps {
   switchCategoryId?: string;
   onOpenResources?: () => void;
+  onOpenCalibration?: (entry:CalibrationEntry)=>void;
 }
 
 const nodeTypeOptions = [
@@ -96,6 +98,7 @@ const nodeTypeOptions = [
 
 interface TopologyFlowProps {
   onOpenResources?: () => void;
+  onOpenCalibration?: (entry:CalibrationEntry)=>void;
   focused:boolean;
   onFocusChange:(value:boolean)=>void;
   topology: SwitchTopology;
@@ -110,7 +113,7 @@ interface TopologyFlowProps {
   onWriteStart: ()=>void;
 }
 
-const TopologyFlow = ({ onOpenResources,focused,onFocusChange,topology, labProfileId, conversionEpoch, libraryBusy, isLibraryBusy, onTopologyUpdated, onDirtyChange, onBusyChange, onWriteStart }: TopologyFlowProps) => {
+const TopologyFlow = ({ onOpenCalibration,onOpenResources,focused,onFocusChange,topology, labProfileId, conversionEpoch, libraryBusy, isLibraryBusy, onTopologyUpdated, onDirtyChange, onBusyChange, onWriteStart }: TopologyFlowProps) => {
   const { screenToFlowPosition, setCenter,fitView,getNodes } = useReactFlow();
   const [auxiliary,setAuxiliary]=useState(true);
   const [calibrationExpanded,setCalibrationExpanded]=useState(false);
@@ -613,6 +616,13 @@ const TopologyFlow = ({ onOpenResources,focused,onFocusChange,topology, labProfi
           <Group>
             <Button variant="default" onClick={()=>onFocusChange(!focused)}>{focused?'退出专注编辑':'专注编辑'}</Button>
             <Button variant="default" onClick={()=>setAuxiliary(value=>!value)}>{auxiliary?'收起辅助区':'展开辅助区'}</Button>
+            {onOpenCalibration&&topology.id&&topology.chamber_id&&<Button variant="light" disabled={dirty||saving||libraryBusy}
+              onClick={()=>onOpenCalibration!({labId:labProfileId,chamberId:topology.chamber_id!,draft:{
+                kind:selectedConnectionId?'maintenance':'initial',topology:topology.id!,revision:topology.revision,
+                mode:activeMode==='calibration'?topology.operating_modes.find(m=>m.id!=='calibration')?.id??'':activeMode,
+                part:selectedConnectionId?'edge:'+selectedConnectionId:''}})}>
+              {selectedConnectionId?'为选中接线准备复校':'按此接线图准备校准'}
+            </Button>}
             <Button variant="default" onClick={()=>setCalibrationExpanded(true)}>展开校准面板</Button>
             <Button disabled={editingBlocked} onClick={()=>{
               if(isWriteBlocked())return;
@@ -939,7 +949,7 @@ const TopologyFlow = ({ onOpenResources,focused,onFocusChange,topology, labProfi
 
 // ── Outer: self-contained page component ────────────────────────
 
-export const TopologyEditor = ({ switchCategoryId: initialId, onOpenResources }: TopologyEditorProps) => {
+export const TopologyEditor = ({ switchCategoryId: initialId, onOpenResources,onOpenCalibration }: TopologyEditorProps) => {
   const [focused,setFocused]=useState(false);
   const canvasFrame=useRef<HTMLDivElement>(null);
   const configurationCard=useRef<HTMLDivElement>(null);
@@ -1242,7 +1252,7 @@ export const TopologyEditor = ({ switchCategoryId: initialId, onOpenResources }:
         :topoLoading||loadedScope!==scope&&!topoError?<Center h="100%"><Loader/></Center>
         :topoError?<Center h="100%"><Alert color="red" title="拓扑加载失败">{topoError}</Alert></Center>
         :currentTopology?<ReactFlowProvider key={`${labProfileId}/${selectedSwitchId}/${currentTopology.id}`}>
-          <TopologyFlow onOpenResources={blocked?undefined:onOpenResources} focused={focused} onFocusChange={setFocused} topology={currentTopology} labProfileId={labProfileId} conversionEpoch={conversionEpoch}
+          <TopologyFlow onOpenCalibration={blocked?undefined:onOpenCalibration} onOpenResources={blocked?undefined:onOpenResources} focused={focused} onFocusChange={setFocused} topology={currentTopology} labProfileId={labProfileId} conversionEpoch={conversionEpoch}
             libraryBusy={libraryBusy||libraryUnknown} isLibraryBusy={isLibraryBusy}
             onDirtyChange={dirtyCallback} onBusyChange={busyCallback} onWriteStart={invalidateLibraryInspection}
             onTopologyUpdated={updated=>{if(liveFlow.current===flowIdentity&&updated.id===currentId.current){setTopology(updated);setLibrary(items=>items.map(item=>item.id===updated.id?updated:item))}}}/>

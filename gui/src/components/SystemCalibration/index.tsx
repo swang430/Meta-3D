@@ -3,7 +3,7 @@
  *
  * Main dashboard for system-level calibration management
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Container,
   Title,
@@ -23,6 +23,8 @@ import {
   IconFileCheck,
   IconPlus,
 } from '@tabler/icons-react';
+import { CalibrationWorkspace } from './CalibrationWorkspace';
+import type { CalibrationEntry } from './calibrationTask';
 import { CalibrationWizard } from './CalibrationWizard';
 import { CalibrationHistory } from './CalibrationHistory';
 import { CertificateViewer } from './CertificateViewer';
@@ -33,9 +35,9 @@ import { useOperationalLab } from '../../features/OperationalLab';
 // Re-export components for external use
 export { PathLossCalibrationCard };
 
-interface SystemCalibrationProps { onOpenPathCalibration: () => void }
+interface SystemCalibrationProps { onOpenPathCalibration: () => void; entry:CalibrationEntry|null; consume:()=>void }
 
-export function SystemCalibration({ onOpenPathCalibration }: SystemCalibrationProps) {
+export function SystemCalibration({ onOpenPathCalibration,entry,consume }: SystemCalibrationProps) {
   const [activeTab, setActiveTab] = useState<string | null>('dashboard');
   const [wizardOpen, setWizardOpen] = useState(false);
   const lab = useOperationalLab();
@@ -43,6 +45,11 @@ export function SystemCalibration({ onOpenPathCalibration }: SystemCalibrationPr
     : lab.error ? '当前实验室读取失败'
     : !lab.selectedLabProfileId ? '请先选择当前 LabProfile'
     : !lab.chamberId ? '当前 LabProfile 未绑定暗室' : null;
+  useEffect(() => {
+    if (entry && !lab.loading && (pathUnavailableReason || entry.labId !== lab.selectedLabProfileId || entry.chamberId !== lab.chamberId)) {
+      consume();
+    }
+  }, [entry, lab.loading, lab.selectedLabProfileId, lab.chamberId, pathUnavailableReason, consume]);
   const openPath = () => {
     if (pathUnavailableReason) return;
     setWizardOpen(false);
@@ -57,7 +64,7 @@ export function SystemCalibration({ onOpenPathCalibration }: SystemCalibrationPr
           <div>
             <Title order={2}>系统校准</Title>
             <Text size="sm" color="dimmed" mt={4}>
-              System-Level Calibration
+              按当前实验室接线确定校准范围，保存和继续本机草稿。
             </Text>
           </div>
           <Button
@@ -68,8 +75,11 @@ export function SystemCalibration({ onOpenPathCalibration }: SystemCalibrationPr
           </Button>
         </Group>
 
+        {lab.selectedLabProfileId && lab.chamberId && !pathUnavailableReason && <CalibrationWorkspace
+          key={lab.selectedLabProfileId+lab.chamberId} labId={lab.selectedLabProfileId} chamberId={lab.chamberId}
+          entry={entry?.labId===lab.selectedLabProfileId && entry.chamberId===lab.chamberId ? entry.draft : undefined} consume={consume}/>}
         <Stack gap="xs">
-          <Text size="sm">路径校准在当前实验室原射频拓扑中操作；本页不执行独立校准。</Text>
+          <Text size="sm">需要查看或修改接线时，可打开当前实验室的射频拓扑。</Text>
           {pathUnavailableReason && <Alert color="yellow">{pathUnavailableReason}</Alert>}
           <Button disabled={pathUnavailableReason !== null} onClick={openPath}>
             进入当前实验室射频拓扑

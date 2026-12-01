@@ -1,5 +1,7 @@
 # MIMO-First — First-Call Roadmap
 
+<a id="calibration-workspace-queue"></a>
+
 ### 校准工作台开发顺序（2026-12-01）
 
 以当前实验室的保存接线为依据，按下表顺序逐项开发。[设计与界面验收](plans/2026-12-01-calibration-workspace-vna-and-maintenance.md)
@@ -345,6 +347,8 @@ Meta-3D提供通用测量与追溯工具；外部负责适用性、有效参考�
 ---
 
 ## 🎯 Current Focus
+
+校准开发按[校准工作台开发顺序](#calibration-workspace-queue)逐项验收。
 
 ### RT-IMT-2030 下行四发两收（依次交付）
 
