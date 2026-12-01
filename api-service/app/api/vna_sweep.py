@@ -29,13 +29,17 @@ class Measurement(BaseModel):
     revision: int = Field(ge=0)
     connection_id: Label
     direction: Literal["forward", "reverse"]
-    source: Literal["instrument_export", "simulated", "unknown"]
+    source: Literal["instrument_export", "instrument_direct", "simulated", "unknown"]
     instrument: Label
     reference_planes: Label | None = None
     calibration_reference: Label | None = None
     applied_corrections: Label | None = None
     measured_at: AwareDatetime
     reference_ohms: float | None = Field(None, gt=0, allow_inf_nan=False)
+
+
+class ImportedMeasurement(Measurement):
+    source: Literal["instrument_export", "simulated", "unknown"]
 
 
 class SweepSummary(BaseModel):
@@ -109,17 +113,20 @@ def _summary(row, samples=None):
 def import_sweep(lab_id: UUID, topology_id: UUID, file: Annotated[UploadFile, File(), WithJsonSchema({"type":"string","format":"binary"})],
                  measurement: str = Form(..., max_length=8192), db: Session = Depends(get_db)):
     try:
-        spec = Measurement.model_validate_json(measurement)
-        chamber = resolve_current_chamber(db, lab_id)
+        spec = ImportedMeasurement.model_validate_json(measurement)
         raw = file.file.read(MAX_BYTES + 1)
         filename = PurePath((file.filename or "").replace(chr(92), "/")).name
-        samples = read_s21(filename, raw)
-        if filename.lower().endswith(".s2p"):
-            header = next(line for line in raw.decode("utf-8-sig").splitlines() if line.lstrip().startswith("#"))
-            ohms = float(header.partition("!")[0].split()[-1])
-            if spec.reference_ohms is not None and spec.reference_ohms != ohms:
-                raise ValueError("填写的阻抗与原始文件不一致")
-            spec.reference_ohms = ohms
+        if not filename.lower().endswith((".s2p", ".csv")):
+            raise ValueError("导入文件须为两端口 .s2p 或逐频 CSV")
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return save_sweep(db, lab_id, topology_id, spec, filename, raw)
+
+
+def sweep_endpoints(db, lab_id, topology_id, spec):
+    """导入和直接采集共用实际接头；采集前核一次，保存时重新加锁核对。"""
+    try:
+        chamber = resolve_current_chamber(db, lab_id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     graph = db.query(SwitchTopology).filter_by(id=topology_id, chamber_id=chamber.id).with_for_update().one_or_none()
@@ -131,6 +138,21 @@ def import_sweep(lab_id: UUID, topology_id: UUID, file: Annotated[UploadFile, Fi
     endpoints = [[edge["source"], edge["source_pin"]], [edge["target"], edge["target_pin"]]]
     if spec.direction == "reverse":
         endpoints.reverse()
+    return chamber, graph, endpoints
+
+
+def save_sweep(db, lab_id, topology_id, spec, filename, raw, *, commit=True):
+    try:
+        samples = read_s21(filename, raw)
+        if filename.lower().endswith(".s2p"):
+            header = next(line for line in raw.decode("utf-8-sig").splitlines() if line.lstrip().startswith("#"))
+            ohms = float(header.partition("!")[0].split()[-1])
+            if spec.reference_ohms is not None and spec.reference_ohms != ohms:
+                raise ValueError("填写的阻抗与原始文件不一致")
+            spec.reference_ohms = ohms
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    chamber, graph, endpoints = sweep_endpoints(db, lab_id, topology_id, spec)
     signature = sha256(raw).hexdigest()
     measured = dict(measurement=spec.model_dump(mode="json"), chamber_id=str(chamber.id), endpoints=endpoints)
     identity = json.dumps([str(lab_id), str(topology_id), filename, signature, measured], sort_keys=True)
@@ -149,7 +171,9 @@ def import_sweep(lab_id: UUID, topology_id: UUID, file: Annotated[UploadFile, Fi
                    connection_id=spec.connection_id, filename=filename, sha256=signature, raw=raw, details=details)
     db.add(row)
     try:
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
     except IntegrityError:
         db.rollback()
         existing = db.get(VnaSweep, identifier)
@@ -200,7 +224,7 @@ def view_sweep(lab_id: UUID, sweep_id: UUID, frequency_hz: Decimal | None = Depe
         chamber = None
     if not graph or not chamber or chamber.id != graph.chamber_id or graph.revision != row.revision:
         notes.append("接线或暗室已变更，只能按原接头回放历史测量。")
-    if record["source"] != "instrument_export":
+    if record["source"] not in ("instrument_export", "instrument_direct"):
         notes.append("来源为模拟或待核对，只能用于查看和演练。")
     if not record["reference_planes"] or not record["calibration_reference"] or not record["applied_corrections"]:
         notes.append("校准参考面、参考件记录或已扣除的补偿尚未填全。")
@@ -234,6 +258,8 @@ def compare(lab_id: UUID, sweep_id: UUID, before_id: UUID,
                        ("calibration_reference", "校准依据"), ("applied_corrections", "已扣除补偿"),
                        ("source", "测量来源"), ("reference_ohms", "参考阻抗")):
         a, b = (detail["measurement"].get(key) for detail in (left, right))
+        if key == "source" and {a, b} == {"instrument_export", "instrument_direct"}:
+            continue  # 可审阅同一仪器的导出与直接读回，其他条件仍须逐项一致。
         if not a or a != b or (key == "source" and a == "unknown"):
             raise HTTPException(422, f"两次测量的{label}缺失或不一致，暂不能对照。")
     return {"samples": compare_sweeps(_saved_samples(old), _saved_samples(new), frequency_hz),

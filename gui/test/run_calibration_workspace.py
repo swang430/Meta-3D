@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from playwright.sync_api import sync_playwright, expect
-from vna_sweep_workflow import verify_sweeps
+from vna_sweep_workflow import verify_sweeps, verify_direct_capture
 from calibration_replacement_workflow import seed_replacement_graph, verify_replacement
 from run_vrt_cdl import API, GUI, local_service
 
@@ -85,12 +85,13 @@ def main():
                 verify(page, url)
                 verify_sweeps(page, directory / "browser.sqlite")
                 verify_replacement(page)
+                verify_direct_capture(page)
             except Exception:
                 print(page.locator("body").inner_text()[-8000:])
                 raise
             finally:
                 browser.close()
-    print("通过：首次校准、局部复校、刷新继续、从射频拓扑带入接线，以及无仪器绑定实验室的导入、逐频回读、原件下载和新旧曲线比较；专用线、共用馈线、参考线及未知映射的范围预览和换件登记。")
+    print("通过：首次校准、局部复校、刷新继续、从射频拓扑带入接线，以及无仪器绑定实验室的导入、逐频回读、原件下载和新旧曲线比较；专用线、共用馈线、参考线及未知映射的范围预览和换件登记；从换件复校直接采集、拒绝模式错配、取消、逐频查看和原件下载。")
 
 
 if __name__ == "__main__":
