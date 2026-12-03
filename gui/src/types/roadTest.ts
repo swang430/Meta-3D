@@ -1040,6 +1040,7 @@ export interface ConductedTestSettings {
   playback_seconds?: number | null
 }
 export interface ConductedSelection {
+  device_configuration_key?: string | null
   use_lab_wiring?: true | null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
   road_project?: {source_sha256: string; version: string} | null
@@ -1143,6 +1144,7 @@ export interface ExecutionReport {
 
 
 export interface OtaSelection {
+  device_configuration_key?: string | null
   calibration_id?: string|null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
   standard_station_id?: string | null

@@ -58,6 +58,7 @@ class Selection(BaseModel):
     test_settings: ConductedTestSettings | None = None
     channel_reference: TestChannelReference | None = None
     road_project: RoadProjectReference | None = None
+    device_configuration_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     use_lab_wiring: Literal[True] | None = None
 
 
@@ -299,14 +300,15 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
 _PENDING_CALIBRATION = "逐端口传导校准待核对：请先完成八路接线核对。"
 
 
-def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None):
+def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None):
     """核对真实设备所需的已登记证据；此处不取得控制权。"""
     scd = asset.payload["scd_config"]
     working_point = vendor_scd_frequency_identity(scd, allow_legacy_nr=True)
-    evidence = {"center_frequency_hz": working_point.center_frequency_hz,
+    center_hz = device_carrier_hz if device_carrier_hz is not None else working_point.center_frequency_hz
+    evidence = {"center_frequency_hz": center_hz,
                 "bandwidth_mhz": working_point.bandwidth_mhz}
     reasons = []
-    if frequency_mhz is not None and frequency_mhz * 1e6 != working_point.center_frequency_hz:
+    if frequency_mhz is not None and frequency_mhz * 1e6 != center_hz:
         reasons.append("场景指定的中心频率与工程工作点不一致。")
     if scope is not None and scope.get("tx_power_dbm") is None:
         reasons.append("需要唯一的基站小区功率工作点，物理端口功率另从现场读数核对。")
@@ -323,7 +325,7 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
         evidence["base_station_connection_id"] = station.instrument_connection_id
         if station.execution_mode != "real" or not station.instrument_connection_id or station.status not in ("configured", "not_applicable"):
             reasons.append("该实验室未绑定可用于此次执行的真实基站。")
-    scope = {**(scope or {}), "center_frequency_hz": working_point.center_frequency_hz,
+    scope = {**(scope or {}), "center_frequency_hz": center_hz,
              "bandwidth_mhz": working_point.bandwidth_mhz,
              "base_station_binding_digest": evidence.get("base_station_binding_digest")}
     calibration = (applicability(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
@@ -402,7 +404,17 @@ def project_selection_entries(db, selection, lab, topology, scenario_sha256, sce
 
 
 def resolve(db: Session, selection: Selection, *, playback_files=None):
+    from app.services.road_test.prepared_device import device_for_test, select_registered_device
+    lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
+    reasons = []
+    device_carrier_hz = None
+    try:
+        selection = select_registered_device(db, selection, lab, "conducted")
+    except (TypeError, KeyError, ValueError) as exc:
+        reasons.append(f"设备工程配置无法核对：{exc}")
     ids = selection.model_dump(mode="json")
+    if selection.device_configuration_key is None:
+        ids.pop("device_configuration_key")
     if selection.channel_reference is None:
         ids.pop("channel_reference")
     if selection.road_project is None:
@@ -417,12 +429,10 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         raise HTTPException(404, "所选场景不存在。")
     scenario_snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
     scenario_sha256 = scenario_digest(scenario_snapshot)
-    reasons = []
     pending = []
     network, frequency = resolve_network(selection, scenario, reasons)
     if selection.direction != "downlink":
         reasons.append("当前仅有下行四发二收的准备流程。")
-    lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
     if not lab or not lab.is_active:
         reasons.append("请选择已启用的实验室。")
     record = db.get(Topology, selection.topology_id) if selection.topology_id else None
@@ -449,7 +459,15 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     if not explicit_wiring:
         ids.pop("use_lab_wiring", None)
     try:
-        if explicit_wiring:
+        if selection.device_configuration_key:
+            pin, ref, device_carrier_hz = device_for_test(db, selection, lab, "conducted", scenario_snapshot)
+            if ref:
+                selection = selection.model_copy(update={"road_project":ref})
+                ids["road_project"] = ref.model_dump(mode="json")
+            if device_carrier_hz is not None:
+                frequency = check_asset_frequency(frequency, device_carrier_hz / 1e6, reasons)
+            candidates = [pin]
+        elif explicit_wiring:
             scoped = matching_registrations(candidates, scenario_snapshot, scenario_sha256)
             candidates = project_selection_entries(db, selection, lab, topology, scenario_sha256, scenario.version)
             current = candidates[0]
@@ -564,7 +582,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                 evidence, blockers = real_preflight(db, get_hal_service(), lab, asset, network,
                                                     calibration_id=selection.calibration_id, scope=scope, mapping=mapping,
                                                     duration_s=scenario.route.duration_s, scenario_snapshot=scenario_snapshot,
-                                                    frequency_mhz=frequency)
+                                                    frequency_mhz=frequency,device_carrier_hz=device_carrier_hz)
                 if frequency is None:
                     frequency = evidence["center_frequency_hz"] / 1e6
                 binding["real_preflight"] = evidence

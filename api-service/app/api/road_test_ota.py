@@ -41,6 +41,7 @@ class Selection(BaseModel):
     direction: str = 'downlink'
     channel_reference: TestChannelReference | None = None
     road_project: RoadProjectReference | None = None
+    device_configuration_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     calibration_id: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     standard_station_id: str | None = None
     target_field_v_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
@@ -106,9 +107,17 @@ def manifest_asset(registration, playback_files, playback_clock):
 
 
 def resolve(db, selection, *, playback_files=None, generation_id=None, preview=False):
+    from app.services.road_test.prepared_device import device_for_test, select_registered_device
+    lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
+    reasons = []
+    device_carrier_hz = None
+    try:
+        selection = select_registered_device(db, selection, lab, "ota")
+    except (TypeError, KeyError, ValueError) as exc:
+        reasons.append(f"设备工程配置无法核对：{exc}")
     ids = selection.model_dump(mode='json')
     freeze_settings(ids, selection.test_settings)
-    for key in ("calibration_id", "road_project", "target_field_v_m", "standard_station_id", "channel_reference"):
+    for key in ("device_configuration_key", "calibration_id", "road_project", "target_field_v_m", "standard_station_id", "channel_reference"):
         if ids[key] is None:
             ids.pop(key)
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
@@ -117,9 +126,7 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
     snapshot = scenario.model_dump(mode='json', exclude={'created_at','updated_at'})
     digest = scenario_digest(snapshot)
     pending = []
-    reasons = []
     network, frequency = resolve_network(selection, scenario, reasons)
-    lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
     chamber = db.get(ChamberConfiguration, selection.chamber_id) if selection.chamber_id else None
     if not lab or not lab.is_active:
         reasons.append('请选择已启用的实验室。')
@@ -159,6 +166,12 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
         if not candidates and lab and selection.chamber_id:
             reasons.append("所选模拟清单与该实验室的文件摘要或场景登记不匹配，请更换清单或核对登记。")
     try:
+        if selection.device_configuration_key:
+            pin, ref, device_carrier_hz = device_for_test(db, selection, lab, "ota", snapshot)
+            if ref:
+                selection = selection.model_copy(update={"road_project":ref})
+                ids["road_project"] = ref.model_dump(mode="json")
+            candidates = [pin]
         candidates = registrations_for_project(selection.road_project, "ota", candidates)
     except (OSError, KeyError, ValueError, BadZipFile) as exc:
         candidates = []
@@ -231,7 +244,8 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
                     and selected.payload["smu_project_truth"]["sha256"] == reg.get("sha256")):
                 asset = dict(id=str(selected.id), name=selected.name, instrument_path=selected.associated_file_path,
                              sha256=reg["sha256"], mock_only=False, kind="vendor_file", links=[])
-                frequency = check_asset_frequency(frequency, selected.center_frequency_hz / 1e6, reasons)
+                carrier = device_carrier_hz if device_carrier_hz is not None else selected.center_frequency_hz
+                frequency = check_asset_frequency(frequency, carrier / 1e6, reasons)
             else:
                 reasons.append("OTA 设备工程尚未取得与登记一致的 .smu 文件摘要。")
             reasons.append('真实 OTA 执行仍待暗室场、功率和安全停机现场验收。')
@@ -255,7 +269,7 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
                 if not p:
                     raise ValueError('映射中的探头不属于本次暗室或未启用。')
                 position = row['position']
-                if set(position)!={'azimuth','elevation','radius'} or any(type(v) not in (float,int) or not math.isfinite(v) for v in position.values()) or not (0<=position['azimuth']<360 and -90<=position['elevation']<=90 and position['radius']>0) or position!=p.position:
+                if set(position)!={'azimuth','elevation','radius'} or any(type(v) not in (float,int) or not math.isfinite(v) for v in position.values()) or not (0<=position['azimuth']<=360 and -90<=position['elevation']<=90 and position['radius']>0) or position!=p.position:
                     raise ValueError('探头位置缺失、无效或与暗室登记不符。')
                 if row['polarization'] not in ('H','V') or row['polarization']!=p.polarization:
                     raise ValueError('探头极化与暗室登记不一致。')
@@ -269,6 +283,8 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
         calibration=reg.get('calibration') if isinstance(reg.get('calibration'),dict) else None
         try:
             c=calibration
+            if c is None:
+                raise ValueError('本次场景和暗室接线尚无适用的 OTA 校准记录，请核对测试区、频率和带宽。')
             expiry=datetime.fromisoformat(c['valid_until'])
             # 频段名称只确定频率范围，不能证明本次中心频率。
             if type(frequency) not in (int, float) or not math.isfinite(frequency) or frequency <= 0:
@@ -308,7 +324,8 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
     if frequency is not None:
         ids["operating_frequency_mhz"] = frequency
     if playback:
-        playback.update(start_s=0, duration_s=playback["full_duration_s"])
+        if "full_duration_s" in playback:
+            playback.update(start_s=0, duration_s=playback["full_duration_s"])
         ids["playback"] = playback
     if pending:
         ids["pending_checks"] = pending

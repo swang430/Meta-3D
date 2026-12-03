@@ -28,6 +28,36 @@ def configuration_key(lab_id, mode, entry):
                             entry.get("asset_id"), entry.get("sha256")])
 
 
+def returned_devices(db,errors):
+    """列出具备可追溯构建回执的设备登记，仅作为候选，启动时再次核对。"""
+    from app.models.lab_profile import LabProfile
+    labs = {str(lab.id): lab for lab in db.query(LabProfile).filter_by(is_active=True)}
+    for row in db.query(DeviceProjectOrigin):
+        record = row.record or {}
+        if not isinstance(record,dict) or not isinstance(record.get("lab_id"),str):
+            errors.append(f"设备配置 {row.configuration_key[:12]} 的来源记录损坏，请核对构建回执。")
+            continue
+        lab = labs.get(record.get("lab_id"))
+        mode = record.get("mode")
+        entry = record.get("entry")
+        if not lab or "result" not in record:
+            continue
+        try:
+            from app.services.road_test.propsim_return import BuildResult
+            result = BuildResult.model_validate(record["result"])
+            if result.asset_sha256 != record.get("asset_sha256"):
+                raise ValueError("设备文件与回执不一致")
+            if (not isinstance(entry,dict) or mode not in ("conducted","ota")
+                    or str(UUID(entry["asset_id"])) != record.get("asset_id") or entry["sha256"] != record.get("asset_sha256")
+                    or entry.get("source_sha256") != record.get("source_sha256") or entry.get("road_project_version") != record.get("version")
+                    or configuration_key(lab.id,mode,entry)!=row.configuration_key):
+                raise ValueError("构建配置不一致")
+        except (KeyError,TypeError,ValueError,AttributeError):
+            errors.append(f"设备配置 {row.configuration_key[:12]} 缺少一致的工程和接线记录，请核对构建回执。")
+            continue
+        yield lab, mode, entry
+
+
 def catalog(db, registrations, channels, scenes, errors):
     files = {row["id"]: row for row in channels if row["kind"] == "smu" and row.get("sha256")}
     versions = defaultdict(list)
@@ -93,7 +123,7 @@ def catalog(db, registrations, channels, scenes, errors):
             mode=mode, configuration_id=config_id, configuration_name=names[(mode, config_id)],
             asset_id=asset["id"], asset_name=asset["name"], asset_sha256=asset["sha256"],
             instrument_connection_id=asset.get("instrument_connection_id"),
-            center_mhz=asset.get("center_mhz"), bandwidth_mhz=asset.get("bandwidth_mhz"),
+            center_mhz=((scene["carrier_hz"] / 1e6 if available else None) if saved.get("result") else asset.get("center_mhz")), bandwidth_mhz=asset.get("bandwidth_mhz"),
             source_sha256=scene["source_sha256"] if scene else source, version=version,
             project_name=scene["name"] if scene else None,
             source_available=available,

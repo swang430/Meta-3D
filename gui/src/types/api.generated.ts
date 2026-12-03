@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/api/v1/road-test/propsim-build/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive */
+        post: operations["receive_api_v1_road_test_propsim_build_return_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/propsim-build/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download */
+        post: operations["download_api_v1_road_test_propsim_build_download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/propsim-build/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_v1_road_test_propsim_build_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/road-test/device-project-origins": {
         parameters: {
             query?: never;
@@ -4663,6 +4714,80 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Dependency */
+        Dependency: {
+            /** File */
+            file: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /** BuildReturn */
+        BuildReturn: {
+            scope: components["schemas"]["BuildScope"];
+            /** Handoff Sha256 */
+            handoff_sha256: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            result: components["schemas"]["BuildResult"];
+        };
+        /** BuildResult */
+        BuildResult: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "built";
+            /** Handoff Sha256 */
+            handoff_sha256: string;
+            /** Asset Sha256 */
+            asset_sha256: string;
+            /** Evidence */
+            evidence: string;
+            /**
+             * Dependencies Complete
+             * @constant
+             */
+            dependencies_complete: true;
+            /** Dependencies */
+            dependencies: components["schemas"]["Dependency"][];
+        };
+        /** PinnedBuildScope */
+        PinnedBuildScope: {
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Version */
+            version: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Topology Id */
+            topology_id?: string | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number;
+            /** Handoff Sha256 */
+            handoff_sha256: string;
+        };
+        /** BuildScope */
+        BuildScope: {
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Version */
+            version: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Topology Id */
+            topology_id?: string | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number;
+        };
         /**
          * DeviceBuildRecord
          * @description 用于建立来源关系的既有构建记录；不改变模拟或真机启动条件。
@@ -5691,6 +5816,8 @@ export interface components {
             test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Device Configuration Key */
+            device_configuration_key?: string | null;
             /** Use Lab Wiring */
             use_lab_wiring?: true | null;
             /** Pending Checks */
@@ -11816,6 +11943,8 @@ export interface components {
             direction: string;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Device Configuration Key */
+            device_configuration_key?: string | null;
             /** Calibration Id */
             calibration_id?: string | null;
             /** Standard Station Id */
@@ -12155,6 +12284,8 @@ export interface components {
             direction: string;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Device Configuration Key */
+            device_configuration_key?: string | null;
             /** Calibration Id */
             calibration_id?: string | null;
             /** Standard Station Id */
@@ -12301,6 +12432,8 @@ export interface components {
             test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Device Configuration Key */
+            device_configuration_key?: string | null;
             /** Use Lab Wiring */
             use_lab_wiring?: true | null;
         };
@@ -12617,6 +12750,103 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    receive_api_v1_road_test_propsim_build_return_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildReturn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_api_v1_road_test_propsim_build_download_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinnedBuildScope"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v1_road_test_propsim_build_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildScope"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     register_device_project_origin_api_v1_road_test_device_project_origins_post: {
         parameters: {
             query?: never;
