@@ -1657,24 +1657,22 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
                          f"下行{'传导' if mode == 'conducted' else 'OTA'} · {len(project['tx_ports'])} 发 {len(project['rx_ports'])} 收 · {project['source_frames']} 帧 · {project['project_id'][:8]}",
                          modes=[mode], project=project,
                          reason="已保存的工程文件缺失。" if project.get("available") is False else None))
+    configurations = catalog(db, device_registrations, rows, saved, read_errors)
     if scenario_id:
         from app.services.road_test.run_settings import check_downlink_band
         scenario = get_scenario_by_id(scenario_id) or _get_custom_scenario(db, scenario_id)
         if not scenario:
             raise HTTPException(404, "所选场景不存在，请重新选择。")
-        for row in rows:
-            if row["kind"] != "smu":
-                continue
+        for row in [*(r for r in rows if r["kind"] == "smu"), *configurations]:
             notes = []
             check_downlink_band(scenario.network, row["center_mhz"], notes)
-            if isinstance(row["band"], str) and row["band"].casefold() != scenario.network.band.casefold():
+            if isinstance(row.get("band"), str) and row["band"].casefold() != scenario.network.band.casefold():
                 notes.append(f"工程登记频段 {row['band']}，场景预设 {scenario.network.band}。")
             bandwidth = row["bandwidth_mhz"]
             if bandwidth and bandwidth != scenario.network.bandwidth_mhz:
                 notes.append(f"工程带宽 {bandwidth:g} MHz，场景预设 {scenario.network.bandwidth_mhz:g} MHz。")
             row["network_notes"] = notes
     url = db.get_bind().url
-    configurations = catalog(db, device_registrations, rows, saved, read_errors)
     return dict(channels=rows, device_configurations=configurations, directory=str(root), read_errors=read_errors,
                 database=f"{url.get_backend_name()} · {url.host or '本机'} · {url.database or '内存'}")
 

@@ -11,7 +11,8 @@ from vrt_cdl_workflow import select
 def build_in_browser(page, scene, lab_name, asset, vendor_file, dependency, temporary):
     ota = scene["mode"] == "ota"
     print("浏览器正在核对", scene["mode"], flush=True)
-    select(page, page, "测试信道", re.compile(scene["project_id"][:8]))
+    if scene["project_id"][:8] not in page.get_by_role("textbox",name="测试信道",exact=True).input_value():
+        select(page, page, "测试信道", re.compile(scene["project_id"][:8]))
     if "Highway High Speed" not in page.get_by_role("textbox", name="本次测试场景", exact=True).input_value():
         select(page, page, "本次测试场景", re.compile("Highway High Speed"))
     select(page, page, "实验室", lab_name)

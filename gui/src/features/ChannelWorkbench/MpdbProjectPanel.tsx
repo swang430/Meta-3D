@@ -1,3 +1,4 @@
+import type { Choice } from '../../components/VirtualRoadTest/TestChannelPicker'
 import { DeviceProjectLinks } from '../../components/VirtualRoadTest/DeviceProjectLinks'
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
@@ -23,7 +24,7 @@ import type { components } from '../../types/api.generated'
 type Project = ReturnType<typeof readProject> & { description: string }
 const root = '/channel-assets/mpdb-projects'
 
-export function MpdbProjectPanel() {
+export function MpdbProjectPanel({onPrepare}:{onPrepare?:(choice:Choice)=>void}={}) {
   const [file, setFile] = useState<File | null>(null)
   const [source, setSource] = useState<components['schemas']['ImportedSource'] | null>(null)
   const [method, setMethod] = useState<string | null>(null)
@@ -163,7 +164,7 @@ export function MpdbProjectPanel() {
             { value: 'ota', label: '空口（OTA）' },
           ]}
         />
-        {source?.source_sha256 && <DeviceProjectLinks key={source.source_sha256+mode} source={source.source_sha256} mode={mode}/>}
+        {source?.source_sha256 && <DeviceProjectLinks onPrepare={onPrepare} key={source.source_sha256+mode} source={source.source_sha256} mode={mode}/>}
         {timing && <Text>发射端口 {timing.tx_ports.join('、')}；接收端口 {timing.rx_ports.join('、')}</Text>}
         {mode === 'conducted' ? (
           <>

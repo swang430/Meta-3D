@@ -36,17 +36,18 @@ const CATEGORIES: { value: ScenarioCategory; label: string }[] = [
 ]
 
 interface ScenarioLibraryProps {
+  initialChoice?:Choice|null
   onViewHistory: import('./index').SceneHistoryLink
 }
 
-export default function ScenarioLibrary({ onViewHistory }: ScenarioLibraryProps) {
+export default function ScenarioLibrary({ onViewHistory,initialChoice }: ScenarioLibraryProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<ScenarioCategory | null>(null)
   const [selectedSource, setSelectedSource] = useState<'standard' | 'custom' | null>(null)
   const [createDialogOpened, setCreateDialogOpened] = useState(false)
 
-  const [showPicker, setShowPicker] = useState(false)
-  const [choice, setChoice] = useState<Choice>({mode:'conducted', scenarioId:null, id:null})
+  const [showPicker, setShowPicker] = useState(!!initialChoice)
+  const [choice, setChoice] = useState<Choice>(initialChoice ?? {mode:'conducted', scenarioId:null, id:null})
   const picker = useRef<HTMLDivElement>(null)
 
   // 获取场景列表

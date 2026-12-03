@@ -140,8 +140,8 @@ def serve(root, port):
         ]
         db.add(connection)
         db.flush()
-        for mode in ("conducted", "ota"):
-            file = root / "vendor" / (mode + ".smu")
+        for file in sorted((root / "vendor").glob("*.smu")):
+            mode = file.stem
             data = file.read_bytes()
             path = "D:\\回归专用\\" + file.name
             asset = ChannelAsset(
@@ -218,7 +218,7 @@ def exercise(page, url, mpdb_zip, root, scenes):
             expect(page.get_by_role("button", name="核对本次空口设备工程")).to_be_visible(timeout=30000)
 
 
-def main():
+def main(workflow=exercise):
     parser = argparse.ArgumentParser()
     parser.add_argument("mpdb_zip", type=Path)
     parser.add_argument("conducted", type=Path)
@@ -304,6 +304,9 @@ def main():
             (root / "vendor" / (mode + ".smu")).write_text(
                 "\n".join(lines) + "\n", encoding="utf-8"
             )
+        if workflow is not exercise:
+            original = (root / "vendor" / "conducted.smu").read_bytes()
+            (root / "vendor" / "另一份传导.smu").write_bytes(original + ";隔离工程第二份".encode())
         (root / "vendor" / "模拟配套文件.bin").write_bytes(b"simulation evidence only")
         env = {
             **os.environ,
@@ -347,7 +350,7 @@ def main():
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel="chrome")
             try:
-                exercise(browser.new_page(), url, args.mpdb_zip, root, scenes)
+                workflow(browser.new_page(), url, args.mpdb_zip, root, scenes)
             finally:
                 browser.close()
     print(

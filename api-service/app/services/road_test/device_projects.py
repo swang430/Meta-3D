@@ -123,6 +123,7 @@ def catalog(db, registrations, channels, scenes, errors):
             mode=mode, configuration_id=config_id, configuration_name=names[(mode, config_id)],
             asset_id=asset["id"], asset_name=asset["name"], asset_sha256=asset["sha256"],
             instrument_connection_id=asset.get("instrument_connection_id"),
+            band=asset.get("band") if mode == "conducted" else None,
             center_mhz=((scene["carrier_hz"] / 1e6 if available else None) if saved.get("result") else asset.get("center_mhz")), bandwidth_mhz=asset.get("bandwidth_mhz"),
             source_sha256=scene["source_sha256"] if scene else source, version=version,
             project_name=scene["name"] if scene else None,

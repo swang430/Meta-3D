@@ -100,7 +100,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         {!id && <Button variant="subtle" disabled={save.isPending} onClick={onClose}>更换测试信道</Button>}
       </Group>}
       {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
-        disabled={!!id || save.isPending || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
+        disabled={!!id || save.isPending || !!selection.device_configuration_key || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => setSelection(previous => ({ ...previous, [field]: value, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
       {!id && mode === "real" && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}

@@ -96,7 +96,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
         {!id && <Button variant="subtle" disabled={save.isPending} onClick={onClose}>更换测试信道</Button>}
       </Group>}
       {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
-        disabled={!!id || save.isPending || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
+        disabled={!!id || save.isPending || !!selection.device_configuration_key || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => { save.reset(); setSelection(previous => field === 'lab_profile_id'
           ? { ...previous, lab_profile_id: value, calibration_id:null, chamber_id: null, asset_id: lockChannel ? previous.asset_id : null }

@@ -3,6 +3,7 @@ import { Alert, Button, FileInput, Group, NumberInput, Select, Stack, Text } fro
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import client from '../../api/client'
+import type { Choice } from "./TestChannelPicker"
 import type { Scene } from './ProjectPreparation'
 import { useTestChannelLibrary } from './useTestChannelLibrary'
 
@@ -20,7 +21,7 @@ async function issue(error:unknown) {
   return error instanceof Error ? error.message : '无法完成操作，请重试。'
 }
 
-export function PropsimBuildPanel({scene,lab,onReturned}: {scene:Scene;lab:string;onReturned?:()=>void}) {
+export function PropsimBuildPanel({scene,lab,onReturned,onPrepare}: {scene:Scene;lab:string;onReturned?:()=>void;onPrepare?:(choice:Choice)=>void}) {
   const [topology,setTopology] = useState<string|null>(null)
   const [bandwidth,setBandwidth] = useState<string|number>('')
   const [assetId,setAsset] = useState<string|null>(null)
@@ -80,7 +81,8 @@ export function PropsimBuildPanel({scene,lab,onReturned}: {scene:Scene;lab:strin
           data={(library.data?.channels ?? []).filter(x=>x.kind==='smu'&&x.sha256).map(x=>({value:x.id,label:x.name+' · '+x.sha256?.slice(0,12)}))}/>
         <FileInput label="PROPSIM 构建结果与配套文件清单" accept=".json" value={receipt} onChange={setReceipt}/>
         <Group><Button disabled={busy || !receipt || !assetId} onClick={()=>back.mutate()}>核对并登记构建结果</Button></Group>
-        {back.isSuccess && <Text>已登记设备文件与配套文件，当前工程可返回准备测试。</Text>}
+        {back.isSuccess && <><Text>已登记设备文件与配套文件，当前工程可返回准备测试。</Text>
+          {onPrepare && <Button onClick={()=>onPrepare({id:'smu:'+back.data.asset_id+':'+back.data.asset_sha256,mode:scene.mode,scenarioId:null,configurationKey:back.data.configuration_key,sourceVersion:scene.version})}>用刚登记的设备工程准备测试</Button>}</>}
       </Stack></details>
     </>}
   </Stack></details>
