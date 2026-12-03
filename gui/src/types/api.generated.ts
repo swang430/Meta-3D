@@ -5816,6 +5816,8 @@ export interface components {
             test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Device Configuration Key */
+            device_configuration_key?: string | null;
             /** Use Lab Wiring */
             use_lab_wiring?: true | null;
             /** Pending Checks */
@@ -11941,6 +11943,8 @@ export interface components {
             direction: string;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Device Configuration Key */
+            device_configuration_key?: string | null;
             /** Calibration Id */
             calibration_id?: string | null;
             /** Standard Station Id */
@@ -12280,6 +12284,8 @@ export interface components {
             direction: string;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Device Configuration Key */
+            device_configuration_key?: string | null;
             /** Calibration Id */
             calibration_id?: string | null;
             /** Standard Station Id */
@@ -12426,6 +12432,8 @@ export interface components {
             test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
             road_project?: components["schemas"]["RoadProjectReference"] | null;
+            /** Device Configuration Key */
+            device_configuration_key?: string | null;
             /** Use Lab Wiring */
             use_lab_wiring?: true | null;
         };

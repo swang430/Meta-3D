@@ -1725,7 +1725,21 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
         except (ValueError, OSError, KeyError, BadZipFile) as exc:
             reasons.append(f"无法确认已登记工程：{exc}")
         else:
+            from app.services.road_test.device_projects import configuration_key, returned_devices
             entries = ota.registrations(lab) if is_ota else conducted._registrations(lab)
+            receipts = {}
+            for owner, mode, entry in returned_devices(db, reasons):
+                if (owner.id == lab.id and mode == record["mode"] and
+                        entry["source_sha256"] == source and entry["road_project_version"] == version):
+                    receipts[configuration_key(lab.id, mode, entry)] = entry
+            if receipts and not scenario_id:
+                reasons.append("已找到本实验室的设备工程。请选择本次测试场景，以核对准备条件。")
+            if scenario_id and (is_ota or playback_mode != "simulated"):
+                # 新回执只证明设备文件和实验室接线，场景与校准仍由准备流程核对。
+                entries = [e for e in entries if configuration_key(lab.id, record["mode"], e) not in receipts]
+                entries.extend({**e, "scenario_id": scenario_id, "device_configuration_key": key,
+                                "channel_reference": {"kind": "smu", "sha256": e["sha256"]}}
+                               for key, e in receipts.items())
             if record.get("source_kind") == "standard_cdl_conducted" or content.get("source_kind") == "standard_cdl_conducted":
                 try:
                     entries = standard_port_wiring(record, content, directory, manifest_digest, entries)
@@ -1741,7 +1755,7 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                 else:
                     sources = [(asset_id, {"kind":"smu", "sha256":digest})
                                for asset_id, digest in conducted.device_projects(db, version)]
-                    if not sources:
+                    if not sources and not receipts:
                         reasons.append("尚无可追溯到此版本的下行 .smu 设备工程。请核对设备文件的扫描摘要和实际构建来源，再登记二者的对应关系。")
                 for topology_id in candidates:
                     topology = db.get(conducted.Topology, UUID(topology_id))
@@ -1749,10 +1763,16 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                         name = topology.name if topology else topology_id
                         reasons.append(f"实验室接线方案 {name} 已停用或删除，请选择并确认现用接线。")
                         continue
-                    for asset_id, channel in sources:
+                    choices = [(entry["asset_id"], {"kind":"smu", "sha256":entry["sha256"]}, key)
+                               for key, entry in receipts.items()
+                               if playback_mode == "real" and entry["topology_id"] == topology_id]
+                    returned_files = {(aid, channel["sha256"]) for aid, channel, _ in choices}
+                    choices.extend((aid, channel, None) for aid, channel in sources
+                                   if (aid, channel["sha256"]) not in returned_files)
+                    for asset_id, channel, key in choices:
                         selection = conducted.Selection(scenario_id=scenario_id, lab_profile_id=lab.id,
                             topology_id=topology.id, asset_id=asset_id, road_project={"source_sha256":source,"version":version},
-                            channel_reference=channel, use_lab_wiring=True)
+                            channel_reference=channel, device_configuration_key=key, use_lab_wiring=True)
                         try:
                             state = conducted.resolve(db, selection)
                         except (ValueError, HTTPException) as exc:

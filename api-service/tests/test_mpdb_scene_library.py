@@ -172,6 +172,8 @@ def test_project_conditions_distinguish_port_limit_lab_and_missing_calibration(t
     assert any('四发两收' in r for r in check['reasons'])
     lab = SimpleNamespace(id=uuid4(), is_active=True, extra_metadata={'vrt_conducted':[
         dict(road_project_version=version, scenario_id='fixture', asset_id=str(uuid4()))]})
+    # 此例只登记旧实验室接线；新构建回执的两种模式由浏览器工作流覆盖。
+    monkeypatch.setattr("app.services.road_test.device_projects.returned_devices", lambda db, errors: ())
     db = SimpleNamespace(get=lambda *args:lab)
     record['tx_ports'] = [0,1,2,3]
     (folder/'scene.json').write_text(json.dumps(record))

@@ -58,7 +58,7 @@ export function ProjectPreparation({scene, initiallyExpanded=false, scenarioId, 
     queryFn:async () => (await client.get<{labs:{id:string;name:string}[]}>('/road-test/'+backend+'/options')).data})
   const check = useQuery({queryKey:['project-conditions',scene.source_sha256,scene.version,lab,scenarioId,playbackMode],enabled:expanded,
     queryFn:async () => (await client.get<Conditions>('/road-test/project-capabilities/'+scene.source_sha256+'/'+scene.version,
-      {params:{lab_id:lab || undefined, scenario_id:matchProject ? scenarioId : undefined, playback_mode:matchProject ? playbackMode : undefined}})).data})
+      {params:{lab_id:lab || undefined, scenario_id:scenarioId || undefined, playback_mode:matchProject ? playbackMode : undefined}})).data})
   const registrations = check.data?.registrations.filter(r=>!scenarioId || r.scenario_id===scenarioId)
   const error = check.error || options.error
   return <Stack gap="xs">
@@ -81,7 +81,7 @@ export function ProjectPreparation({scene, initiallyExpanded=false, scenarioId, 
         <Alert color="orange">本实验室的工程登记属于其他场景。请更换测试场景，或核对本场景的工程登记。</Alert>}
       {matchProject && (registrations?.length ?? 0)>1 && <Text>有多种配置可选，请按接线方案和播放文件选择本次配置。</Text>}
       {registrations?.map((r,i)=><Stack key={i} gap={2}><Text>{r.name} · {r.asset_kind} · {r.ready?'准备检查已通过':'待核对'}</Text>
-        <Button variant="light" onClick={()=>configure({...r.selection, road_project: {source_sha256:scene.source_sha256,version:scene.version}})}>{scene.mode === 'conducted'?'配置本次传导测试':'配置本次空口模拟测试'}</Button>
+        <Button variant="light" onClick={()=>configure({...r.selection, road_project: {source_sha256:scene.source_sha256,version:scene.version}})}>{scene.mode === 'conducted'?'配置本次传导测试':r.selection.channel_reference?.kind==='smu'?'核对本次空口设备工程':'配置本次空口模拟测试'}</Button>
         {r.reasons.map(reason=><Text key={reason}>{reason}</Text>)}</Stack>)}
       <Text size="sm">数字孪生使用独立的软件仿真配置。</Text>
     </>}

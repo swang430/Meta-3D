@@ -12,7 +12,7 @@ def build_in_browser(page, scene, lab_name, asset, vendor_file, dependency, temp
     ota = scene["mode"] == "ota"
     print("浏览器正在核对", scene["mode"], flush=True)
     select(page, page, "测试信道", re.compile(scene["project_id"][:8]))
-    if not ota:
+    if "Highway High Speed" not in page.get_by_role("textbox", name="本次测试场景", exact=True).input_value():
         select(page, page, "本次测试场景", re.compile("Highway High Speed"))
     select(page, page, "实验室", lab_name)
     panel = page.get_by_text("为所选实验室准备 PROPSIM 构建资料", exact=True).locator(

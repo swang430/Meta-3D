@@ -174,7 +174,7 @@ def exercise(page, url, mpdb_zip, root, scenes):
         "response",
         lambda r: (
             print("回登记", r.status, r.text()[:280], flush=True)
-            if r.url.endswith("/propsim-build/return")
+            if r.url.endswith("/propsim-build/return") or "/project-capabilities/" in r.url
             else None
         ),
     )
@@ -207,6 +207,15 @@ def exercise(page, url, mpdb_zip, root, scenes):
             root / "vendor" / "模拟配套文件.bin",
             root,
         )
+        if mode == "conducted":
+            with page.expect_response(lambda r: "/project-capabilities/" in r.url and "playback_mode=real" in r.url) as checked:
+                page.locator("label").get_by_text("真机播放", exact=True).click()
+            rows = checked.value.json()["registrations"]
+            assert len(rows) == 1 and rows[0]["selection"]["channel_reference"]["kind"] == "smu", checked.value.text()
+            assert rows[0]["selection"]["device_configuration_key"] and not rows[0]["ready"]
+            expect(page.get_by_role("button", name="配置本次传导测试")).to_be_visible()
+        else:
+            expect(page.get_by_role("button", name="核对本次空口设备工程")).to_be_visible(timeout=30000)
 
 
 def main():

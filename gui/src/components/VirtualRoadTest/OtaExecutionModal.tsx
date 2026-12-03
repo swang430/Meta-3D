@@ -77,7 +77,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, channel_reference:snapshot.channel_reference, road_project:snapshot.road_project, test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m, standard_station_id:snapshot.standard_station_id, calibration_id:snapshot.calibration_id })
+      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, road_project:snapshot.road_project, test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m, standard_station_id:snapshot.standard_station_id, calibration_id:snapshot.calibration_id })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
