@@ -148,7 +148,6 @@ def verified_waveform(record):
 def check_build_wiring(db, lab, mode, entry, manifest):
     from app.api import road_test_conducted as conducted
     from app.hal.propsim_f64 import RealPropsimF64Driver
-    from app.models.probe import Probe
 
     if mode == "conducted":
         request = conducted.LabWiringRequest(lab_profile_id=lab.id,topology_id=entry.get("topology_id"))
@@ -168,29 +167,29 @@ def check_build_wiring(db, lab, mode, entry, manifest):
     chamber = db.get(ChamberConfiguration, lab.chamber_config_id)
     if chamber is None:
         raise ValueError("实验室绑定的暗室配置不存在。")
-    from app.services.mpdb_chamber import chamber_geometry
+    from app.services.mpdb_chamber import chamber_geometry_with_probes
     field = "mpdb_ota_wiring_design" if geom.get("geometry_source")=="chamber_wiring_design" else "mpdb_ota_installation"
     installation = (lab.extra_metadata or {}).get(field)
     if not isinstance(installation,dict) or installation.get("lab_profile_id") != str(lab.id):
         raise ValueError("实验室缺少与波形对应的发射和探头安装登记。")
-    current = chamber_geometry(db,manifest["header"]["carrier_hz"]/1e6,manifest["tx_ports"],installation)
+    current, probes = chamber_geometry_with_probes(db,manifest["header"]["carrier_hz"]/1e6,manifest["tx_ports"],installation)
     for key in ("tx_inputs","input_wiring","probe_azimuth_zenith_deg","probe_connections","fit_points_m","check_points_m"):
         if not geom.get(key) or current.get(key) != geom[key]:
             raise ValueError("当前实验室的发射接线、探头、极化或测试区与波形生成时不一致。")
     expected = {}
     for feed in geom["probe_connections"]:
-        azimuth,zenith = geom["probe_azimuth_zenith_deg"][feed["index"]]
         for pol in ("theta","phi"):
             f = feed["feeds"][pol]
             if not f.get("ce_port") or f["probe_uuid"] in expected:
                 raise ValueError("波形中的探头编号重复或输出口缺失。")
-            expected[f["probe_uuid"]] = (f["polarization"], int(RealPropsimF64Driver._ce_port_to_output_num(f["ce_port"])),
-                                          {"azimuth":azimuth,"elevation":90-zenith,"radius":feed["radius_m"]})
+            expected[f["probe_uuid"]] = (f["polarization"], int(RealPropsimF64Driver._ce_port_to_output_num(f["ce_port"])))
+
     rows = entry.get("probe_mapping") or []
     actual = {r["probe_id"]:(r["polarization"],r["output_port"],r["position"]) for r in rows}
-    probes = db.query(Probe).filter_by(chamber_config_id=lab.chamber_config_id,is_active=True).all()
     live = {str(p.id):(p.polarization,p.channel_port,p.position) for p in probes}
-    if not expected or len(actual)!=len(rows) or live != expected or actual != expected:
+    # chamber_geometry 已按生成时的坐标规则核过波形。设备登记与实装直接比较原始坐标。
+    live_feeds = {key: (pol, port) for key, (pol, port, _) in live.items()}
+    if not expected or len(actual)!=len(rows) or actual != live or live_feeds != expected:
         raise ValueError("设备登记、已启用探头与波形的探头位置、极化或输出接线不一致。")
 
 

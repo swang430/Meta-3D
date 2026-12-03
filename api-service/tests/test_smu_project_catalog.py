@@ -50,7 +50,7 @@ def test_link_requires_same_scanned_file_and_saved_waveforms(client, monkeypatch
     from app.models.chamber import ChamberConfiguration
     source, smu = "a"*64,"d"*64
     lab_id,chamber_id = uuid4(),uuid4()
-    position = dict(azimuth=0,elevation=0,radius=4)
+    position = dict(azimuth=0,elevation=12.3,radius=4)
     feeds = {}
     mapping = []
     probes = []
@@ -60,7 +60,7 @@ def test_link_requires_same_scanned_file_and_saved_waveforms(client, monkeypatch
                             chamber_config_id=chamber_id,polarization=pol,channel_port=port))
         feeds[basis] = dict(probe_uuid=str(probe_id),ce_port=f"B{port}",polarization=pol)
         mapping.append(dict(probe_id=str(probe_id),output_port=port,position=position,polarization=pol))
-    geometry=dict(lab_profile_id=str(lab_id),chamber_id=str(chamber_id),probe_azimuth_zenith_deg=[[0,90]],
+    geometry=dict(lab_profile_id=str(lab_id),chamber_id=str(chamber_id),probe_azimuth_zenith_deg=[[0,90-position["elevation"]]],
                   probe_connections=[dict(index=0,radius_m=4,feeds=feeds)])
     geometry.update(geometry_source="chamber_wiring_design",tx_inputs={"0":"in1"},input_wiring={"in1":{
         "id":"input","source":"基站","source_pin":"DL1","target":"F64","target_pin":"in1"}},

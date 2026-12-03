@@ -19,6 +19,12 @@ def _finite(value):
 
 
 def chamber_geometry(db, frequency_mhz, tx_ports, installation=None):
+    geometry, _ = chamber_geometry_with_probes(db, frequency_mhz, tx_ports, installation)
+    return geometry
+
+
+def chamber_geometry_with_probes(db, frequency_mhz, tx_ports, installation=None):
+    """返回几何和参与本次核对的探头，使登记与波形用同一次实装读取。"""
     try:
         lab_id = (installation or {}).get("lab_profile_id")
         lab = resolve_lab_profile(db, UUID(str(lab_id)) if lab_id else None)
@@ -32,7 +38,7 @@ def chamber_geometry(db, frequency_mhz, tx_ports, installation=None):
         design = (lab.extra_metadata or {}).get("mpdb_ota_wiring_design")
         if not design or installation != design or design["chamber_id"] != str(chamber.id):
             raise ValueError("所选接线设计与当前实验室登记不一致")
-        return design_geometry(chamber, probes, design, tx_ports, frequency_mhz)
+        return design_geometry(chamber, probes, design, tx_ports, frequency_mhz), probes
     disconnected = sorted(p.probe_number for p in probes if p.is_connected is not True)
     if disconnected:
         raise ValueError(f"{chamber.name} 的启用探头尚未确认连接：" + "、".join(map(str, disconnected)))
@@ -45,7 +51,7 @@ def chamber_geometry(db, frequency_mhz, tx_ports, installation=None):
     if topology is None:
         raise ValueError("缺少当前实验室的射频拓扑")
     snapshot["input_wiring"] = input_wiring(topology)
-    return assemble_geometry(chamber, probes, installation, snapshot, tx_ports)
+    return assemble_geometry(chamber, probes, installation, snapshot, tx_ports), probes
 
 
 def design_geometry(chamber, probes, design, tx_ports, frequency_mhz):
