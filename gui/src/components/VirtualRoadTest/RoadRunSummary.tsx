@@ -21,10 +21,10 @@ export function RoadRunSummary({ snapshot }: {
         <Text>每路 {playback.response_count} 个响应，更新率 {playback.rate_hz} Hz。{playback.model_settings.power_reference}。</Text>
       </> : <Text>工程登记的源帧数 {playback?.source_frames == null ? '未知' : playback.source_frames + ' 帧'}</Text>}
     </>}
+    {(settings?.terminal_protocol || preset?.network?.terminal_protocol) && <Text>终端协议说明 {settings?.terminal_protocol || preset?.network?.terminal_protocol}</Text>}
     {preset?.network && <Text>本次网络 {settings?.expected_network ?? preset.network.type} · {settings?.band ?? preset.network.band} · {settings?.bandwidth_mhz ?? preset.network.bandwidth_mhz} MHz</Text>}
     {settings?.center_frequency_mhz != null && <Text>本次申请中心频率 {settings.center_frequency_mhz} MHz</Text>}
     <Text>核对用中心频率 {snapshot.operating_frequency_mhz == null ? '未登记' : snapshot.operating_frequency_mhz + ' MHz'}</Text>
-    {settings?.terminal_protocol && <Text>本次登记的终端协议 {settings.terminal_protocol}</Text>}
     <Text>业务目标 {describeTraffic(traffic)}</Text>
     {targets?.map((target, index) => <Text key={index}>指标目标 {target.kpi_type} · {target.target_value} {target.unit}
       {target.percentile != null && ' · 第 ' + target.percentile + ' 百分位'}

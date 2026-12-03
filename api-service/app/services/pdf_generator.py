@@ -1379,7 +1379,8 @@ class PDFGenerator:
             playback = setup.get("playback") or {}
             preset = setup.get("scenario_snapshot") or {}
             settings = setup.get("test_settings") or {}
-            network = {**(preset.get("network") or {}), **network_overrides(settings)}
+            network = preset.get("network") or {}
+            network = {**network, **network_overrides(settings, network)}
             if settings.get("center_frequency_mhz") is not None:
                 details.append(f"本次申请中心频率 {settings['center_frequency_mhz']} MHz")
             if setup.get("ready") is False:
@@ -1409,8 +1410,9 @@ class PDFGenerator:
             if network:
                 details.append(f"本次网络 {network.get('type') or '未知'}，频段 {network.get('band') or '未知'}，"
                                f"带宽 {network.get('bandwidth_mhz', '未知')} MHz")
-            if settings.get("terminal_protocol"):
-                details.append(f"本次登记的终端协议 {settings['terminal_protocol']}")
+            terminal = settings.get("terminal_protocol") or (network or {}).get("terminal_protocol")
+            if terminal:
+                details.append(f"本次登记的终端协议 {terminal}")
             if traffic:
                 details.append(f"业务目标 {traffic.get('type') or '未知'}，方向 {traffic.get('direction') or '未知'}")
                 if traffic.get("data_rate_mbps") is not None:

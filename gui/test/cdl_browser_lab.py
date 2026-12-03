@@ -48,6 +48,13 @@ def main():
                           extra_metadata={"vrt_ota":[registration]}))
         db.add(ChannelAsset(name="浏览器 CDL-C", source_type="standard_3gpp", allowed_targets=["asc_baked"],
                             payload={"cdl_model_name":"UMa CDL-C NLOS"}))
+        db.add(ChannelAsset(name="回归未扫描的传导工程", source_type="vendor_file",
+            associated_file_path=r"D:\User Emulations\rt2565-conducted.smu", center_frequency_hz=2565e6,
+            bandwidth_mhz=100, allowed_targets=["vendor_file"], payload={"scd_config":{"band":"n41","mimo":"4x2"}}))
+        db.add(LabProfile(name="回归传导实验室", extra_metadata={"vrt_conducted":[{
+            "kind":"asc_manifest", "direction":"downlink", "asset_id":"66359398-1a6d-41db-8940-cfa8103ff28d",
+            "sha256":"a"*64, "name":"回归传导模拟清单",
+        }]}))
         db.commit()
         scene = get_scenario_by_id("3gpp-uma-handover-001").model_dump()
         scene["name"] = "校准复用道路"

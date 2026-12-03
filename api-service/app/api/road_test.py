@@ -69,8 +69,8 @@ from app.services.road_test.measurement_evidence import real_driver_pair, throug
 from app.services.road_test import twin_playback
 from app.services.road_test.vrt_execution_service import _utcnow
 from app.services.road_test.vrt_service import vrt_service
-from app.services.road_test.scenario_reference import scenario_digest
-from app.services.road_test.run_settings import band_duplex, network_overrides
+from app.services.road_test.scenario_reference import scene_revision, scenario_digest
+from app.services.road_test.run_settings import network_overrides
 from app.services.road_test.network_topology_service import network_topology_service
 from app.services.road_test.vrt_execution_service import vrt_execution_service
 
@@ -298,7 +298,7 @@ async def get_scenario(scenario_id: str, response: Response, db: Session = Depen
     """
     scenario = get_scenario_by_id(scenario_id) or _get_custom_scenario(db, scenario_id)
     if scenario:
-        response.headers["ETag"] = '"' + scenario_digest(scenario.model_dump(mode="json")) + '"'
+        response.headers["ETag"] = scene_revision(scenario)
         return scenario
     raise HTTPException(status_code=404, detail=f"Scenario '{scenario_id}' not found")
 
@@ -357,7 +357,7 @@ async def update_scenario(
                 {table.id: table.id, table.updated_at: table.updated_at}, synchronize_session=False)
         db.refresh(existing_tc, with_for_update=True)
         existing_scenario = vrt_service.vrt_test_case_to_scenario(existing_tc)
-        if if_match and if_match != '"' + scenario_digest(existing_scenario.model_dump(mode="json")) + '"':
+        if if_match and if_match != scene_revision(existing_scenario):
             raise HTTPException(412, "场景在编辑期间已更新，请重新打开后核对。")
         if (scenario_update.route and scenario_update.route.type == "generated" and not scenario_update.route.waypoints
                 and (existing_scenario.route.type != "generated" or existing_scenario.route.waypoints)):
@@ -386,6 +386,8 @@ async def update_scenario(
     # Standard scenario: create a custom copy with the updates applied.
     standard_scenario = get_scenario_by_id(scenario_id)
     if standard_scenario:
+        if if_match and if_match != scene_revision(standard_scenario):
+            raise HTTPException(412, "内置场景已更新，请重新打开后核对。")
         scenario_data = standard_scenario.model_dump()
         scenario_data["source"] = ScenarioSource.CUSTOM
         update_data = scenario_update.model_dump(exclude_unset=True)
@@ -580,6 +582,14 @@ async def list_executions(
         scenario_name = get_attr_or_item(scenario, "name", row.scenario_id or "")
         summaries.append(vrt_execution_service.to_summary(row, scenario_name))
     return summaries
+
+
+@router.post("/scenarios/{scenario_id}/digital-twin/prepare")
+def prepare_twin(scenario_id: str, config: dict, db: Session = Depends(get_db)):
+    scenario = get_scenario_by_id(scenario_id) or _get_custom_scenario(db, scenario_id)
+    if scenario is None:
+        raise HTTPException(404, "所选场景不存在。")
+    return twin_playback.freeze(scenario, config)
 
 
 @router.post("/executions", response_model=TestExecution, status_code=201)
@@ -1182,12 +1192,7 @@ async def _generate_execution_report(execution_id: str, db: Session) -> Executio
             net = get_attr_or_item(scenario, 'network')
             setup = row.vrt_conducted_setup if row.mode == "conducted" else row.vrt_ota_setup if row.mode == "ota" else None
             if isinstance(net, dict) and setup:
-                overrides = network_overrides(setup.get("test_settings") or {})
-                if (overrides.get("type", net.get("type")) != net.get("type")
-                        or overrides.get("band", net.get("band")).upper() != net.get("band", "").upper()):
-                    duplex = band_duplex(overrides.get("type", net.get("type")), overrides.get("band", net.get("band", "")))
-                    net = {**net, "duplex_mode": duplex, "scs_khz": None}
-                net = {**net, **overrides}
+                net = {**net, **network_overrides(setup.get("test_settings") or {}, net)}
             if net:
                 network_info = NetworkInfo(
                     type=str(get_attr_or_item(net, 'type', '')),

@@ -81,7 +81,7 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh, onPre
   })
 
   const [choosingMode, setChoosingMode] = useState(false)
-  const [testMode, setTestMode] = useState<TestMode>(TestMode.CONDUCTED)
+  const [nextMode, setNextMode] = useState<TestMode | null>(null)
 
 
   const handleViewDetails = () => {
@@ -208,7 +208,7 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh, onPre
             flex={1}
             variant="light"
             leftSection={<IconPlayerPlay size={16} />}
-            onClick={() => setChoosingMode(true)}
+            onClick={() => { setNextMode(null); setChoosingMode(true) }}
           >
             准备测试
           </Button>
@@ -224,13 +224,19 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh, onPre
       </Stack>
 
       <Button variant="subtle" onClick={() => onViewHistory(scenario)}>查看使用此场景的执行</Button>
-      <Modal opened={choosingMode} onClose={() => setChoosingMode(false)} title={scenario.name + ' · 选择测试方式'}>
+      <Modal opened={choosingMode} onClose={() => setChoosingMode(false)}
+        returnFocus={nextMode === null}
+        onExitTransitionEnd={() => {
+          const mode = nextMode
+          if (mode === TestMode.CONDUCTED || mode === TestMode.OTA) onPrepare(mode)
+          if (mode === TestMode.DIGITAL_TWIN) {
+            setExecutionModalOpened(true)
+          }
+        }} title={scenario.name + ' · 选择测试方式'}>
         <Stack>{[[TestMode.CONDUCTED, '传导测试'], [TestMode.OTA, '辐射测试（模拟硬件）'], [TestMode.DIGITAL_TWIN, '数字孪生（软件模拟）']].map(([mode, label]) =>
           <Button key={mode} onClick={() => {
-            setTestMode(mode as TestMode)
+            setNextMode(mode as TestMode)
             setChoosingMode(false)
-            if (mode === TestMode.CONDUCTED || mode === TestMode.OTA) onPrepare(mode)
-            else setExecutionModalOpened(true)
           }}>{label}</Button>)}</Stack>
       </Modal>
       {executionModalOpened && <TestExecutionModal
@@ -239,9 +245,9 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh, onPre
         scenario={scenario}
         onViewExecution={id => {
           setExecutionModalOpened(false)
-          onViewHistory(scenario, { id, mode: testMode })
+          onViewHistory(scenario, { id, mode: TestMode.DIGITAL_TWIN })
         }}
-        testMode={testMode}
+        testMode={TestMode.DIGITAL_TWIN}
       />}
 
       {/* Scenario Detail Modal */}

@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import UUID
 from zipfile import BadZipFile
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
+from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
     ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
     manifest_frequency, resolve_network,
@@ -32,6 +33,7 @@ router = APIRouter(prefix='/road-test/ota', tags=['Virtual Road Test'])
 
 
 class Selection(BaseModel):
+    scene_edits: SceneEdits | None = None
     test_settings: ConductedTestSettings | None = None
     model_config = ConfigDict(extra='forbid')
     scenario_id: str = Field(min_length=1)
@@ -123,6 +125,7 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
     if not scenario:
         raise HTTPException(404, '所选场景不存在。')
+    scenario = apply_scene_edits(scenario, selection.scene_edits, ids)
     snapshot = scenario.model_dump(mode='json', exclude={'created_at','updated_at'})
     digest = scenario_digest(snapshot)
     pending = []

@@ -51,19 +51,28 @@ def band_duplex(protocol, band):
     return "未核验"
 
 
-def network_overrides(settings):
+def network_overrides(settings, preset):
     """一次测试的网络参数可覆盖场景预设；不存在的值沿用原预设。"""
-    return {key: settings[field] for key, field in (
+    overrides = {key: settings[field] for key, field in (
         ("type", "expected_network"), ("band", "band"), ("bandwidth_mhz", "bandwidth_mhz"),
     ) if settings.get(field) is not None}
+    protocol = overrides.get("type", preset.get("type"))
+    band = overrides.get("band", preset.get("band") or "")
+    if protocol != preset.get("type") or band.upper() != (preset.get("band") or "").upper():
+        overrides["duplex_mode"] = band_duplex(protocol, band)
+        overrides["scs_khz"] = None  # 快速切换制式或频段时没有选择新的子载波间隔。
+    return overrides
 
 
 def resolve_network(selection, scenario, reasons):
     settings = selection.test_settings
     network = scenario.network
     if settings:
-        network = network.model_copy(update=network_overrides(settings.model_dump()))
+        network = network.model_copy(update=network_overrides(settings.model_dump(), network.model_dump()))
     requested = settings.center_frequency_mhz if settings else None
+    legacy = scenario.step_configuration.network_config if scenario.step_configuration else None
+    if requested is None:
+        requested = getattr(legacy, "frequency_mhz", None)
     if selection.road_project:
         from app.api.mpdb_projects import _scene_library
         ref = selection.road_project
@@ -82,8 +91,7 @@ def resolve_network(selection, scenario, reasons):
         if requested is not None and not same_frequency(requested, carrier):
             reasons.append("本次中心频率与道路工程载频不一致。")
         return network, carrier
-    legacy = scenario.step_configuration.network_config if scenario.step_configuration else None
-    return network, requested if requested is not None else getattr(legacy, "frequency_mhz", None)
+    return network, requested
 
 
 def manifest_frequency(manifest):
@@ -109,6 +117,10 @@ def check_asset_frequency(frequency, asset_mhz, reasons):
 
 
 def check_downlink_band(network, frequency, reasons):
+    declared = getattr(network, "duplex_mode", None)
+    expected = band_duplex(network.type, network.band)
+    if declared and expected != "未核验" and declared != expected:
+        reasons.append(f"频段 {network.band} 使用 {expected}，本次设置为 {declared}。请修改双工方式或频段。")
     if network.type == NetworkType.NR_5G:
         entry = NR_DOWNLINK.get(network.band.strip().upper())
         if entry is None:

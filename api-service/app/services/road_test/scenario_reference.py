@@ -8,8 +8,16 @@ def scenario_digest(snapshot):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def scene_revision(scenario):
+    # 内置场景的时间戳在加载时生成。自定义场景保留数据库版本检查。
+    omitted = {"created_at", "updated_at"} if scenario.source == "standard" else set()
+    return '"' + scenario_digest(scenario.model_dump(mode="json", exclude=omitted)) + '"'
+
+
 def _operating_fields(snapshot):
     fields = {k: v for k, v in snapshot.items() if k not in {"description", "name", "version", "kpi_definitions"}}
+    if isinstance(fields.get("network"), dict):
+        fields["network"] = {k:v for k,v in fields["network"].items() if k != "terminal_protocol"}
     steps = fields.get("step_configuration")
     if isinstance(steps, dict):
         # 场景第一次增加门限时，模型也会序列化其余未配置的步骤为 null。
