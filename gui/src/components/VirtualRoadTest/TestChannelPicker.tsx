@@ -77,21 +77,22 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
   const scene = project && 'version' in project ? project : undefined
   const scenarios = useQuery({queryKey:['scenarios', null, null], queryFn:() => fetchScenarios()})
   const scenario = scenarios.data?.find(s => s.id === scenarioId)
-  const archive = useMutation({mutationFn:async () => {
-    if (!project) throw new Error('请选择 MPDB 工程')
-    return (await client.post<Scene>(`/channel-assets/mpdb-projects/${project.source_id}/${project.project_id}/scene`, {name:name.trim()})).data
-  }, onSuccess:async saved => {
+  const archive = useMutation({mutationFn:async ({project, name}: {project:Project; name:string; selection:Choice}) => {
+    return (await client.post<Scene>(`/channel-assets/mpdb-projects/${project.source_id}/${project.project_id}/scene`, {name})).data
+  }, onSuccess:async (saved, {selection}) => {
     await cache.invalidateQueries({queryKey:['vrt-test-channels']})
-    setId('mpdb:' + saved.source_sha256 + '/' + saved.version)
+    change(current => current === selection
+      ? {...current, id:'mpdb:' + saved.source_sha256 + '/' + saved.version, configurationKey:undefined, sourceVersion:undefined}
+      : current)
   }})
   const error = channels.error || scenarios.error || archive.error
   const ready = channels.data?.channels.filter(c=>!limitations(c,mode).length) ?? []
-  const groups = Object.entries(kinds).map(([kind, label]) => {
-    const items = (channels.data?.channels || []).filter(c => c.kind === kind).map(c => ({value:keyOf(c), label:c.project ? projectOption(c.name,c.project) : c.kind==='manifest' ? c.name+' · '+modes[c.modes[0]]+' · '+c.sha256?.slice(0,8) : c.name}))
+  const groupChannels = (channels: Channel[]) => Object.entries(kinds).map(([kind, label]) => {
+    const items = channels.filter(c => c.kind === kind).map(c => ({value:keyOf(c), label:c.project ? projectOption(c.name,c.project) : c.kind==='manifest' ? c.name+' · '+modes[c.modes[0]]+' · '+c.sha256?.slice(0,8) : c.name}))
     return {group:label + '（' + items.length + '）', items}
   })
-  const readyKeys = new Set(ready.map(keyOf))
-  const options = readyOnly ? groups.map(group=>({...group,items:group.items.filter(item=>readyKeys.has(item.value))})) : groups
+  const groups = groupChannels(channels.data?.channels ?? [])
+  const options = readyOnly ? groupChannels(ready) : groups
   const issues = selected ? limitations(selected,mode) : []
   const history = (executionId:string, sceneId:string, sceneName:string) => onViewHistory({id:sceneId,name:sceneName},{id:executionId,mode})
   return <Paper withBorder p="md"><Stack gap="sm">
@@ -130,13 +131,14 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
           channelInput.current?.focus()
           channelInput.current?.click()
         }}>{id ? '改选' : '选择'}可准备的{modes[mode]}信道</Button>
+      : channels.data.read_errors.length ? <Text>已读取的信道中没有可准备项。请展开“工程读取位置”查看读取失败的原因。</Text>
       : <Text>当前没有可准备的{modes[mode]}信道。请到信道工作台生成相应模式的信道工程，或在“厂商文件”扫描并同步已有设备工程。</Text>)}
     {!choice.configurationKey && mode==='conducted' && selected?.kind==='smu' && selected.sha256 && selected.mimo?.toLowerCase()==='4x2' &&
       (scenarioId ? <ConductedWiring key={selected.id+selected.sha256+scenarioId} scenarioId={scenarioId} assetId={selected.id} sha256={selected.sha256}/>
         : <Text size="sm">接线登记待核对：请先选择本次测试场景。</Text>)}
     {selected && !issues.length && (project ? (scene ? (scene.mode === 'conducted' && !scenarioId ? <Text>请选择本次测试场景，再核对实验室接线。</Text> : <ProjectPreparation onPrepare={prepare} key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/>) : <>
       <TextInput label="场景版本名称" value={name} onChange={e=>setName(e.currentTarget.value)}/>
-      <Button disabled={!name.trim()} loading={archive.isPending} onClick={()=>archive.mutate()}>保存版本并准备测试</Button>
+      <Button disabled={!name.trim()} loading={archive.isPending} onClick={()=>archive.mutate({selection:choice, project, name:name.trim()})}>保存版本并准备测试</Button>
     </>) : <>
       <Button disabled={!scenario || !canPrepare} onClick={()=>setOpen(true)}>用此信道准备测试</Button>
       {open && scenario && canPrepare && (mode === 'ota'
