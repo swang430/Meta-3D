@@ -81,14 +81,18 @@ async def _stop_devices(channel, station):
 
 def _stage_waveforms(directory, links, destination):
     """只复制本次清单列出的文件，对驱动将读取的副本重新验算。"""
-    for link in links:
-        name = link["file"]
-        staged = Path(destination) / name
-        shutil.copyfile(Path(directory) / name, staged)
-        with staged.open("rb") as source:
-            digest = hashlib.file_digest(source, "sha256").hexdigest()
-        if digest != link["sha256"]:
-            raise ValueError(f"加载前文件 {name} 的内容与已保存的摘要不一致。")
+    from app.services.road_test.road_project import waveform_files
+    with waveform_files(directory) as files:
+        for link in links:
+            name = link["file"]
+            staged = Path(destination) / name
+            with (files / name).open("rb") as source, staged.open("wb") as target:
+                shutil.copyfileobj(source, target)
+            with staged.open("rb") as source:
+                digest = hashlib.file_digest(source, "sha256").hexdigest()
+            if digest != link["sha256"]:
+                raise ValueError(f"加载前文件 {name} 的内容与已保存的摘要不一致。")
+
 
 
 @asynccontextmanager

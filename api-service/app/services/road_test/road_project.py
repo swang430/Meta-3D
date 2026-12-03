@@ -1,4 +1,7 @@
 """核对已入库的道路场景版本及本次实际解析到的播放资产。"""
+from contextlib import contextmanager
+from pathlib import Path
+from zipfile import Path as ArchivePath
 import hashlib
 import json
 import math
@@ -6,6 +9,16 @@ from typing import Literal
 from zipfile import ZipFile
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+@contextmanager
+def waveform_files(location):
+    """已保存工程从原包逐项读取，旧模拟清单仍从原登记目录读取。"""
+    if isinstance(location, Path) and location.name == "project.zip":
+        with ZipFile(location) as archive:
+            yield ArchivePath(archive)
+    else:
+        yield Path(location)
 
 
 class TestChannelReference(BaseModel):

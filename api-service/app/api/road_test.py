@@ -8,7 +8,7 @@ from fastapi import Response, Header, APIRouter, HTTPException, Query, WebSocket
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from typing import List, Optional, Any
+from typing import List, Optional, Any, Literal
 import logging
 import json
 from uuid import UUID
@@ -1658,7 +1658,8 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
 
 @router.get("/project-capabilities/{source}/{version}")
 def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = None,
-                         db: Session = Depends(get_db)):
+                         db: Session = Depends(get_db), scenario_id: str | None = None,
+                         playback_mode: Literal["simulated", "real"] | None = None):
     """按已保存的工程版本核对测试条件，不创建设备会话或执行记录。"""
     import hashlib
     import re
@@ -1708,6 +1709,42 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                 except (KeyError, ValueError, TypeError) as exc:
                     entries = []
                     reasons.append(f"标准传导工程无法核对：{exc}")
+            if not is_ota and scenario_id and playback_mode:
+                if playback_mode == "real" and record.get("source_kind") == "standard_cdl_conducted":
+                    return dict(mode="conducted", reasons=["此标准传导工程只有模拟波形。真机请选择已核验的设备工程。"], registrations=[])
+                candidates = conducted.lab_wirings(lab)
+                if playback_mode == "simulated":
+                    sources = [(record["project_id"], {"kind":"asc_manifest", "sha256":manifest_digest})]
+                else:
+                    sources = [(asset_id, {"kind":"smu", "sha256":digest})
+                               for asset_id, digest in conducted.device_projects(db, version)]
+                    if not sources:
+                        reasons.append("尚无可追溯到此版本的下行 .smu 设备工程。请核对设备文件的扫描摘要和实际构建来源，再登记二者的对应关系。")
+                for topology_id in candidates:
+                    topology = db.get(conducted.Topology, UUID(topology_id))
+                    if not topology or not topology.is_active:
+                        name = topology.name if topology else topology_id
+                        reasons.append(f"实验室接线方案 {name} 已停用或删除，请选择并确认现用接线。")
+                        continue
+                    for asset_id, channel in sources:
+                        selection = conducted.Selection(scenario_id=scenario_id, lab_profile_id=lab.id,
+                            topology_id=topology.id, asset_id=asset_id, road_project={"source_sha256":source,"version":version},
+                            channel_reference=channel, use_lab_wiring=True)
+                        try:
+                            state = conducted.resolve(db, selection)
+                        except (ValueError, HTTPException) as exc:
+                            reasons.append(str(getattr(exc, "detail", exc)))
+                            continue
+                        registrations.append(dict(selection=selection.model_dump(mode="json", exclude_none=True),
+                            scenario_id=scenario_id, name=topology.name, asset_kind=(state.get("asset") or {}).get("name",record["name"]),
+                            ready=state["ready"], reasons=[*state["reasons"], *state.get("pending_checks", [])]))
+                if registrations:
+                    return dict(mode="conducted", reasons=list(dict.fromkeys(reasons)), registrations=registrations)
+                # 接受此前同一场景、同一工程的有效登记，以便旧实验室继续原执行。
+                entries = [r for r in entries if r.get("scenario_id") == scenario_id
+                           and (r.get("kind") == "asc_manifest") == (playback_mode == "simulated")]
+                if not candidates:
+                    reasons.append("本实验室尚无已确认的可复用传导接线。请核对并保存一套接线。")
             checked = set()
             for entry in entries:
                 simulated = entry.get("kind") == ("ota_manifest" if is_ota else "asc_manifest")
@@ -1743,4 +1780,6 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
             if not registrations and not reasons:
                 reasons.append("实验室尚未登记与此版本匹配的模拟播放清单或设备工程。"
                                if not is_ota else "实验室尚未登记与此版本匹配的空口模拟播放清单。")
-    return dict(mode=record["mode"], reasons=reasons, registrations=registrations)
+    if registrations and scenario_id and playback_mode and not is_ota:
+        reasons = [r for r in reasons if not r.startswith("本实验室尚无已确认")]
+    return dict(mode=record["mode"], reasons=list(dict.fromkeys(reasons)), registrations=registrations)
