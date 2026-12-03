@@ -1040,6 +1040,7 @@ export interface ConductedTestSettings {
   playback_seconds?: number | null
 }
 export interface ConductedSelection {
+  use_lab_wiring?: true | null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
   road_project?: {source_sha256: string; version: string} | null
   test_settings?: ConductedTestSettings | null

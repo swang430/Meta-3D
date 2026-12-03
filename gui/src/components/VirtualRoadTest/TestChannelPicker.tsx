@@ -108,7 +108,7 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
     {mode==='conducted' && selected?.kind==='smu' && selected.sha256 && selected.mimo?.toLowerCase()==='4x2' &&
       (scenarioId ? <ConductedWiring key={selected.id+selected.sha256+scenarioId} scenarioId={scenarioId} assetId={selected.id} sha256={selected.sha256}/>
         : <Text size="sm">接线登记待核对：请先选择本次测试场景。</Text>)}
-    {selected && !issues.length && (project ? (scene ? <ProjectPreparation key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/> : <>
+    {selected && !issues.length && (project ? (scene ? (scene.mode === 'conducted' && !scenarioId ? <Text>请选择本次测试场景，再核对实验室接线。</Text> : <ProjectPreparation key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/>) : <>
       <TextInput label="场景版本名称" value={name} onChange={e=>setName(e.currentTarget.value)}/>
       <Button disabled={!name.trim()} loading={archive.isPending} onClick={()=>archive.mutate()}>保存版本并准备测试</Button>
     </>) : <>

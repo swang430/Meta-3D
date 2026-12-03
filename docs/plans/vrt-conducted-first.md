@@ -32,7 +32,9 @@
 
 `GET /api/v1/road-test/conducted/options` 返回实验室、接线方案和工程列表。准备预览与保存分别使用 `POST /api/v1/road-test/conducted/prepare` 和 `POST /api/v1/road-test/conducted/executions`。两者接收 scenario_id、lab_profile_id、topology_id、asset_id 和 direction，选择现场校准记录时同时提交 calibration_id。预览直接返回快照，建档返回执行详情，快照在 config.conducted；历史列表行的 conducted 保存同一份快照。ready 仅说明准备检查结果。启动仍通过执行控制接口并重新解析。
 
-仅模拟资产取自所选 LabProfile.extra_metadata.vrt_conducted 数组的一条登记。每条包含 scenario_id、scenario_version、scenario_sha256、direction、topology_id、asset_id、sha256、port_mapping；模拟登记额外包含 kind="asc_manifest"、manifest_dir（服务端工程目录）、name。sha256 为 manifest.json 原始字节的 SHA-256，asset_id 为 UUID。port_mapping 各行含从 1 开始的 tx、rx、input_port、output_port。asset.links 保留清单中从 0 开始的 tx、rx、file、sha256。每次解析重验八条文件摘要。asset.mock_only=true、asset.mock_ref 是模拟驱动标识；该分支没有 instrument_path，不能交给真实驱动。
+独立模拟清单和旧版准备记录取自所选 LabProfile.extra_metadata.vrt_conducted 数组的一条登记。每条包含 scenario_id、scenario_version、scenario_sha256、direction、topology_id、asset_id、sha256、port_mapping；模拟登记额外包含 kind="asc_manifest"、manifest_dir（服务端工程目录）、name。sha256 为 manifest.json 原始字节的 SHA-256，asset_id 为 UUID。port_mapping 各行含从 1 开始的 tx、rx、input_port、output_port。asset.links 保留清单中从 0 开始的 tx、rx、file、sha256。每次解析重验八条文件摘要。asset.mock_only=true、asset.mock_ref 是模拟驱动标识；该分支没有 instrument_path，不能交给真实驱动。
+
+从「场景测试库 → 选择测试信道」选已保存的下行四发两收工程和本次场景，再选实验室。「模拟播放」从该版本的工程包读取八路文件。没有接线时，在准备页核对端口并保存实验室接线；换场景或工程继续使用，多套接线按方案名选择。启动时再次核对文件和接线，归档保留实际采用的版本及端口。
 
 道路场景卡可按工程版本查找传导设备工程。实验室负责人登记由该版本构建的 `.smu` 时，在实验室的 `extra_metadata.vrt_conducted` 对应记录中填写 `road_project_version`，值取自场景卡的“工程版本”。另在 `sha256` 填写设备工程的扫描摘要。已有登记缺少版本关联时，只有核实构建来源后才补填。模拟播放清单按清单文件的摘要自动匹配。准备检查仍逐项核对场景、资产、接线和校准。
 
