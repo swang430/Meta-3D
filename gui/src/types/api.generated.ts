@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/road-test/device-project-origins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Device Project Origin */
+        post: operations["register_device_project_origin_api_v1_road_test_device_project_origins_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/road-test/conducted/lab-wiring": {
         parameters: {
             query?: never;
@@ -4646,6 +4663,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * DeviceBuildRecord
+         * @description 用于建立来源关系的既有构建记录；不改变模拟或真机启动条件。
+         */
+        DeviceBuildRecord: {
+            /** Source Sha256 */
+            source_sha256: string;
+            /** Version */
+            version: string;
+            /** Package Sha256 */
+            package_sha256: string;
+            /** Asset Sha256 */
+            asset_sha256: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Configuration Key */
+            configuration_key: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "ota" | "conducted";
+            /** Evidence */
+            evidence: string;
+        };
         /** LabWiringRequest */
         LabWiringRequest: {
             /**
@@ -6777,6 +6827,8 @@ export interface components {
              * Format: uuid
              */
             source_id: string;
+            /** Source Sha256 */
+            source_sha256: string;
             timing: components["schemas"]["SourceTiming"];
             /**
              * Clustering
@@ -12565,6 +12617,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    register_device_project_origin_api_v1_road_test_device_project_origins_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceBuildRecord"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceBuildRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     lab_wiring_api_v1_road_test_conducted_lab_wiring_post: {
         parameters: {
             query?: never;

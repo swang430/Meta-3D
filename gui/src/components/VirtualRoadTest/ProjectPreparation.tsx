@@ -9,6 +9,7 @@ import { OtaExecutionModal } from './OtaExecutionModal'
 import type { OtaSelection, ConductedSelection } from '../../types/roadTest'
 
 export interface Project {
+  source_sha256?: string
   source_id: string
   project_id: string
   mode: 'ota' | 'conducted'
@@ -23,6 +24,7 @@ export interface Project {
   package_modified_at?: string | null
 }
 export interface Scene extends Project {
+  package_sha256?: string
   version: string
   source_sha256: string
   available: boolean

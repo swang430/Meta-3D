@@ -1,3 +1,4 @@
+import { DeviceProjectLinks } from '../../components/VirtualRoadTest/DeviceProjectLinks'
 /**
  * 信道工作台 (Channel Workbench) — P2-16 S4: 统一管理多态 ChannelAsset 信道资产。
  *
@@ -324,6 +325,7 @@ export function ChannelWorkbench() {
       </Paper>
 
       <Modal opened={viewing != null} onClose={() => setViewing(null)} title={viewing?.name} size="lg">
+        {viewing?.associated_file_path?.toLowerCase().endsWith('.smu') && <DeviceProjectLinks key={viewing.id} assetId={viewing.id}/>}
         {viewing && <AssetDetail asset={viewing} />}
       </Modal>
 

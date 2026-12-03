@@ -68,6 +68,7 @@ class SourceTiming(BaseModel):
 
 class ImportedSource(BaseModel):
     source_id: UUID
+    source_sha256: str
     timing: SourceTiming
     clustering: Literal["matched", "missing", "supplied"]
 
@@ -177,7 +178,7 @@ def import_source(file: UploadFile = File(...), members: UploadFile | None = Fil
                 if str(data["source_sha256"]) != digest:
                     raise ValueError("上传的聚簇结果不属于这份下行数据")
             clustering = "supplied"
-        return {"source_id": str(ident), "timing":timing, "clustering":clustering}
+        return {"source_id": str(ident), "source_sha256": digest, "timing":timing, "clustering":clustering}
     except (
         OSError,
         EOFError,
@@ -946,6 +947,16 @@ def _ota_wave_digest(stream, header):
     return digest.hexdigest()
 
 
+def waveform_version(manifests, clock, package_digest):
+    version = hashlib.sha256()
+    for raw in manifests:
+        version.update(hashlib.sha256(raw).digest())
+    version.update(json.dumps([clock.get("source_times_s"), clock.get("time_source")],
+                              allow_nan=False).encode())
+    version.update(bytes.fromhex(package_digest))
+    return version.hexdigest()
+
+
 def archive_scene(folder, source_id, project_id, name, *, keep_existing_name=False):
     package = folder / f"{project_id}.zip"
     root = _scene_library()
@@ -967,11 +978,11 @@ def archive_scene(folder, source_id, project_id, name, *, keep_existing_name=Fal
                 if len(names) != len(set(names)):
                     raise ValueError("工程包包含重名文件")
                 roles = [""] if "manifest.json" in names else ["baseline/", "dynamic/"]
-                version = hashlib.sha256()
+                manifests = []
                 baseline_geometry = None
                 for prefix in roles:
                     raw = archive.read(prefix + "manifest.json")
-                    version.update(hashlib.sha256(raw).digest())
+                    manifests.append(raw)
                     manifest = json.loads(raw)
                     mode = "ota" if prefix else "conducted"
                     digest = manifest["source_sha256"] if prefix else manifest["source"]["mpdb"]
@@ -997,11 +1008,8 @@ def archive_scene(folder, source_id, project_id, name, *, keep_existing_name=Fal
                             if actual_digest != row["sha256"]:
                                 raise ValueError("工程文件摘要不符：" + row["file"])
             clock = _ota_clock(timing, manifest) if mode == "ota" else timing
-            version.update(json.dumps([clock.get("source_times_s"), clock.get("time_source")],
-                                      allow_nan=False).encode())
             package_digest = _file_digest(archived)
-            version.update(bytes.fromhex(package_digest))
-            key = version.hexdigest()
+            key = waveform_version(manifests, clock, package_digest)
             record = dict(name=name, source_sha256=source, version=key, mode=mode, direction="downlink",
                           tx_ports=timing["tx_ports"], rx_ports=timing["rx_ports"],
                           source_frames=len(timing["frame_ids"]), carrier_hz=manifest["header"]["carrier_hz"],
@@ -1144,7 +1152,9 @@ def _generated_scenes(errors, root):
                     zipfile.BadZipFile, zlib.error, lzma.LZMAError) as exc:
                 errors.append(f"无法读取工程包 {package}：{exc}")
                 continue
-            candidates.append(dict(source_id=str(source), project_id=str(project), mode=mode,
+            source_digest = (manifest.get("source", {}).get("mpdb") if mode=="conducted" and isinstance(manifest.get("source"), dict)
+                             else manifest.get("source_sha256"))
+            candidates.append(dict(source_sha256=source_digest if isinstance(source_digest,str) else None, source_id=str(source), project_id=str(project), mode=mode,
                                    carrier_hz=carrier, generated_at=generated_at, package_modified_at=modified_at,
                                    tx_ports=timing["tx_ports"], rx_ports=timing["rx_ports"],
                                    source_frames=len(timing["frame_ids"])))

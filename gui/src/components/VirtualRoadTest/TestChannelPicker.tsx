@@ -1,3 +1,4 @@
+import { DeviceProjectLinks } from './DeviceProjectLinks'
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Button, Paper, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
@@ -99,6 +100,9 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
       disabled={archive.isPending} nothingFoundMessage="没有符合条件的信道" data={groups.filter(g => g.items.length)}
       onChange={value=>{setId(value);setName('');setOpen(false);archive.reset()}}/>
     {id && !selected && channels.isSuccess && <Alert color="orange">所选信道的文件或登记已改变，请重新选择。</Alert>}
+    {selected?.kind==='smu' && <DeviceProjectLinks key={id} assetId={selected.id} onChoose={r=>{change(p=>({...p,mode:r.mode,id:'mpdb:'+r.source_sha256+'/'+r.version}));setOpen(false)}}/>}
+    {project?.source_sha256 && selected?.kind==='mpdb' && <DeviceProjectLinks key={id} source={project.source_sha256} version={scene?.version} mode={project.mode}
+      onChoose={r=>{change(p=>({...p,mode:r.mode,id:'smu:'+r.asset_id+':'+r.asset_sha256}));setOpen(false)}}/>}
     {selected?.path && <Text size="sm">登记的设备路径：{selected.path}</Text>}
       <Select label="本次测试场景" searchable value={scenarioId} clearable onChange={scenarioId=>{change(prev=>({...prev,scenarioId}));setOpen(false)}}
         data={(scenarios.data || []).map(s=>({value:s.id,label:s.name + ' · ' + (s.source === 'standard' ? '标准场景' : '自定义场景') + ' · ' + s.id.slice(0, 8)}))}/>
