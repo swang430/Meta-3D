@@ -1,3 +1,4 @@
+import { DeviceProjectLinks } from '../../components/VirtualRoadTest/DeviceProjectLinks'
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import {
@@ -162,6 +163,7 @@ export function MpdbProjectPanel() {
             { value: 'ota', label: '空口（OTA）' },
           ]}
         />
+        {source?.source_sha256 && <DeviceProjectLinks key={source.source_sha256+mode} source={source.source_sha256} mode={mode}/>}
         {timing && <Text>发射端口 {timing.tx_ports.join('、')}；接收端口 {timing.rx_ports.join('、')}</Text>}
         {mode === 'conducted' ? (
           <>

@@ -88,6 +88,7 @@ from app.models.channel_calibration import (
 from app.models.switch_topology import SwitchTopology
 from app.models.switch_topology_revision import SwitchTopologyRevision
 from app.models.lab_profile import LabProfile
+from app.models.device_project_origin import DeviceProjectOrigin
 from app.models.instrument_topology_profile import InstrumentTopologyProfile
 from app.models.standard_channel import StandardChannelDefinition
 from app.models.dut_profile import DUTProfile
@@ -150,6 +151,7 @@ __all__ = [
     "SwitchTopology",
     # Lab Profile (Phase 0)
     "LabProfile",
+    "DeviceProjectOrigin",
     # UXM Topology Profile (P2-1 Phase 2.1)
     "InstrumentTopologyProfile",
     "StandardChannelDefinition",

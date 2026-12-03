@@ -64,6 +64,7 @@ from app.data.scenario_library import (
     get_scenario_by_id,
     get_scenarios_by_category,
 )
+from app.services.road_test.device_projects import DeviceBuildRecord, associate, catalog
 from app.services.road_test.measurement_evidence import real_driver_pair, throughput_summary
 from app.services.road_test import twin_playback
 from app.services.road_test.vrt_execution_service import _utcnow
@@ -1572,6 +1573,14 @@ def list_test_channels(db: Session = Depends(get_db)):
     return test_channel_library(db)["channels"]
 
 
+@router.post("/device-project-origins", response_model=DeviceBuildRecord)
+def register_device_project_origin(record: DeviceBuildRecord, db: Session = Depends(get_db)):
+    try:
+        return associate(db, record)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, f"无法关联设备工程：{exc}") from exc
+
+
 @router.get("/test-channel-library")
 def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None = None):
     """列出信道以及本服务读取的数据库和持久目录，省略连接凭据。"""
@@ -1581,6 +1590,8 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
     from app.services.channel_asset_service import _has_verified_smu_project_truth
 
     import re
+    read_errors = []
+    device_registrations = []
     registered = {}
     mock_channels = {}
     for lab in db.query(LabProfile).filter_by(is_active=True):
@@ -1588,6 +1599,11 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
             ("conducted", road_test_conducted._registrations(lab), "asc_manifest"),
             ("ota", road_test_ota.registrations(lab), "ota_manifest"),
         ):
+            field = "vrt_conducted" if mode == "conducted" else "vrt_ota"
+            metadata = lab.extra_metadata or {}
+            raw = metadata.get(field, []) if isinstance(metadata, dict) else None
+            if not isinstance(raw, list) or len(raw) != len(entries):
+                read_errors.append(f"实验室 {lab.name} 的{'传导' if mode == 'conducted' else '空口'}工程登记格式有误，请检查后重新读取。")
             for entry in entries:
                 asset_id, digest = entry.get("asset_id"), entry.get("sha256")
                 if (entry.get("kind") == mock_kind and entry.get("direction") == "downlink"
@@ -1601,6 +1617,7 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
                 if (entry.get("kind") != mock_kind and entry.get("direction") == "downlink"
                         and isinstance(asset_id, str) and isinstance(digest, str)):
                     registered.setdefault((asset_id, digest), set()).add(mode)
+                    device_registrations.append((lab, mode, entry))
 
     rows = list(mock_channels.values())
     for asset in db.query(ChannelAsset).filter(ChannelAsset.is_active.is_(True),
@@ -1614,6 +1631,7 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
             modes = sorted(registered.get((key, asset.payload["smu_project_truth"]["sha256"]), ())) if verified else []
             rows.append(dict(kind="smu", id=key, name=asset.name, modes=modes, path=asset.associated_file_path,
                              sha256=asset.payload["smu_project_truth"]["sha256"] if verified else None,
+                             instrument_connection_id=str(asset.instrument_connection_id) if asset.instrument_connection_id else None,
                              mimo=scd["mimo"] if isinstance(scd, dict) and isinstance(scd.get("mimo"), str) else None,
                              band=scd.get("band") if isinstance(scd, dict) else None,
                              center_mhz=asset.center_frequency_hz / 1e6 if asset.center_frequency_hz else None,
@@ -1621,7 +1639,6 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
                              reason=None if modes else ("尚无与该文件摘要一致的下行传导或 OTA 登记。" if verified
                                                         else "已登记设备路径，尚缺与当前文件一致的扫描摘要，测试模式未核验。")))
 
-    read_errors = []
     root = mpdb_projects.channel_data_root().resolve()
     saved = mpdb_projects._saved_scenes(read_errors)
     projects = [*saved, *(v for v in mpdb_projects._generated_scenes(read_errors, root / "mpdb-projects")
@@ -1652,7 +1669,8 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
                 notes.append(f"工程带宽 {bandwidth:g} MHz，场景预设 {scenario.network.bandwidth_mhz:g} MHz。")
             row["network_notes"] = notes
     url = db.get_bind().url
-    return dict(channels=rows, directory=str(root), read_errors=read_errors,
+    configurations = catalog(db, device_registrations, rows, saved, read_errors)
+    return dict(channels=rows, device_configurations=configurations, directory=str(root), read_errors=read_errors,
                 database=f"{url.get_backend_name()} · {url.host or '本机'} · {url.database or '内存'}")
 
 
