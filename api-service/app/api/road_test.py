@@ -1619,6 +1619,11 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
                     registered.setdefault((asset_id, digest), set()).add(mode)
                     device_registrations.append((lab, mode, entry))
 
+    from app.services.road_test.device_projects import returned_devices
+    for lab, mode, entry in returned_devices(db,read_errors):
+        registered.setdefault((entry["asset_id"], entry["sha256"]), set()).add(mode)
+        device_registrations.append((lab, mode, entry))
+
     rows = list(mock_channels.values())
     for asset in db.query(ChannelAsset).filter(ChannelAsset.is_active.is_(True),
             ChannelAsset.source_type.in_(("standard_3gpp", "vendor_file"))).order_by(ChannelAsset.name, ChannelAsset.id):

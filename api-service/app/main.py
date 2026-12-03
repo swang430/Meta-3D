@@ -263,6 +263,8 @@ app.include_router(report.router, prefix=settings.api_v1_prefix, tags=["Reports"
 # Phase 3.7: Virtual Road Test
 from app.api import road_test_conducted
 app.include_router(road_test_conducted.router, prefix=settings.api_v1_prefix)
+from app.api import propsim_build
+app.include_router(propsim_build.router, prefix=settings.api_v1_prefix)
 from app.api import road_test_ota
 app.include_router(road_test_ota.router, prefix=settings.api_v1_prefix)
 app.include_router(road_test.router, prefix=settings.api_v1_prefix, tags=["Virtual Road Test"])

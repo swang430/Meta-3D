@@ -1,3 +1,4 @@
+import { PropsimBuildPanel } from './PropsimBuildPanel'
 import { ConductedWiring } from './ConductedWiring'
 import { isAxiosError } from 'axios'
 import { useState } from 'react'
@@ -71,6 +72,7 @@ export function ProjectPreparation({scene, initiallyExpanded=false, scenarioId, 
       {matchProject && <SegmentedControl aria-label="本次播放方式" value={playbackMode} onChange={setPlaybackMode}
         data={[{value:'simulated', label:'模拟播放'},{value:'real',label:'真机播放'}]}/>}
       {matchProject && lab && <ConductedWiring key={lab} labId={lab}/>}
+      {lab && scene.available && !scene.source_kind && <PropsimBuildPanel key={[scene.version,lab].join('/')} scene={scene} lab={lab} onReturned={()=>check.refetch()}/>}
       {error && <Alert color="red">{isAxiosError(error) && typeof error.response?.data?.detail === 'string'
         ? error.response.data.detail : '准备条件读取失败，请重新核对。'}</Alert>}
       {check.isFetching && <Text>正在核对准备条件</Text>}
