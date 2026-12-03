@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.api import vrt_port_calibration
 from app.services.road_test.port_calibration import applicability
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
+from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
     ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
     manifest_frequency, resolve_network,
@@ -47,6 +48,7 @@ class ReceiverPowerRequest(BaseModel):
 
 
 class Selection(BaseModel):
+    scene_edits: SceneEdits | None = None
     model_config = ConfigDict(extra="forbid")
     scenario_id: str = Field(min_length=1)
     direction: str = "downlink"
@@ -427,6 +429,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
     if not scenario:
         raise HTTPException(404, "所选场景不存在。")
+    scenario = apply_scene_edits(scenario, selection.scene_edits, ids)
     scenario_snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
     scenario_sha256 = scenario_digest(scenario_snapshot)
     pending = []

@@ -5,9 +5,25 @@ import math
 from datetime import datetime
 
 from fastapi import HTTPException
+from pydantic import ValidationError
+from .run_settings import band_duplex, check_downlink_band
+from .scene_edits import SceneEdits, apply_scene_edits
 
 
 def freeze(scenario, config):
+    if config.get("scene_edits") is not None:
+        try:
+            edits = SceneEdits.model_validate(config["scene_edits"])
+        except ValidationError as exc:
+            raise HTTPException(422, "本次场景修改格式无效。") from exc
+        scenario = apply_scene_edits(scenario, edits)
+    reasons = []
+    network_step = scenario.step_configuration.network_config if scenario.step_configuration else None
+    known_band = band_duplex(scenario.network.type, scenario.network.band) != "未核验"
+    if known_band:
+        check_downlink_band(scenario.network, getattr(network_step, "frequency_mhz", None), reasons)
+    if reasons:
+        raise HTTPException(422, " ".join(reasons))
     params = config.get("model_parameters", {})
     if not isinstance(params, dict) or params.keys() - {"seed"}:
         raise HTTPException(422, "模型参数只接受整数种子。")
@@ -20,13 +36,16 @@ def freeze(scenario, config):
     snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
     canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical.encode()).hexdigest()
+    if config.get("expected_scenario_sha256", digest) != digest:
+        raise HTTPException(409, "场景参数已改变，请重新核对本次准备。")
     route = snapshot["route"]
     times = [point["time_s"] for point in route["waypoints"]]
     if (not times or not math.isfinite(route["duration_s"]) or route["duration_s"] <= 0
             or not all(0 <= t <= route["duration_s"] for t in times)
             or times != sorted(set(times))):
         raise HTTPException(422, "路线须有有效时长，航点时刻须在路线内按顺序递增。")
-    return dict(scenario_snapshot=snapshot, scenario_sha256=digest, model_version="demo-v1",
+    return dict(**({} if known_band else {"working_point_note":f"频段 {scenario.network.band} 的射频工作点未核验，仅运行软件模型。"}),
+                scenario_snapshot=snapshot, scenario_sha256=digest, model_version="demo-v1",
                 model_parameters={"seed": seed}, acceleration_factor=speed, provenance="simulated")
 
 

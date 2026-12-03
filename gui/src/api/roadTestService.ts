@@ -86,6 +86,10 @@ export async function fetchExecutionDetail(executionId: string): Promise<TestExe
   return response.data
 }
 
+export async function prepareTwin(id:string, config:Record<string,unknown>) {
+  return (await apiClient.post<{scenario_sha256:string; working_point_note?:string}>(`${BASE_URL}/scenarios/${encodeURIComponent(id)}/digital-twin/prepare`,config)).data
+}
+
 export async function createExecution(data: {
   mode: TestMode
   scenario_id: string

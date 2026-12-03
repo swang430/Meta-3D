@@ -13,6 +13,7 @@ from urllib.request import urlopen
 
 from playwright.sync_api import sync_playwright
 from vrt_cdl_workflow import verify_cdl_workflow
+from scene_parameter_workflow import verify_scene_parameters
 
 ROOT = Path(__file__).resolve().parents[2]
 GUI = ROOT / "gui"
@@ -72,6 +73,7 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=os.environ.get("CHROMIUM_CHANNEL", "chrome"))
             try:
+                verify_scene_parameters(browser.new_page(), url)
                 verify_cdl_workflow(browser.new_page(), url)
             finally:
                 browser.close()

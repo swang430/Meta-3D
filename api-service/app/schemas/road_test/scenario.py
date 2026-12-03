@@ -4,7 +4,7 @@ Road Test Scenario Schemas
 Data models for virtual road test scenarios
 """
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer
 from typing import List, Dict, Optional, Literal, Union
 from .._datetime import UTCDateTime
 from enum import Enum
@@ -119,6 +119,16 @@ class NetworkConfig(BaseModel):
     bandwidth_mhz: float = Field(description="Channel bandwidth in MHz")
     duplex_mode: Literal["TDD", "FDD"] = Field(description="Duplex mode")
     scs_khz: Optional[float] = Field(None, description="Subcarrier spacing in kHz (5G NR)")
+
+    terminal_protocol: Optional[str] = Field(None, min_length=1, max_length=120)
+
+    @model_serializer(mode="wrap")
+    def serialize_network(self, handler):
+        data = handler(self)
+        # 既有场景的版本摘要与校准登记依赖原来的字段集合。
+        if self.terminal_protocol is None:
+            data.pop("terminal_protocol", None)
+        return data
 
 
 class BaseStationConfig(BaseModel):

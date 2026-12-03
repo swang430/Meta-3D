@@ -1,3 +1,4 @@
+import { preparationError } from './preparationError'
 import { useState } from 'react'
 import { Alert, Button, Checkbox, NumberInput, Group, Modal, Select, Stack, Text } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -6,6 +7,7 @@ import {
   archiveExecutionReport, controlExecution, fetchConductedOptions, fetchExecutionDetail,
   fetchExecutionObservations, fetchExecutionStatus, prepareConducted, saveConducted,
 } from '../../api/roadTestService'
+import { TrialSceneSettings } from './ScenarioEditorDialog'
 import { ConductedBusinessSettings } from './ConductedBusinessSettings'
 import { ConductedCalibration } from './ConductedCalibration'
 import { ConductedNoisePreview } from './ConductedNoisePreview'
@@ -81,16 +83,18 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, test_settings: snapshot.test_settings })
+      topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
   }
   const error = stop.error || start.error || save.error || archive.error || state.error || samples.error || detail.error || preview.error || options.error
-  const reason = isAxiosError(error) ? error.response?.data?.detail : null
   return <Modal opened={opened} onClose={onClose} closeOnEscape={!report} closeOnClickOutside={!report} title="传导测试准备与执行" size="xl">
     <Stack>
       <Text fw={600}>{id ? snapshot?.scenario_snapshot?.name || '已保存的传导执行' : scenario.name} · 下行传导</Text>
+      {!id && <TrialSceneSettings scenario={{id:selection.scenario_id}} edits={selection.scene_edits} onChange={scene_edits=>{
+        setSelection(previous=>({...previous,scene_edits}))
+      }}/>}
       <Text fw={600}>本次网络、终端和业务</Text>
       {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
@@ -125,7 +129,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       {state.data && <Text>服务端进度 {state.data.progress_percent}% · 已用 {state.data.elapsed_time_s} 秒</Text>}
       {state.data?.last_error && <Alert color="red">{state.data.last_error}</Alert>}
       {state.data?.warnings.map((message, i) => <Text key={i}>{message}</Text>)}
-      {error && <Alert color="red" title="请求失败">{typeof reason === 'string' ? reason : error.message}</Alert>}
+      {error && <Alert color="red" title="请求失败">{preparationError(error)}</Alert>}
       {!terminal && <Group>
         <Button disabled={!id || !canStart || detail.isError || status !== 'idle' || controlling || state.isError}
           onClick={() => start.mutate()}>启动传导测试</Button>

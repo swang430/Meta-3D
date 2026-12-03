@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/road-test/scenarios/{scenario_id}/digital-twin/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Twin */
+        post: operations["prepare_twin_api_v1_road_test_scenarios__scenario_id__digital_twin_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/road-test/propsim-build/return": {
         parameters: {
             query?: never;
@@ -4714,6 +4731,55 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * StepConfiguration
+         * @description Test step configuration for scenario
+         */
+        StepConfiguration: {
+            /** @description Chamber initialization config */
+            chamber_init?: components["schemas"]["ChamberInitConfig"] | null;
+            /** @description Network configuration */
+            network_config?: components["schemas"]["NetworkConfigStep"] | null;
+            /** @description Base station setup */
+            base_station_setup?: components["schemas"]["BaseStationSetupConfig"] | null;
+            /** @description OTA mapper configuration */
+            ota_mapper?: components["schemas"]["OTAMapperConfig"] | null;
+            /** @description Route execution */
+            route_execution?: components["schemas"]["RouteExecutionConfig"] | null;
+            /** @description KPI validation */
+            kpi_validation?: components["schemas"]["KPIValidationConfig"] | null;
+            /** @description Report generation */
+            report_generation?: components["schemas"]["ReportGenerationConfig"] | null;
+        };
+        /**
+         * Environment
+         * @description Environment configuration
+         */
+        Environment: {
+            type: components["schemas"]["EnvironmentType"];
+            /**
+             * Channel Snapshots
+             * @description Sequence of channel snapshots over time
+             */
+            channel_snapshots?: components["schemas"]["ChannelSnapshot"][];
+            /** @default clear */
+            weather: components["schemas"]["WeatherCondition"];
+            /** @default medium */
+            traffic_density: components["schemas"]["TrafficDensity"];
+            /**
+             * Obstructions
+             * @description Buildings, trees, etc.
+             */
+            obstructions?: {
+                [key: string]: unknown;
+            }[] | null;
+        };
+        /** SceneEdits */
+        SceneEdits: {
+            /** Revision */
+            revision: string;
+            changes: components["schemas"]["ScenarioUpdate"];
+        };
         /** Dependency */
         Dependency: {
             /** File */
@@ -5797,6 +5863,7 @@ export interface components {
         };
         /** ConductedPreparation */
         ConductedPreparation: {
+            scene_edits?: components["schemas"]["SceneEdits"] | null;
             /** Scenario Id */
             scenario_id: string;
             /**
@@ -11615,13 +11682,13 @@ export interface components {
             /** Base Stations */
             base_stations?: components["schemas"]["BaseStationConfig"][] | null;
             route?: components["schemas"]["Route"] | null;
-            environment?: components["schemas"]["Environment-Input"] | null;
+            environment?: components["schemas"]["Environment"] | null;
             traffic?: components["schemas"]["TrafficConfig"] | null;
             /** Events */
             events?: (components["schemas"]["HandoverEvent"] | components["schemas"]["BeamSwitchEvent"] | components["schemas"]["RFImpairmentEvent"] | components["schemas"]["TrafficBurstEvent"])[] | null;
             /** Kpi Definitions */
             kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
-            step_configuration?: components["schemas"]["StepConfiguration-Input"] | null;
+            step_configuration?: components["schemas"]["StepConfiguration"] | null;
         };
         /**
          * InterfaceType
@@ -11927,6 +11994,7 @@ export interface components {
         };
         /** Preparation */
         Preparation: {
+            scene_edits?: components["schemas"]["SceneEdits"] | null;
             test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             /** Scenario Id */
             scenario_id: string;
@@ -12268,6 +12336,7 @@ export interface components {
         };
         /** Selection */
         app__api__road_test_ota__Selection: {
+            scene_edits?: components["schemas"]["SceneEdits"] | null;
             test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             /** Scenario Id */
             scenario_id: string;
@@ -12413,6 +12482,7 @@ export interface components {
         ScenarioSource: "standard" | "custom";
         /** Selection */
         app__api__road_test_conducted__Selection: {
+            scene_edits?: components["schemas"]["SceneEdits"] | null;
             /** Scenario Id */
             scenario_id: string;
             /**
@@ -12534,6 +12604,8 @@ export interface components {
              * @description Subcarrier spacing in kHz (5G NR)
              */
             scs_khz?: number | null;
+            /** Terminal Protocol */
+            terminal_protocol?: string | null;
         };
         /**
          * StepConfiguration
@@ -12750,6 +12822,43 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    prepare_twin_api_v1_road_test_scenarios__scenario_id__digital_twin_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     receive_api_v1_road_test_propsim_build_return_post: {
         parameters: {
             query?: never;

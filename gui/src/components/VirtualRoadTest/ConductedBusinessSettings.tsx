@@ -23,7 +23,7 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
       if (e.currentTarget.checked && preset?.traffic) update({traffic: {...preset.traffic}, kpi_definitions: preset.kpi_definitions})
       else onChange(null)
     }}/>
-    <Text size="sm">业务和指标初值来自场景预设，仅记录测试意图。模拟采样不参与正式判定。</Text>
+    <Text size="sm">业务和指标单独填写的工作点、业务和指标优先于本次场景参数。模拟采样不参与正式判定。</Text>
     {settings && <>
       <Select label="本次基站协议" clearable placeholder="沿用场景预设" value={settings.expected_network ?? null}
         data={[{value:'5G_NR',label:'5G NR'},{value:'LTE',label:'4G LTE'},{value:'C-V2X',label:'蜂窝车联网'}]}
@@ -34,7 +34,7 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
         value={settings.bandwidth_mhz ?? ''} onChange={v=>update({...settings,bandwidth_mhz:typeof v==='number'?v:null})}/>
       <NumberInput label="中心频率（MHz）" min={0} error={settings.center_frequency_mhz != null && settings.center_frequency_mhz <= 0 ? '中心频率必须大于零。' : undefined} placeholder={frequency == null ? '请输入中心频率' : String(frequency)}
         value={settings.center_frequency_mhz ?? ''} onChange={v=>update({...settings,center_frequency_mhz:typeof v==='number'?v:null})}/>
-      <TextInput label="终端协议配置（仅记录）" maxLength={120} value={settings.terminal_protocol ?? ''}
+      <TextInput label="终端协议配置（仅记录）" maxLength={120} placeholder={preset?.network?.terminal_protocol} value={settings.terminal_protocol ?? ''}
         onChange={e=>update({...settings,terminal_protocol:e.currentTarget.value || null})}/>
       <Select label="业务类型" value={settings.traffic.type}
         data={trafficOptions}

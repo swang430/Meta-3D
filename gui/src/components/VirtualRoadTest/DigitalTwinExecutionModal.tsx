@@ -1,8 +1,12 @@
+import { preparationError } from './preparationError'
 import { isAxiosError } from 'axios'
 import { useState } from 'react'
 import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Text } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { archiveExecutionReport, fetchExecutionObservations, controlExecution, createExecution, fetchExecutionDetail, fetchExecutions, fetchTwinComparison, fetchTwinTimeline } from '../../api/roadTestService'
+import { TrialSceneSettings } from './ScenarioEditorDialog'
+import type { SceneEdits } from '../../types/roadTest'
+import { prepareTwin } from '../../api/roadTestService'
 import { TestReportModal } from './TestReportModal'
 
 import { ExecutionObservations } from './ExecutionObservations'
@@ -15,16 +19,14 @@ interface Props {
   onClose: () => void
 }
 
-function reason(error: unknown) {
-  const value = error as { response?: { data?: { detail?: unknown } }; message?: string }
-  const detail = value.response?.data?.detail
-  return typeof detail === 'string' ? detail : value.message || '读取失败，请重试。'
-}
-
 export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution, onClose }: Props) {
   const client = useQueryClient()
   const [id, setId] = useState(() => initialId || sessionStorage.getItem('vrt-twin:' + scenario.id) || '')
   const [seed, setSeed] = useState<number | string>(0)
+  const [edits,setEdits]=useState<SceneEdits|null>(null)
+  const [speed,setSpeed]=useState<number|string>(1)
+  const config={model_parameters:{seed},acceleration_factor:speed,scene_edits:edits}
+  const preparation=useQuery({queryKey:['twin-preparation',scenario.id,config],queryFn:()=>prepareTwin(scenario.id,config),enabled:!id,retry:false})
   const [conducted, setConducted] = useState<string | null>(null)
   const [report, setReport] = useState(false)
   const detail = useQuery({ queryKey: ['twin-detail', id], queryFn: () => fetchExecutionDetail(id),
@@ -45,7 +47,7 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
     mutationFn: async (command: 'start' | 'stop' | 'complete') => {
       let current = id
       if (!current) {
-        const record = await createExecution({ mode: 'digital_twin', scenario_id: scenario.id, config: { model_parameters: { seed } } })
+        const record = await createExecution({ mode: 'digital_twin', scenario_id: scenario.id, config: {...config,expected_scenario_sha256:preparation.data?.scenario_sha256} })
         current = record.execution_id
         sessionStorage.setItem('vrt-twin:' + scenario.id, current)
         setId(current)
@@ -64,10 +66,15 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
   return <Modal opened closeOnEscape={!report} onClose={onClose} title={`数字孪生（模拟） · ${typeof frozenName === 'string' ? frozenName : id ? (matches && detail.data?.scenario_id || '场景未知') : scenario.name}`} size="lg">
     <Stack>
       <Text>本次执行仅运行软件模型，模拟吞吐率不参与正式性能判定。</Text>
+      {!id && <><TrialSceneSettings scenario={scenario} edits={edits} onChange={setEdits}/>
+        <NumberInput label="模拟回放倍率" min={0} max={10000} value={speed} onChange={setSpeed}/>
+        {preparation.error?<Alert color="orange">{preparationError(preparation.error)}</Alert>:
+          <Text>{preparation.isFetching?'正在核对路线和模拟参数…':preparation.data?.working_point_note || '模拟准备已通过'}</Text>}
+      </>}
       {!id && <NumberInput label="随机种子（相同场景和种子可重现结果）" min={0} max={2147483647} allowDecimal={false} value={seed} onChange={setSeed} />}
       {id && <Text>执行记录 {id} · {status ? labels[status] || '状态待确认' : '正在读取状态'}</Text>}
       <Group>
-        {(!id || status === 'idle' || status === 'configured') && <Button disabled={(!!id && !snapshot) || typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 2147483647} loading={action.isPending} onClick={() => action.mutate('start')}>启动数字孪生</Button>}
+        {(!id || status === 'idle' || status === 'configured') && <Button disabled={(!id && (!preparation.isSuccess || preparation.isFetching)) || (!!id && !snapshot) || typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 2147483647} loading={action.isPending} onClick={() => action.mutate('start')}>启动数字孪生</Button>}
         {(status === 'running' || status === 'paused') && <Button loading={action.isPending} onClick={() => action.mutate('stop')}>停止数字孪生</Button>}
         {status === 'running' && <Button variant="light" loading={action.isPending} onClick={() => action.mutate('complete')}>生成剩余模拟样本并结束</Button>}
         {id && terminal && <Button variant="light" onClick={() => setReport(true)}>查看模拟报告</Button>}
@@ -82,7 +89,7 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
         }}>重新准备模拟执行</Button>}
       </Group>
       {archive.data && <Group><Text>归档报告编号 {archive.data.id}</Text><Button component="a" href={`/api/v1/reports/${encodeURIComponent(archive.data.id)}/download`} download>下载模拟报告</Button></Group>}
-      {[archive.error, observations.error, action.error, detail.error, timeline.error, records.error, comparison.error].map((error, index) => error && <Alert key={index} color="red">{reason(error)}</Alert>)}
+      {[archive.error, observations.error, action.error, detail.error, timeline.error, records.error, comparison.error].map((error, index) => error && <Alert key={index} color="red">{preparationError(error)}</Alert>)}
       {detail.data && !matches && <Alert color="red">保存的执行编号与本场景和模式不符，请重新准备。</Alert>}
       {matches && <ModelInput input={snapshot} />}
       {data && <SimulationTimeline timeline={data} />}

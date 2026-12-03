@@ -199,6 +199,7 @@ export type TriggerType = typeof TriggerType[keyof typeof TriggerType]
 // ===== Scenario Types =====
 
 export interface NetworkConfig {
+  terminal_protocol?: string
   type: NetworkType
   band: string
   bandwidth_mhz: number
@@ -382,6 +383,7 @@ export interface ApplicationTestConfig {
 
 // Step 2: Network Configuration (Core Network Layer)
 export interface NetworkStepConfig {
+  frequency_mhz?: number | null
   // Authentication Configuration
   authentication: {
     method: 'open' | '5g-aka' | 'eap-tls' | 'sim'
@@ -1029,6 +1031,8 @@ export interface ConductedCalibrationCheck {
   }[]
 }
 
+export type SceneEdits = { revision: string; changes: Partial<RoadTestScenario> }
+
 export interface ConductedTestSettings {
   center_frequency_mhz?: number | null
   bandwidth_mhz?: number | null
@@ -1044,6 +1048,7 @@ export interface ConductedSelection {
   use_lab_wiring?: true | null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
   road_project?: {source_sha256: string; version: string} | null
+  scene_edits?: SceneEdits | null
   test_settings?: ConductedTestSettings | null
   receiver_power?: {reference_frame: number; targets_dbm: Record<string,number>} | null
   calibration_id?: string | null
@@ -1148,6 +1153,7 @@ export interface OtaSelection {
   calibration_id?: string|null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
   standard_station_id?: string | null
+  scene_edits?: SceneEdits | null
   test_settings?: ConductedTestSettings | null
   road_project?: ConductedSelection["road_project"]
   target_field_v_m?: number | null
