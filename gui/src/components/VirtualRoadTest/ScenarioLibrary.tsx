@@ -3,7 +3,7 @@
  * 浏览和管理路测场景
  */
 
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Group,
@@ -50,6 +50,20 @@ export default function ScenarioLibrary({ onViewHistory,initialChoice }: Scenari
   const [choice, setChoice] = useState<Choice>(initialChoice ?? {mode:'conducted', scenarioId:null, id:null})
   const picker = useRef<HTMLDivElement>(null)
 
+  const moveToPicker = useRef(false)
+  function prepareChoice(next: Choice) {
+    moveToPicker.current = true
+    setChoice(next)
+    setShowPicker(true)
+  }
+  useLayoutEffect(() => {
+    if (showPicker && moveToPicker.current) {
+      moveToPicker.current = false
+      picker.current?.focus({preventScroll:true})
+      picker.current?.scrollIntoView({block:'start'})
+    }
+  }, [showPicker, choice])
+
   // 获取场景列表
   const {
     data: scenarios,
@@ -77,13 +91,11 @@ export default function ScenarioLibrary({ onViewHistory,initialChoice }: Scenari
 
   return (
     <Stack gap="md">
-      <div ref={picker}><Button onClick={() => setShowPicker(v=>!v)}>{showPicker?'收起信道选择':'选择测试信道'}</Button>
+      <div ref={picker} role="region" aria-label="测试信道准备" tabIndex={-1}><Button onClick={() => setShowPicker(v=>!v)}>{showPicker?'收起信道选择':'选择测试信道'}</Button>
         {showPicker && <TestChannelPicker choice={choice} change={setChoice} onViewHistory={onViewHistory}/>}
       </div>
       <ProjectSceneLibrary onPrepare={scene=>{
-        setChoice(previous=>({...previous,mode:scene.mode,id:(scene.source_kind || 'mpdb')+':'+scene.source_sha256+'/'+scene.version}))
-        setShowPicker(true)
-        picker.current?.scrollIntoView({block:'start'})
+        prepareChoice({scenarioId:choice.scenarioId,mode:scene.mode,id:(scene.source_kind || 'mpdb')+':'+scene.source_sha256+'/'+scene.version})
       }}/>
       {/* 筛选栏 */}
       <Group>
@@ -172,9 +184,9 @@ export default function ScenarioLibrary({ onViewHistory,initialChoice }: Scenari
                 scenario={scenario}
                 onViewHistory={onViewHistory}
                 onPrepare={(mode) => {
-                  setChoice(previous => ({...previous, mode, scenarioId:scenario.id}))
-                  setShowPicker(true)
-                  picker.current?.scrollIntoView({block:'start'})
+                  prepareChoice(choice.mode === mode
+                    ? {...choice, scenarioId:scenario.id}
+                    : {mode, scenarioId:scenario.id, id:null})
                 }}
                 onRefresh={refetch}
               />

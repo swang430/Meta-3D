@@ -39,7 +39,51 @@ def register(dialog, name, high):
     expect(dialog.get_by_label("本次使用的模拟校准")).to_have_value(re.compile(name))
 
 
+def verify_scene_card_preparation(page, url):
+    page.goto(url)
+    page.get_by_text("测试管理", exact=True).first.click(timeout=60000)
+    page.get_by_role("tab", name="虚拟路测").click()
+    page.get_by_role("button", name="选择测试信道", exact=True).click()
+    select(page, page, "测试信道", "回归未扫描的传导工程")
+    card = page.locator(".mantine-Card-root").filter(has_text="Highway High Speed")
+
+    def choose_mode(label):
+        card.get_by_role("button", name="准备测试", exact=True).click()
+        page.get_by_role("dialog", name="Highway High Speed · 选择测试方式").get_by_role(
+            "button", name=label, exact=True
+        ).click()
+
+    choose_mode("传导测试")
+    preparation = page.get_by_role("region", name="测试信道准备")
+    expect(preparation).to_be_focused()
+    expect(preparation.get_by_text("Highway High Speed · 传导测试准备", exact=True)).to_be_in_viewport()
+    expect(page.get_by_role("textbox", name="本次测试场景")).to_have_value(re.compile("Highway High Speed"))
+    expect(page.get_by_text("已登记设备路径，尚缺", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="用此信道准备测试")).to_have_count(0)
+    print("Chrome 已重现：选传导后保留未扫描的设备工程，提示文件未核验，无法用此工程进入准备。", flush=True)
+    page.get_by_role("button", name="改选可准备的传导信道").click(timeout=5000)
+    expect(page.get_by_role("option", name="回归未扫描的传导工程")).to_have_count(0)
+    page.get_by_role("option", name=re.compile("回归传导模拟清单")).click()
+    page.get_by_role("button", name="用此信道准备测试").click()
+    conducted = page.get_by_role("dialog", name="传导测试准备与执行")
+    expect(conducted).to_be_visible()
+    page.keyboard.press("Escape")
+    choose_mode("辐射测试（模拟硬件）")
+    expect(page.get_by_role("textbox", name="本次测试场景")).to_have_value(re.compile("Highway High Speed"))
+    expect(page.get_by_role("textbox", name="测试信道", exact=True)).to_have_value("")
+    page.get_by_role("button", name="选择可准备的OTA信道").click()
+    page.get_by_role("option", name="浏览器 CDL-C").click()
+    page.get_by_role("button", name="用此信道准备测试").click()
+    expect(page.get_by_role("dialog", name="辐射测试准备与执行")).to_be_visible()
+    page.keyboard.press("Escape")
+    choose_mode("数字孪生（软件模拟）")
+    expect(page.get_by_role("dialog", name=re.compile("数字孪生.*Highway High Speed")).get_by_role(
+        "button", name="启动数字孪生"
+    )).to_be_visible()
+
+
 def verify_cdl_workflow(page, url):
+    verify_scene_card_preparation(page, url)
     page.goto(url)
     page.get_by_text("测试管理", exact=True).first.click(timeout=60000)
     page.get_by_role("tab", name="虚拟路测").click()
