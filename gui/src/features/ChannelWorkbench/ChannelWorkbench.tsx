@@ -1,3 +1,4 @@
+import type { Choice } from '../../components/VirtualRoadTest/TestChannelPicker'
 import { DeviceProjectLinks } from '../../components/VirtualRoadTest/DeviceProjectLinks'
 /**
  * 信道工作台 (Channel Workbench) — P2-16 S4: 统一管理多态 ChannelAsset 信道资产。
@@ -65,7 +66,7 @@ const TARGET_LABEL: Record<string, string> = {
 
 type SourceFilter = 'all' | ChannelSourceType
 
-export function ChannelWorkbench() {
+export function ChannelWorkbench({onPrepare}:{onPrepare?:(choice:Choice)=>void}={}) {
   const [reviewTask, setReviewTask] = useState('files')
   const [analysisTask, setAnalysisTask] = useState('response')
   const queryClient = useQueryClient()
@@ -301,7 +302,7 @@ export function ChannelWorkbench() {
                         </ActionIcon>
                       </Tooltip>
                       <Tooltip label="查看详情">
-                        <ActionIcon variant="subtle" onClick={() => setViewing(a)}>
+                        <ActionIcon aria-label={'查看工程详情 · '+a.name} variant="subtle" onClick={() => setViewing(a)}>
                           <IconEye size={18} />
                         </ActionIcon>
                       </Tooltip>
@@ -325,13 +326,13 @@ export function ChannelWorkbench() {
       </Paper>
 
       <Modal opened={viewing != null} onClose={() => setViewing(null)} title={viewing?.name} size="lg">
-        {viewing?.associated_file_path?.toLowerCase().endsWith('.smu') && <DeviceProjectLinks key={viewing.id} assetId={viewing.id}/>}
+        {viewing?.associated_file_path?.toLowerCase().endsWith('.smu') && <DeviceProjectLinks onPrepare={onPrepare} key={viewing.id} assetId={viewing.id}/>}
         {viewing && <AssetDetail asset={viewing} />}
       </Modal>
 
       <div hidden={filter !== 'standard_3gpp'}><StandardConductedPanel /></div>
       <div hidden={filter !== 'rt_dynamic'}>
-      <MpdbProjectPanel />
+      <MpdbProjectPanel onPrepare={onPrepare} />
       <details>
         <summary>检查已有工程</summary>
         <Stack mt="sm">

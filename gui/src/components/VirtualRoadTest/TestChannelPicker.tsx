@@ -35,7 +35,7 @@ function projectOption(name: string, project: Project) {
   ].filter(Boolean).join(' · ')
 }
 
-export type Choice = {mode:Mode; id:string|null; scenarioId:string|null}
+export type Choice = {configurationKey?:string;sourceVersion?:string;mode:Mode; id:string|null; scenarioId:string|null}
 function limitations(channel:Channel, mode:Mode) {
   const issues:string[] = []
   if (!channel.modes.includes(mode) && channel.modes.length) {
@@ -60,11 +60,17 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
 }) {
   const cache = useQueryClient()
   const {mode,id,scenarioId} = choice
-  const setId = (id:string|null) => change(prev=>({...prev,id}))
+  const setId = (id:string|null) => change(prev=>({...prev,id,configurationKey:undefined,sourceVersion:undefined}))
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const channels = useTestChannelLibrary(scenarioId)
   const selected = channels.data?.channels.find(c => keyOf(c) === id)
+  const pinned = channels.data?.device_configurations.find(r=>r.configuration_key===choice.configurationKey && r.asset_id===selected?.id && r.asset_sha256===selected?.sha256 && r.mode===mode && (!choice.sourceVersion || r.source_available && r.version===choice.sourceVersion))
+  const prepare = (next: Choice) => {change(p=>({...next,scenarioId:p.scenarioId}));setOpen(!!scenarioId && !!next.configurationKey)}
+  const pinnedFields = pinned ? {device_configuration_key:pinned.configuration_key,lab_profile_id:pinned.lab_id,
+    ...(pinned.source_available && pinned.source_sha256 && pinned.version ? {road_project:{source_sha256:pinned.source_sha256,version:pinned.version}} : {})} : {}
+  const canPrepare = !choice.configurationKey || !!pinned
+  const workingPoint = choice.configurationKey ? pinned : selected
   const project = selected?.project
   const scene = project && 'version' in project ? project : undefined
   const scenarios = useQuery({queryKey:['scenarios', null, null], queryFn:() => fetchScenarios()})
@@ -85,7 +91,7 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
   const history = (executionId:string, sceneId:string, sceneName:string) => onViewHistory({id:sceneId,name:sceneName},{id:executionId,mode})
   return <Paper withBorder p="md"><Stack gap="sm">
     <SegmentedControl aria-label="本次测试模式" value={mode} disabled={archive.isPending}
-      onChange={value => {change(prev=>({...prev,mode:value as Mode}));setOpen(false)}} data={[{value:'conducted',label:'传导'},{value:'ota',label:'OTA'}]}/>
+      onChange={value => {change(prev=>({...prev,mode:value as Mode,configurationKey:undefined,sourceVersion:undefined}));setOpen(false)}} data={[{value:'conducted',label:'传导'},{value:'ota',label:'OTA'}]}/>
     {channels.isSuccess && <Text size="sm">{channels.data.read_errors.length ? '已读取' : '已登记'}：{groups.map(g => g.group).join(' · ')}。本模式可进入准备：{channels.data.channels.filter(c=>!limitations(c,mode).length).length} 项。</Text>}
     {channels.data && <details open={!!channels.data.read_errors.length || !channels.data.channels.some(c=>c.kind==='mpdb')}>
       <summary>工程读取位置</summary>
@@ -100,28 +106,30 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
       disabled={archive.isPending} nothingFoundMessage="没有符合条件的信道" data={groups.filter(g => g.items.length)}
       onChange={value=>{setId(value);setName('');setOpen(false);archive.reset()}}/>
     {id && !selected && channels.isSuccess && <Alert color="orange">所选信道的文件或登记已改变，请重新选择。</Alert>}
-    {selected?.kind==='smu' && <DeviceProjectLinks key={id} assetId={selected.id} onChoose={r=>{change(p=>({...p,mode:r.mode,id:'mpdb:'+r.source_sha256+'/'+r.version}));setOpen(false)}}/>}
-    {project?.source_sha256 && selected?.kind==='mpdb' && <DeviceProjectLinks key={id} source={project.source_sha256} version={scene?.version} mode={project.mode}
+    {selected?.kind==='smu' && <DeviceProjectLinks onPrepare={prepare} key={id} assetId={selected.id} onChoose={r=>{change(p=>({...p,configurationKey:undefined,sourceVersion:undefined,mode:r.mode,id:'mpdb:'+r.source_sha256+'/'+r.version}));setOpen(false)}}/>}
+    {project?.source_sha256 && selected?.kind==='mpdb' && <DeviceProjectLinks onPrepare={prepare} key={id} source={project.source_sha256} version={scene?.version} mode={project.mode}
       onChoose={r=>{change(p=>({...p,mode:r.mode,id:'smu:'+r.asset_id+':'+r.asset_sha256}));setOpen(false)}}/>}
     {selected?.path && <Text size="sm">登记的设备路径：{selected.path}</Text>}
       <Select label="本次测试场景" searchable value={scenarioId} clearable onChange={scenarioId=>{change(prev=>({...prev,scenarioId}));setOpen(false)}}
         data={(scenarios.data || []).map(s=>({value:s.id,label:s.name + ' · ' + (s.source === 'standard' ? '标准场景' : '自定义场景') + ' · ' + s.id.slice(0, 8)}))}/>
-    {selected?.center_mhz != null && <Text size="sm">设备工程中心频率 {selected.center_mhz} MHz · 带宽 {selected.bandwidth_mhz ?? '未登记'} MHz</Text>}
-    {!!selected?.network_notes?.length && <Alert color="orange">{selected.network_notes.join(' ')} 请核对场景预设；如需采用该工程，请在本次网络设置中填写匹配的工作点。</Alert>}
+    {workingPoint?.center_mhz != null && <Text size="sm">设备工程中心频率 {workingPoint.center_mhz} MHz · 带宽 {workingPoint.bandwidth_mhz ?? '未登记'} MHz</Text>}
+    {!!workingPoint?.network_notes?.length && <Alert color="orange">{workingPoint.network_notes.join(' ')} 请核对场景预设；如需采用该工程，请在本次网络设置中填写匹配的工作点。</Alert>}
+    {choice.configurationKey && !channels.isFetching && !pinned && <Alert color="orange">所选实验室配置已变化。请重新选择设备文件与接线。</Alert>}
+    {pinned && <Text>本次使用 {pinned.lab_name} · {pinned.configuration_name} · {pinned.asset_name}。{!scenarioId && '请选择本次测试场景。'}</Text>}
     {issues.map(issue=><Alert key={issue} color="orange">{issue}</Alert>)}
-    {mode==='conducted' && selected?.kind==='smu' && selected.sha256 && selected.mimo?.toLowerCase()==='4x2' &&
+    {!choice.configurationKey && mode==='conducted' && selected?.kind==='smu' && selected.sha256 && selected.mimo?.toLowerCase()==='4x2' &&
       (scenarioId ? <ConductedWiring key={selected.id+selected.sha256+scenarioId} scenarioId={scenarioId} assetId={selected.id} sha256={selected.sha256}/>
         : <Text size="sm">接线登记待核对：请先选择本次测试场景。</Text>)}
-    {selected && !issues.length && (project ? (scene ? (scene.mode === 'conducted' && !scenarioId ? <Text>请选择本次测试场景，再核对实验室接线。</Text> : <ProjectPreparation key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/>) : <>
+    {selected && !issues.length && (project ? (scene ? (scene.mode === 'conducted' && !scenarioId ? <Text>请选择本次测试场景，再核对实验室接线。</Text> : <ProjectPreparation onPrepare={prepare} key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/>) : <>
       <TextInput label="场景版本名称" value={name} onChange={e=>setName(e.currentTarget.value)}/>
       <Button disabled={!name.trim()} loading={archive.isPending} onClick={()=>archive.mutate()}>保存版本并准备测试</Button>
     </>) : <>
-      <Button disabled={!scenario} onClick={()=>setOpen(true)}>用此信道准备测试</Button>
-      {open && scenario && (mode === 'ota'
+      <Button disabled={!scenario || !canPrepare} onClick={()=>setOpen(true)}>用此信道准备测试</Button>
+      {open && scenario && canPrepare && (mode === 'ota'
         ? <OtaExecutionModal opened lockChannel channelName={kinds[selected.kind]+" · "+selected.name} onViewExecution={executionId=>history(executionId,scenario.id,scenario.name)} onClose={()=>setOpen(false)} scenario={scenario}
-            initialSelection={{scenario_id:scenario.id,asset_id:selected.id,channel_reference:{kind:selected.kind==='manifest'?'ota_manifest':selected.kind==='smu'?'smu':'cdl', sha256:selected.sha256},lab_profile_id:null,chamber_id:null,direction:'downlink'}}/>
+            initialSelection={{scenario_id:scenario.id,asset_id:selected.id,channel_reference:{kind:selected.kind==='manifest'?'ota_manifest':selected.kind==='smu'?'smu':'cdl', sha256:selected.sha256},lab_profile_id:null,chamber_id:pinned?.configuration_id??null,direction:'downlink',...pinnedFields}}/>
         : <ConductedExecutionModal opened lockChannel channelName={kinds[selected.kind]+" · "+selected.name} onViewExecution={executionId=>history(executionId,scenario.id,scenario.name)} onClose={()=>setOpen(false)} scenario={scenario}
-            initialSelection={{scenario_id:scenario.id,asset_id:selected.id,channel_reference:{kind:selected.kind==='manifest'?'asc_manifest':selected.kind==='smu'?'smu':'cdl', sha256:selected.sha256},lab_profile_id:null,topology_id:null,direction:'downlink'}}/>)}
+            initialSelection={{scenario_id:scenario.id,asset_id:selected.id,channel_reference:{kind:selected.kind==='manifest'?'asc_manifest':selected.kind==='smu'?'smu':'cdl', sha256:selected.sha256},lab_profile_id:null,topology_id:pinned?.configuration_id??null,direction:'downlink',...pinnedFields}}/>)}
     </>)}
     {error && <Alert color="red">{isAxiosError(error) && typeof error.response?.data?.detail === 'string' ? error.response.data.detail : error.message}</Alert>}
   </Stack></Paper>

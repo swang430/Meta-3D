@@ -1,3 +1,4 @@
+import type { Choice } from './components/VirtualRoadTest/TestChannelPicker'
 import {
   useMemo,
   useState,
@@ -398,6 +399,8 @@ function App() {
     setColorScheme(isDark ? 'light' : 'dark')
   }, [isDark, setColorScheme])
 
+  const [testChannelEntry,setTestChannelEntry]=useState<Choice|null>(null)
+  const consumeTestChannelEntry=useCallback(()=>setTestChannelEntry(null),[])
   const [calibrationEntry,setCalibrationEntry]=useState<CalibrationEntry|null>(null)
   const consumeCalibrationEntry=useCallback(()=>setCalibrationEntry(null),[])
   const [activeSection, setActiveSection] = useState<SectionKey>('dashboard')
@@ -663,6 +666,7 @@ function App() {
         selectedResultCount: selectedResultIds.length,
         onResultToggle: handleResultToggle,
         setActiveSection,
+        testChannelEntry,setTestChannelEntry,consumeTestChannelEntry,
         calibrationEntry,setCalibrationEntry,consumeCalibrationEntry,
         pendingLogExecutionId,
         onViewExecutionLogs: handleViewExecutionLogs,
@@ -684,7 +688,7 @@ function App() {
       logEntries,
       selectedResultIds,
       handleResultToggle,
-      setActiveSection,calibrationEntry,consumeCalibrationEntry,
+      setActiveSection,testChannelEntry,consumeTestChannelEntry,calibrationEntry,consumeCalibrationEntry,
       pendingLogExecutionId,
       handleViewExecutionLogs,
       handlePendingLogConsumed,
@@ -914,6 +918,9 @@ function App() {
 }
 
 type RenderPayload = {
+  testChannelEntry:Choice|null
+  setTestChannelEntry:(choice:Choice)=>void
+  consumeTestChannelEntry:()=>void
   calibrationEntry:CalibrationEntry|null
   setCalibrationEntry:(entry:CalibrationEntry)=>void
   consumeCalibrationEntry:()=>void
@@ -959,9 +966,9 @@ function renderSection(section: SectionKey, payload: RenderPayload) {
     case 'assetProfiles':
       return <AssetProfilesPanel />
     case 'channelWorkbench':
-      return <ChannelWorkbench />
+      return <ChannelWorkbench onPrepare={choice=>{payload.setTestChannelEntry(choice);payload.setActiveSection('testManagement')}} />
     case 'testManagement':
-      return <TestManagement onViewLogs={payload.onViewExecutionLogs} />
+      return <TestManagement channelEntry={payload.testChannelEntry} consumeChannelEntry={payload.consumeTestChannelEntry} onViewLogs={payload.onViewExecutionLogs} />
     case 'results':
       return (
         <ReportsPage

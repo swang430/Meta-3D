@@ -1,3 +1,4 @@
+import type { Choice } from '../../components/VirtualRoadTest/TestChannelPicker'
 /**
  * Unified Test Management Main Component
  *
@@ -23,7 +24,7 @@
  * @date 2026-07-31
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, SegmentedControl, Container, Tabs, Title, Stack, Text } from '@mantine/core'
 import { IconChecklist, IconChartBar, IconRoute } from '@tabler/icons-react'
 import { TestCaseLibrary } from '../../components/TestPlanManagement/TestCaseLibrary'
@@ -35,12 +36,16 @@ import { VirtualRoadTest, type ExecutionLink } from '../../components/VirtualRoa
 import { VirtualExecutionHistory } from '../../components/VirtualRoadTest/VirtualExecutionHistory'
 
 interface TestManagementProps {
+  channelEntry?:Choice|null
+  consumeChannelEntry?:()=>void
   /** P1-39: 执行历史里点「查看日志」时回调, 参数是完整 `execution_id`。 */
   onViewLogs?: (executionId: string) => void
 }
 
-export function TestManagement({ onViewLogs }: TestManagementProps = {}) {
-  const [activeTab, setActiveTab] = useState<string | null>('caseLibrary')
+export function TestManagement({ onViewLogs,channelEntry,consumeChannelEntry }: TestManagementProps = {}) {
+  const [activeTab, setActiveTab] = useState<string | null>(channelEntry?'virtualRoadTest':'caseLibrary')
+  const [initialChoice]=useState(channelEntry)
+  useEffect(()=>{if(channelEntry)consumeChannelEntry?.()},[channelEntry,consumeChannelEntry])
   const [source, setSource] = useState("case")
   const [execution, setExecution] = useState<ExecutionLink>()
   const [scene, setScene] = useState<{ id: string; name: string } | null>(null)
@@ -98,7 +103,7 @@ export function TestManagement({ onViewLogs }: TestManagementProps = {}) {
 
           {/* Virtual Road Test Tab — VRT consolidated as TestCase derivative */}
           <Tabs.Panel value="virtualRoadTest" pt="md">
-            <VirtualRoadTest onViewHistory={(selected, run) => {
+            <VirtualRoadTest initialChoice={initialChoice} onViewHistory={(selected, run) => {
               setExecution(run)
               setScene(selected)
               setSource('vrt')

@@ -47,7 +47,7 @@ interface Conditions {
   reasons: string[]
   registrations: { name: string; scenario_id: string; asset_kind: string; selection: ConductedSelection | OtaSelection; ready: boolean; reasons: string[] }[]
 }
-export function ProjectPreparation({scene, initiallyExpanded=false, scenarioId, onViewExecution}: {scene: Scene; initiallyExpanded?:boolean; scenarioId?:string|null; onViewExecution?:(id:string,scenarioId:string)=>void}) {
+export function ProjectPreparation({scene, initiallyExpanded=false, scenarioId, onViewExecution,onPrepare}: {scene: Scene; initiallyExpanded?:boolean; scenarioId?:string|null;onPrepare?:(choice:import("./TestChannelPicker").Choice)=>void; onViewExecution?:(id:string,scenarioId:string)=>void}) {
   const [chosen, configure] = useState<ConductedSelection | OtaSelection | null>(null)
   const [expanded, expand] = useState(initiallyExpanded)
   const [lab, selectLab] = useState<string | null>(null)
@@ -72,7 +72,7 @@ export function ProjectPreparation({scene, initiallyExpanded=false, scenarioId, 
       {matchProject && <SegmentedControl aria-label="本次播放方式" value={playbackMode} onChange={setPlaybackMode}
         data={[{value:'simulated', label:'模拟播放'},{value:'real',label:'真机播放'}]}/>}
       {matchProject && lab && <ConductedWiring key={lab} labId={lab}/>}
-      {lab && scene.available && !scene.source_kind && <PropsimBuildPanel key={[scene.version,lab].join('/')} scene={scene} lab={lab} onReturned={()=>check.refetch()}/>}
+      {lab && scene.available && !scene.source_kind && <PropsimBuildPanel key={[scene.version,lab].join('/')} scene={scene} lab={lab} onPrepare={onPrepare} onReturned={()=>check.refetch()}/>}
       {error && <Alert color="red">{isAxiosError(error) && typeof error.response?.data?.detail === 'string'
         ? error.response.data.detail : '准备条件读取失败，请重新核对。'}</Alert>}
       {check.isFetching && <Text>正在核对准备条件</Text>}

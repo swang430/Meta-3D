@@ -1,3 +1,4 @@
+import type { Choice } from './TestChannelPicker'
 import { useState } from 'react'
 import { Alert, Button, FileInput, Group, Select, Stack, Text } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -11,10 +12,11 @@ type Props = {
   source?:string
   version?:string
   mode?:Mode
+  onPrepare?:(choice:Choice)=>void
   onChoose?:(row:DeviceConfiguration)=>void
 }
 
-export function DeviceProjectLinks({assetId, source, version, mode, onChoose}: Props) {
+export function DeviceProjectLinks({assetId, source, version, mode, onChoose,onPrepare}: Props) {
   const library = useTestChannelLibrary(null)
   const cache = useQueryClient()
   const [configKey, selectConfig] = useState<string|null>(null)
@@ -54,9 +56,17 @@ export function DeviceProjectLinks({assetId, source, version, mode, onChoose}: P
       <Text size="sm">{row.center_mhz ?? '待核对'} MHz · 带宽 {row.bandwidth_mhz ?? '待核对'} MHz · 设备文件 {row.asset_sha256.slice(0,12)} · 仪器连接 {row.instrument_connection_id || '待核对'}</Text>
       <Text size="sm">配置版本 {row.configuration_key.slice(0,12)} · {row.checked_at ? '补登记核对时间 '+new Date(row.checked_at).toLocaleString() : '最近核对时间未记录'}。{row.version && !row.source_available ? '来源波形当前不可读取。' : ''}本次接线和校准在准备测试时核对。</Text>
       <Text size="sm">{row.source_sha256 ? ((row.project_name || '历史来源') + ' · 波形版本 ' + row.version?.slice(0,12) + (version && row.version !== version ? '（同源的其他版本）' : '')) : '来源待核对'}{row.evidence && ' · 构建记录 ' + row.evidence}</Text>
+      {onPrepare && row.configuration_id && (!source || row.source_available && (!version || row.version===version) && (!mode || mode===row.mode)) &&
+        <Button onClick={()=>onPrepare({id:'smu:'+row.asset_id+':'+row.asset_sha256,mode:row.mode,scenarioId:null,configurationKey:row.configuration_key,sourceVersion:row.source_available ? row.version??undefined : undefined})}>用此实验室配置准备测试</Button>}
       {onChoose && row.source_available && (!version || version === row.version) && (!mode || mode === row.mode) &&
         <Button variant="light" onClick={()=>onChoose(row)}>{assetId ? '查看来源工程' : '查看此设备文件'}</Button>}
     </Stack>)}
+    {onPrepare && source && scenes.filter(p=>(!mode || mode===p.mode) && !version).map(p=>
+      <Button key={p.version} variant="subtle" onClick={()=>onPrepare({mode:p.mode,scenarioId:null,id:'mpdb:'+p.source_sha256+'/'+p.version})}>
+        为所选实验室准备构建 · {p.name} · {p.version.slice(0,12)}
+      </Button>)}
+    {onPrepare && assetId && !onChoose && !shown.length && library.data.channels.filter(c=>c.kind==='smu'&&c.id===assetId).map(c=>
+      <Button key={c.id} variant="light" onClick={()=>onPrepare({mode:c.modes[0]??'conducted',scenarioId:null,id:'smu:'+c.id+':'+(c.sha256??'')})}>查看独立设备工程的测试条件</Button>)}
     {!!unlinked.length && <details><summary>关联已有设备工程</summary><Stack mt="xs">
       <Select label="已扫描的设备文件与实验室配置" value={configKey} onChange={value=>{selectConfig(value);selectScene(null);save.reset()}}
         data={unlinked.map(row=>({value:row.configuration_key,label:[row.asset_name,row.lab_name,row.configuration_name ?? '配置待核对',row.configuration_key.slice(0,8)].join(' · ')}))}/>
