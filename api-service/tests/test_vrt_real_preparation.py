@@ -12,7 +12,7 @@ def test_real_preflight_separates_bindings_working_point_and_calibration(monkeyp
                               binding_digest="station", instrument_connection_id="uxm")
     monkeypatch.setattr(api, "resolve_base_station_binding", lambda *_: station)
     asset = SimpleNamespace(payload={"scd_config": dict(_OLD_SCD, bandwidth_mhz=100)})
-    network = SimpleNamespace(band=_OLD_SCD["band"], bandwidth_mhz=bandwidth)
+    network = SimpleNamespace(type="5G_NR", band=_OLD_SCD["band"], bandwidth_mhz=bandwidth)
     evidence, reasons = api.real_preflight(None, None, None, asset, network)
     assert evidence["center_frequency_hz"] == 3600000000
     assert evidence["base_station_binding_digest"] == "station"

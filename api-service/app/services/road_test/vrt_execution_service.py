@@ -501,11 +501,12 @@ class VrtExecutionService:
     def record_observation(
         self, db: Session, execution_id: str, *, metric: str, value, driver,
         time_s: float, source_frame_time_s=None, device_playback_time_s=None,
-        sampled_at=None, throughput_readback=None, current_throughput=False,
+        sampled_at=None, throughput_readback=None, current_throughput=False, measurement_window=None,
     ) -> RunnerObservation:
         """运行器在一次回读后调用。time_s 是执行经过时间，缺测传 None。"""
         from app.hal.propsim_f64 import RealPropsimF64Driver
-        from app.hal.uxm_base_station import RealUxmDriver
+        from app.hal.cmw500_base_station import RealCmw500Driver
+        from app.services.road_test.measurement_evidence import station_class, saved_protocol
         from app.services.instrument_hal_service import get_hal_service, is_mock_driver
 
         row = (
@@ -521,10 +522,22 @@ class VrtExecutionService:
         if metric != "connection_state" and value is not None:
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
                 raise ValueError("吞吐量和播放位置必须是有限的非负数。")
-        expected_driver = RealPropsimF64Driver if metric == "playback_position_s" else RealUxmDriver
         scope = confirmed_throughput_scope(metric, value, throughput_readback, current=current_throughput)
         provenance = "unverified"
         setup = (row.vrt_ota_setup if row.mode == "ota" else row.vrt_conducted_setup) or {}
+        protocol = saved_protocol(setup)
+        expected_driver = RealPropsimF64Driver if metric == "playback_position_s" else station_class(protocol)
+        window_meta = {}
+        if type(driver) is RealCmw500Driver and metric.endswith("_throughput_mbps"):
+            w = measurement_window
+            if (metric != "dl_throughput_mbps" or current_throughput or w is None or w.trust is None
+                    or not w.trust.formally_confirmed or w.trust.simulated or w.metrics is not throughput_readback
+                    or not w.window_id or not w.completed_at or w.trust.request.statistical_basis_subframes is None
+                    or w.trust.request.statistical_basis_subframes != (setup.get("test_settings") or {}).get("lte_window_subframes")):
+                scope = None
+            else:
+                window_meta = dict(window_id=w.window_id, statistical_basis_subframes=w.trust.request.statistical_basis_subframes)
+                sampled_at = w.completed_at
         binding = setup.get("binding") or {}
         mock_only = (setup.get("asset") or {}).get("mock_only") is True or binding.get("mock_only") is True
         simulated_driver = is_mock_driver(driver)
@@ -537,11 +550,11 @@ class VrtExecutionService:
         elif calibrated_setup(row.mode, setup) and type(driver) is expected_driver and value is not None:
             drivers = get_hal_service().drivers
             role = "channelEmulator" if metric == "playback_position_s" else "baseStation"
-            if (real_driver_pair(drivers) and drivers.get(role) is driver
+            if (real_driver_pair(drivers, protocol) and drivers.get(role) is driver
                     and (not metric.endswith("_throughput_mbps") or scope is not None)):
                 provenance = "server_measured"
         observation = RunnerObservation(
-            metric=metric, value=value, unit=units[metric], time_s=time_s,
+            metric=metric, value=value, unit=units[metric], time_s=time_s, **window_meta,
             source=type(driver).__name__ if driver is not None else "无设备",
             provenance=provenance, throughput_scope=scope if provenance == "server_measured" else None, sampled_at=sampled_at or _utcnow(),
             source_frame_time_s=source_frame_time_s, device_playback_time_s=device_playback_time_s,

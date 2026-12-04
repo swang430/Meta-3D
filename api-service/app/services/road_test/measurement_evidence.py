@@ -2,13 +2,22 @@
 import math
 
 from app.hal.base_station import ThroughputMetrics
+from app.hal.cmw500_base_station import RealCmw500Driver
 from app.hal.propsim_f64 import RealPropsimF64Driver
 from app.hal.uxm_base_station import RealUxmDriver
 from app.schemas.road_test.execution import KPISummary
 
 
-def real_driver_pair(drivers):
-    return (type(drivers.get("baseStation")) is RealUxmDriver
+def station_class(protocol):
+    return {"LTE": RealCmw500Driver, "5G_NR": RealUxmDriver}.get(protocol)
+
+
+def saved_protocol(setup):
+    return ((setup or {}).get("scenario_snapshot") or {}).get("network", {}).get("type", "5G_NR")
+
+
+def real_driver_pair(drivers, protocol="5G_NR"):
+    return (type(drivers.get("baseStation")) is station_class(protocol)
             and type(drivers.get("channelEmulator")) is RealPropsimF64Driver)
 
 
@@ -44,13 +53,17 @@ def measured_item(item):
     if item.get("provenance") != "server_measured":
         return False
     if metric == "connection_state":
-        return item.get("source") == RealUxmDriver.__name__ and isinstance(value, bool)
+        return item.get("source") in (RealUxmDriver.__name__, RealCmw500Driver.__name__) and isinstance(value, bool)
     if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
         return False
     if metric == "playback_position_s":
         return item.get("unit") == "s" and item.get("source") == RealPropsimF64Driver.__name__
     return (metric in ("dl_throughput_mbps", "ul_throughput_mbps") and item.get("unit") == "Mbps"
-            and item.get("source") == RealUxmDriver.__name__ and item.get("throughput_scope") == ThroughputMetrics.SCOPE_PCELL)
+            and (item.get("source") == RealUxmDriver.__name__ or
+                 (metric == "dl_throughput_mbps" and item.get("source") == RealCmw500Driver.__name__
+                  and isinstance(item.get("window_id"), str) and bool(item["window_id"])
+                  and type(item.get("statistical_basis_subframes")) is int and item["statistical_basis_subframes"] > 0))
+            and item.get("throughput_scope") == ThroughputMetrics.SCOPE_PCELL)
 
 
 def throughput_summary(observations):

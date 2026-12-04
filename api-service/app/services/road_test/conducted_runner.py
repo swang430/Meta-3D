@@ -17,8 +17,8 @@ from sqlalchemy.orm import Session
 from app.models.test_plan import TestExecution
 from app.models.vrt_port_calibration import VrtPortCalibration
 
-from app.hal.base_station import CellState
-from app.services.road_test.measurement_evidence import calibrated_setup, real_driver_pair
+from app.hal.base_station import BaseStationMeasurementWindowRequest, CellState
+from app.services.road_test.measurement_evidence import calibrated_setup, real_driver_pair, saved_protocol
 from app.services.road_test.conducted_hardware import PlaybackStopRequested, hardware_playback, check_running_power, _shutdown
 from app.services.smu_project_inventory import verify_channel_asset_smu_project_bytes
 from app.models.channel_asset import ChannelAsset
@@ -48,7 +48,7 @@ def _mock_only(hal):
     return None
 
 
-async def _sample(db, key, station, channel, elapsed, *, physical=False):
+async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_basis=None, seen_windows=None):
     if physical:
         cell = await station.get_cell_state()
         if cell == CellState.ERROR:
@@ -58,7 +58,20 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False):
         connected = (await station.get_ue_info()).get("connected")
     rates = None
     throughput = None
-    if not physical or connected:
+    window = None
+    if physical and connected and lte_basis is not None:
+        request = BaseStationMeasurementWindowRequest(schema_version=1, scope="pcell",
+            lifecycle="authoritative_closed", cardinality="single", requested_window_count=1,
+            expected_window_count=1, window_index=0, statistical_basis_subframes=lte_basis)
+        window = await station.measure_base_station_window(lte_basis / 1000, request=request)
+        if (window.trust is None or window.trust.simulated or window.trust.request != request or
+                not window.trust.formally_confirmed or not window.completed_at or not window.window_id or
+                not window.trust.exchange_ids or window.window_id in seen_windows or
+                seen_windows.intersection(window.trust.exchange_ids) or not window.metrics.is_valid("dl_throughput")):
+            raise RuntimeError("LTE 吞吐窗口未独立完成、没有有效读数或回执重复。")
+        seen_windows.update((window.window_id, *window.trust.exchange_ids))
+        rates, throughput = window.metrics, window.metrics.dl_throughput_mbps
+    elif not physical or connected:
         rates = await station.get_throughput_metrics()
         throughput = rates.dl_throughput_current_mbps if physical else rates.dl_throughput_mbps
     for metric, value, driver in (
@@ -67,7 +80,31 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False):
         ("playback_position_s", None, channel),
     ):
         executions.record_observation(db, key, metric=metric, value=value, driver=driver, time_s=elapsed,
-                                      throughput_readback=rates, current_throughput=physical)
+                                      throughput_readback=rates, current_throughput=physical and window is None,
+                                      **({"measurement_window": window} if window is not None and metric == "dl_throughput_mbps" else {}))
+
+
+async def _guard_lte_window(sample, stop, deadline, verify):
+    """停止、校准撤销或道路结束时中止未完成窗口，不把半个窗口当结果。"""
+    measuring = asyncio.create_task(sample)
+    stopping = asyncio.create_task(stop.wait())
+    clock = asyncio.get_running_loop()
+    try:
+        while not stop.is_set():
+            remaining = deadline - clock.time()
+            if remaining <= 0:
+                return False
+            verify(remaining)
+            await asyncio.wait((stopping, measuring), timeout=min(1, remaining),
+                               return_when=asyncio.FIRST_COMPLETED)
+            if measuring.done():
+                await measuring
+                return True
+        raise PlaybackStopRequested("测量期间收到停止请求。")
+    finally:
+        for task in (measuring, stopping):
+            task.cancel()
+        await asyncio.gather(measuring, stopping, return_exceptions=True)
 
 
 async def _stop_devices(channel, station):
@@ -152,7 +189,7 @@ def _preparation_matches(fresh, saved):
 def _real_guard(db, snapshot, hal):
     from app.api.road_test_conducted import Selection, resolve
 
-    if not real_driver_pair(hal.drivers):
+    if not real_driver_pair(hal.drivers, saved_protocol(snapshot)):
         return "实际加载的基站和信道仿真器与本次真实执行不符。"
     db.expire_all()
     selection = Selection.model_validate({k: snapshot.get(k) for k in Selection.model_fields})
@@ -196,7 +233,7 @@ def _recovery_guard(db, row, hal):
     from app.models.lab_profile import LabProfile
     from app.services.base_station_binding import resolve_base_station_binding
     from app.services.channel_emulator_binding import resolve_channel_emulator_binding
-    if not real_driver_pair(hal.drivers):
+    if not real_driver_pair(hal.drivers, saved_protocol(setup)):
         return "设备驱动已变化，无法接管原设备。"
     if hal.drivers["baseStation"].conducted_cell != row.hardware_status.get("controlled_cell"):
         return "当前控制的小区与原执行不符。"
@@ -277,6 +314,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                         await resources.enter_async_context(playback)
                         clock = asyncio.get_running_loop()
                         start = clock.time()
+                        seen_windows = set()
                         while not run.stop.is_set():
                             if physical:
                                 verify_calibration(max(0, duration - (clock.time() - start)))
@@ -298,7 +336,18 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                             executions.update_runtime_status(db, key, elapsed_time_s=elapsed,
                                                              progress_percent=min(100, 100 * elapsed / duration))
                             if "playback" not in snapshot or elapsed <= duration:
-                                await _sample(db, key, station, channel, elapsed, physical=physical)
+                                if physical and saved_protocol(snapshot) == "LTE":
+                                    if not run.ready.done():
+                                        run.ready.set_result(None)
+                                    complete = await _guard_lte_window(
+                                        _sample(db, key, station, channel, elapsed, physical=True,
+                                                lte_basis=snapshot["test_settings"]["lte_window_subframes"],
+                                                seen_windows=seen_windows),
+                                        run.stop, start + duration, verify_calibration)
+                                    if not complete:
+                                        break
+                                else:
+                                    await _sample(db, key, station, channel, elapsed, physical=physical)
                             if not run.ready.done():
                                 run.ready.set_result(None)
                             if elapsed >= duration or run.stop.is_set():
@@ -307,6 +356,8 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                 await asyncio.wait_for(run.stop.wait(), min(1, duration - elapsed))
                             except asyncio.TimeoutError:
                                 pass
+                        if physical and saved_protocol(snapshot) == "LTE" and not run.stop.is_set() and not seen_windows:
+                            raise RuntimeError("播放结束，没有完成任何独立 LTE 吞吐窗口。")
                     except PlaybackStopRequested:
                         pass  # 设备清理在离开上下文时完成，随后保存停止状态。
                 finish = executions.stop if run.stop.is_set() else executions.complete
@@ -394,12 +445,13 @@ async def control(db, row, action):
     if row.mode == "ota" and (physical or _unsettled(db)):
         raise HTTPException(409, "真实 OTA 仍待现场验收，或已有设备尚未确认安全停止。")
     if physical:
-        if fresh["scenario_snapshot"]["network"]["type"] != "5G_NR":
-            raise HTTPException(409, "本次设备回读流程仅适用于 5G NR 下行场景。")
+        protocol = fresh["scenario_snapshot"]["network"]["type"]
+        if protocol not in ("LTE", "5G_NR"):
+            raise HTTPException(409, "本次设备回读仅支持 LTE 或 5G NR 下行场景。")
         if _unsettled(db):
             raise HTTPException(409, "仍有真实传导执行未确认停止，请先对原执行重试停止。")
-        if not calibrated_setup("conducted", fresh) or not real_driver_pair(get_hal_service().drivers):
-            raise HTTPException(409, "真实执行需要匹配的 UXM、F64 和已核验的逐路校准。")
+        if not calibrated_setup("conducted", fresh) or not real_driver_pair(get_hal_service().drivers, protocol):
+            raise HTTPException(409, "真实执行需要符合场景制式的基站、F64 和已核验的逐路校准。")
     elif not (fresh["asset"].get("mock_only") is True and directory and fresh["binding"]["execution_mode"] == "simulated"):
         raise HTTPException(409, "此次模拟执行需要明确绑定已核对文件的模拟专用资产。")
     duration = (saved.get("playback") or {}).get("duration_s", saved["scenario_snapshot"]["route"]["duration_s"])

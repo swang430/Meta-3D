@@ -23,7 +23,7 @@ def test_missing_prerequisites_defer_mapping_and_calibration(client):
     scenario = client.get(ROOT+"/scenarios").json()[0]["id"]
     result = client.post(ROOT+"/conducted/prepare", json={"scenario_id":scenario}).json()
     assert not result["ready"]
-    assert any("八路" in s for s in result["pending_checks"])
+    assert any("接线登记待核对" in s for s in result["pending_checks"])
     assert all("八路登记" not in s for s in result["reasons"])
 
 

@@ -1543,7 +1543,7 @@ async def get_capabilities():
 
     drivers = get_hal_service().drivers
     simulated = all(is_mock_driver(drivers.get(key)) for key in ("baseStation", "channelEmulator"))
-    real = real_driver_pair(drivers)
+    real = real_driver_pair(drivers) or real_driver_pair(drivers, "LTE")
     return {
         "digital_twin": {
             "available": True,
@@ -1557,7 +1557,7 @@ async def get_capabilities():
             "real_available": real,
             "requires_preparation": True,
             "max_bandwidth_mhz": None,
-            "max_mimo_order": "4x2",
+            "max_mimo_order": "2x2" if real_driver_pair(drivers, "LTE") else "4x2",
             "requires_topology": True
         },
         "ota": {

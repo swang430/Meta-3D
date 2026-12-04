@@ -31,7 +31,7 @@ class ImportRecord(StrictModel):
     report_file: Text
 
 
-class CalibrationScope(StrictModel):
+class _CommonScope(StrictModel):
     lab_profile_id: UUID
     topology_id: UUID
     topology_sha256: Digest
@@ -42,10 +42,19 @@ class CalibrationScope(StrictModel):
     direction: Literal["downlink"]
     center_frequency_hz: Positive
     bandwidth_mhz: Positive
-    tx_power_dbm: Number
     base_station_id: Text
     channel_emulator_id: Text
     dut_id: Text
+
+
+class CalibrationScope(_CommonScope):
+    tx_power_dbm: Number
+
+
+class LteCalibrationScope(_CommonScope):
+    # 仅为基站 LTE 参考信号的设置，不是整带宽功率，更不能取代下面各参考面的峰值实测。
+    lte_rs_epre_dbm: Number
+    f64_bandwidth_mhz: Positive
 
 
 class Measurement(StrictModel):
@@ -80,7 +89,7 @@ class MeasuredPath(StrictModel):
 
 
 class CalibrationEvidence(StrictModel):
-    schema_version: Literal["vrt_conducted_port_calibration_v1", "vrt_conducted_port_calibration_v2"]
+    schema_version: Literal["vrt_conducted_port_calibration_v1", "vrt_conducted_port_calibration_v2", "vrt_lte_2x2_port_calibration_v1"]
     reference_scenario: dict | None = None
     issuer: Text
     readings_file: Text
@@ -95,8 +104,8 @@ class CalibrationEvidence(StrictModel):
     measured_at: AwareDatetime
     valid_until: AwareDatetime
     required_margin_db: Positive
-    scope: CalibrationScope
-    ports: list[MeasuredPath] = Field(min_length=8, max_length=8)
+    scope: CalibrationScope | LteCalibrationScope
+    ports: list[MeasuredPath] = Field(min_length=4, max_length=8)
 
     @model_validator(mode="after")
     def complete(self):
@@ -107,8 +116,13 @@ class CalibrationEvidence(StrictModel):
             raise ValueError("旧版校准原件不能附加场景复用依据。")
         if not self.measured_at < self.valid_until <= self.meter_certificate_expires_at:
             raise ValueError("校准有效期必须晚于采集时间，且不能超过测量仪器证书有效期")
-        if {(p.tx, p.rx) for p in self.ports} != {(t, r) for t in range(1, 5) for r in range(1, 3)}:
-            raise ValueError("校准记录须覆盖四发二收的全部八个不同组合")
+        lte = self.schema_version == "vrt_lte_2x2_port_calibration_v1"
+        if lte != isinstance(self.scope, LteCalibrationScope):
+            raise ValueError("校准记录的基站功率参考必须与设备和制式一致")
+        tx_count = 2 if lte else 4
+        if len(self.ports) != tx_count * 2 or {(p.tx, p.rx) for p in self.ports} != {
+                (t, r) for t in range(1, tx_count + 1) for r in (1, 2)}:
+            raise ValueError("校准记录须覆盖全部发收组合，每条恰好一次")
         for p in self.ports:
             expected = reference_planes(self.scope, p)
             if any(getattr(p, key) != value for key, value in expected.items()):
@@ -180,7 +194,7 @@ def read_report(filename):
             raise ValueError("原始仪器读数必须为有限值。")
         raw[key] = values
     if set(raw) != {(p.tx, p.rx, p.input_port, p.output_port) for p in evidence.ports}:
-        raise ValueError("原始仪器读数未覆盖报告的八路物理接线。")
+        raise ValueError("原始仪器读数未覆盖报告的全部物理接线。")
     for p in evidence.ports:
         values = raw[p.tx, p.rx, p.input_port, p.output_port]
         if values["emulator_input_dbm"] != p.emulator_input.peak_dbm or values["dut_input_dbm"] != p.dut_input.peak_dbm:
@@ -245,7 +259,7 @@ def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_
     if not mapping:
         reasons.append("尚未取得端口映射，无法核对现场接线。")
     elif measured != {tuple(p[k] for k in ("tx", "rx", "input_port", "output_port")) for p in mapping}:
-        reasons.append("传导校准的八路物理端口映射与本次接线不一致。")
+        reasons.append("传导校准的物理端口映射与本次接线不一致。")
     for p in evidence.ports:
         item = {**p.model_dump(), **raw[p.tx, p.rx, p.input_port, p.output_port]}
         for key in ("emulator_input", "dut_input"):

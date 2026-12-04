@@ -119,6 +119,8 @@ class KPIMetrics(BaseModel):
 
 class RunnerObservation(BaseModel):
     """单次回读。三种时间各自记录，缺项保持空。"""
+    window_id: str | None = None
+    statistical_basis_subframes: int | None = None
     metric: Literal["connection_state", "dl_throughput_mbps", "ul_throughput_mbps", "playback_position_s"]
     value: str | float | bool | None
     unit: str

@@ -1,0 +1,177 @@
+import pytest
+from types import SimpleNamespace
+from pydantic import ValidationError
+from fastapi import HTTPException
+
+from app.api.road_test_conducted import _topology_ports
+from app.schemas.road_test.topology import NetworkTopology
+from tests.test_road_test_executions import _isolated_db
+
+
+def test_two_tx_direct_cables_cover_four_distinct_channels(sample_topology_data):
+    topology = NetworkTopology.model_validate(dict(sample_topology_data, id="two-by-two"))
+    mapping = _topology_ports(topology)
+    assert [(r["tx"], r["rx"], r["input_port"], r["output_port"]) for r in mapping] == [
+        (1, 1, 1, 1), (1, 2, 1, 2), (2, 1, 2, 1), (2, 2, 2, 2)]
+    topology.connections.pop()
+    with pytest.raises(HTTPException):
+        _topology_ports(topology)
+
+
+def test_lte_calibration_requires_its_own_power_reference_and_four_paths(tmp_path):
+    from tests.test_vrt_port_calibration import _site_files
+    from app.services.road_test.port_calibration import CalibrationEvidence
+    doc, _ = _site_files(tmp_path)
+    doc["ports"] = [p for p in doc["ports"] if p["tx"] in (1, 2)]
+    with pytest.raises(ValidationError):
+        CalibrationEvidence.model_validate(doc)  # 截短旧八路报告不能当成新的四路实测
+    doc["schema_version"] = "vrt_lte_2x2_port_calibration_v1"
+    with pytest.raises(ValidationError):
+        CalibrationEvidence.model_validate(doc)  # 整带宽功率不是 RS-EPRE
+    doc["scope"].pop("tx_power_dbm")
+    doc["scope"].update(lte_rs_epre_dbm=-80, bandwidth_mhz=20, f64_bandwidth_mhz=100)
+    assert len(CalibrationEvidence.model_validate(doc).ports) == 4
+    doc["ports"][0] = doc["ports"][1]
+    with pytest.raises(ValidationError):
+        CalibrationEvidence.model_validate(doc)
+
+
+def test_real_lte_requires_cmw_and_real_f64_not_uxm_or_mock():
+    from app.hal.cmw500_base_station import RealCmw500Driver
+    from app.hal.uxm_base_station import RealUxmDriver
+    from app.hal.propsim_f64 import RealPropsimF64Driver
+    from app.services.road_test.measurement_evidence import real_driver_pair
+    station = object.__new__(RealCmw500Driver)
+    channel = object.__new__(RealPropsimF64Driver)
+    drivers = {"baseStation": station, "channelEmulator": channel}
+    assert real_driver_pair(drivers, "LTE")
+    assert not real_driver_pair(drivers, "5G_NR")
+    assert not real_driver_pair({**drivers, "baseStation": object.__new__(RealUxmDriver)}, "LTE")
+    assert not real_driver_pair({**drivers, "channelEmulator": SimpleNamespace()}, "LTE")
+
+
+@pytest.mark.asyncio
+async def test_cmw_operating_point_uses_live_pcc_and_two_antennas():
+    from unittest.mock import AsyncMock, Mock
+    from app.hal.cmw500_base_station import RealCmw500Driver, CmwScpiCommands
+    from app.hal.lte_earfcn import frequency_mhz_to_lte_dl_earfcn
+    driver = object.__new__(RealCmw500Driver)
+    driver._sign_channel = 1
+    reads = {driver._fmt(k)+"?": v for k,v in (
+        (CmwScpiCommands.CELL_BAND,"OB41"), (CmwScpiCommands.CELL_DUPLEX,"TDD"),
+        (CmwScpiCommands.MIMO_MODE,"TWO"), (CmwScpiCommands.CELL_DL_BW,"B200"),
+        (CmwScpiCommands.CELL_DL_FREQ,str(frequency_mhz_to_lte_dl_earfcn("B41",2565))))}
+    driver._query = Mock(side_effect=reads.__getitem__)
+    driver.read_configured_downlink_power_dbm = AsyncMock(return_value=-83.0)
+    assert await driver.read_lte_conducted_working_point() == (2565000000,20,-83.0)
+    reads[driver._fmt(CmwScpiCommands.MIMO_MODE)+"?"] = "ONE"
+    assert await driver.read_lte_conducted_working_point() is None
+
+
+@pytest.mark.asyncio
+async def test_vrt_takes_new_cmw_window_not_cached_rates(monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+    from app.hal.base_station import CellState
+    from app.services.road_test import conducted_runner as runner
+    from tests.test_p1_74_cmw_ebler_subframes import _WindowDriver, _no_sleep
+    driver = _WindowDriver(states=["OFF", "RUN", "RUN", "RDY", "OFF"])
+    driver.get_cell_state = AsyncMock(return_value=CellState.CONNECTED)
+    driver.get_throughput_metrics = AsyncMock(side_effect=AssertionError("不可取缓存速率"))
+    record = Mock()
+    monkeypatch.setattr(runner.executions, "record_observation", record)
+    monkeypatch.setattr("app.hal.cmw500_base_station.asyncio.sleep", _no_sleep)
+    seen = set()
+    await runner._sample(None, "run", driver, None, 2, physical=True, lte_basis=5000, seen_windows=seen)
+    sample = next(c.kwargs for c in record.call_args_list if c.kwargs["metric"] == "dl_throughput_mbps")
+    w = sample["measurement_window"]
+    assert w.confirmed and w.window_id in seen and w.trust.request.statistical_basis_subframes == 5000
+    assert sample["value"] == w.metrics.dl_throughput_mbps and sample["value"] > 0
+    driver.measure_base_station_window = AsyncMock(return_value=w)
+    with pytest.raises(RuntimeError, match="回执重复"):
+        await runner._sample(None, "run", driver, None, 3, physical=True, lte_basis=5000, seen_windows=seen)
+    assert record.call_count == 3
+
+
+@pytest.mark.asyncio
+async def test_operator_stop_cancels_inflight_window():
+    import asyncio
+    from app.services.road_test.conducted_runner import _guard_lte_window, PlaybackStopRequested
+    stop, released = asyncio.Event(), asyncio.Event()
+    async def measure():
+        try:
+            stop.set()
+            await asyncio.Event().wait()
+        finally:
+            released.set()
+    with pytest.raises(PlaybackStopRequested):
+        await _guard_lte_window(measure(), stop, asyncio.get_running_loop().time() + 300, lambda _: None)
+    assert released.is_set()
+
+
+def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_path, monkeypatch):
+    import json
+    from uuid import uuid4
+    from tests.test_road_test_executions import _TestingSessionLocal
+    from tests.test_smu_project_inventory import _OLD_SCD
+    from tests.test_vrt_port_calibration import _site_files
+    from tests.test_p1_73c_cmw_measure_integration import _frozen_route
+    from app.api import road_test_conducted as api
+    from app.models.channel_asset import ChannelAsset
+    from app.models.lab_profile import LabProfile
+    from app.hal.base_station_adapter_profile import BaseStationAdapterProfile
+    root = "/api/v1/road-test"
+    scene = client.get(root + "/scenarios/highway-high-speed-001").json()
+    scene["network"].update(type="LTE", band="B41", bandwidth_mhz=20, duplex_mode="TDD", scs_khz=None)
+    scene["step_configuration"] = None
+    scene = client.post(root + "/scenarios", json=scene).json()
+    topology = client.post(root + "/topologies", json=sample_topology_data).json()["id"]
+    assert client.post(root + "/topologies/" + topology + "/validate").is_success
+    model, conn = uuid4(), uuid4()
+    monkeypatch.setattr(api, "resolve_channel_emulator_binding", lambda *_: SimpleNamespace(
+        execution_mode="real", status="configured", binding_digest="a"*64, instrument_model_id=str(model),
+        instrument_connection_id=str(conn)))
+    profile = BaseStationAdapterProfile.model_validate(_frozen_route()["resolution"]["profile"])
+    monkeypatch.setattr(api, "resolve_base_station_binding", lambda *_: SimpleNamespace(
+        execution_mode="real", status="configured", binding_digest="b"*64, instrument_connection_id="fixture",
+        manifest=SimpleNamespace(adapter_id="cmw500"), profile=profile))
+    digest, path = "f"*64, "offline-test.smu"
+    with _TestingSessionLocal() as db:
+        asset = ChannelAsset(name="隔离测试两发两收", source_type="vendor_file", allowed_targets=["gcm_native"],
+            associated_file_path=path, instrument_connection_id=conn, instrument_model_id=model,
+            center_frequency_hz=2565000000, payload={"scd_config":dict(_OLD_SCD, mimo="2x2", arfcn=513000, band="N41"),
+            "smu_project_truth":{"schema_version":1,"primary_group":0,"sha256":digest,"size_bytes":10,
+            "instrument_path":path,"center_frequencies_hz":{"0":2565000000}}})
+        lab = LabProfile(name="隔离测试实验室")
+        db.add_all([lab, asset])
+        db.commit()
+        wiring = dict(scenario_id=scene["id"], lab_profile_id=str(lab.id), topology_id=topology,
+                      asset_id=str(asset.id), sha256=digest)
+    preview = client.post(root + "/conducted/wiring", json=wiring)
+    assert preview.is_success, preview.text
+    assert len(preview.json()["port_mapping"]) == 4
+    assert client.post(root + "/conducted/wiring", json={**wiring,"confirmed_preview":preview.json()["preview"]}).is_success
+    selection = {k:v for k,v in wiring.items() if k != "sha256"}
+    selection.update(direction="downlink", channel_reference={"kind":"smu","sha256":digest},
+        test_settings={"center_frequency_mhz":2565, "lte_rs_epre_dbm":-80,
+                      "lte_window_subframes":1000, "traffic":scene["traffic"]})
+    pre = client.post(root + "/conducted/prepare", json=selection).json()
+    assert not pre["ready"]
+    scope = pre["binding"]["real_preflight"]["calibration"]["scope"]
+    assert scope["bandwidth_mhz"] == 20 and scope["f64_bandwidth_mhz"] == 100 and scope["lte_rs_epre_dbm"] == -80
+    monkeypatch.setenv("VRT_CALIBRATION_APPROVED_DIR", str(tmp_path))
+    doc, _ = _site_files(tmp_path, tx_count=2)
+    doc.update(scope=scope, schema_version="vrt_lte_2x2_port_calibration_v1")
+    for p in doc["ports"]:
+        p.update(tx_reference_plane=f'{scope["base_station_id"]}/out/{p["tx"]}',
+                 emulator_input_reference_plane=f'{scope["channel_emulator_id"]}/in/{p["input_port"]}',
+                 emulator_output_reference_plane=f'{scope["channel_emulator_id"]}/out/{p["output_port"]}',
+                 dut_reference_plane=f'{scope["dut_id"]}/in/{p["rx"]}')
+    (tmp_path/"report.json").write_text(json.dumps(doc))
+    cal = client.post(root + "/conducted/calibrations", json={"report_file":"report.json"})
+    assert cal.is_success, cal.text
+    saved = client.post(root + "/conducted/executions", json={**selection, "calibration_id":cal.json()["id"]})
+    assert saved.is_success, saved.text
+    snapshot = saved.json()["config"]["conducted"]
+    assert snapshot["ready"], snapshot["reasons"]
+    assert snapshot["asset"]["sha256"] == digest and snapshot["scenario_snapshot"]["network"]["type"] == "LTE"
+    assert snapshot["binding"]["real_preflight"]["lte_station"]["resolution"]["profile"] == profile.model_dump(mode="json")

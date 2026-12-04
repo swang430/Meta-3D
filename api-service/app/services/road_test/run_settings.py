@@ -12,6 +12,8 @@ class ConductedTestSettings(BaseModel):
     """本次测试的业务和指标目标，随执行保存。设备采样与正式判定另有依据。"""
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     center_frequency_mhz: float | None = Field(default=None, gt=0)
+    lte_rs_epre_dbm: float | None = None
+    lte_window_subframes: int | None = Field(default=None, strict=True, ge=100, le=400000)
     band: str | None = Field(default=None, min_length=1, max_length=32)
     bandwidth_mhz: float | None = Field(default=None, gt=0)
     expected_network: NetworkType | None = None
@@ -143,6 +145,6 @@ def freeze_settings(ids, settings):
         ids.pop("test_settings", None)
         return
     # 旧执行只因新增可选配置为空，不能在启动复核时判成设置发生变化。
-    for field in ("center_frequency_mhz", "band", "bandwidth_mhz"):
+    for field in ("center_frequency_mhz", "band", "bandwidth_mhz", "lte_rs_epre_dbm", "lte_window_subframes"):
         if ids["test_settings"][field] is None:
             del ids["test_settings"][field]

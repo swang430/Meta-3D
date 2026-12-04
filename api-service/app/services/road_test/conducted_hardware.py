@@ -99,12 +99,19 @@ async def _verify_output_settings(channel, calibration, ports):
             raise RuntimeError(f"输出口 {port} 的平均功率设置无法确认或与校准时不一致。")
 
 
+async def _verify_station_point(station, scope):
+    lte = "lte_rs_epre_dbm" in scope
+    power = scope["lte_rs_epre_dbm"] if lte else scope["tx_power_dbm"]
+    point = (await station.read_lte_conducted_working_point() if lte else
+             await station.read_conducted_working_point())
+    if point != (scope["center_frequency_hz"], scope["bandwidth_mhz"], power):
+        raise RuntimeError("指定小区载频、带宽或功率设置与校准工作点不一致。")
+
+
 async def check_running_power(station, channel, calibration):
     """最近的输出平均值超过校准时的峰值即中止；低于它不能重新证明峰值安全。"""
     scope = calibration["scope"]
-    expected = (scope["center_frequency_hz"], scope["bandwidth_mhz"], scope["tx_power_dbm"])
-    if await station.read_conducted_working_point() != expected:
-        raise RuntimeError("运行中指定小区的载频、带宽或整带宽功率已变化。")
+    await _verify_station_point(station, scope)
     # User Reference §20.4.4.6：同一输入口的平均电平 dBm 和峰均比 dB。
     # 两者相加为这次测量窗口内的峰值估计，仍按现场校准的不确定度预留余量。
     input_limits = {}
@@ -113,8 +120,8 @@ async def check_running_power(station, channel, calibration):
         plane = path["emulator_input"]
         limit = plane["max_safe_input_dbm"] - plane["uncertainty_db"] - calibration["required_margin_db"]
         input_limits[port] = min(input_limits.get(port, limit), limit)
-    if len(input_limits) != 4:
-        raise RuntimeError("校准记录未覆盖四个物理输入口。")
+    if len(input_limits) != (2 if "lte_rs_epre_dbm" in scope else 4):
+        raise RuntimeError("校准记录未覆盖本次工程的全部物理输入口。")
     peaks = {}
     for port, limit in input_limits.items():
         measurement = await channel.measure_input(port, measurement_time_s=0.5)
@@ -142,7 +149,7 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
     if calibration["applicable"] is not True:
         raise RuntimeError("本次工作点缺少适用的逐路校准。")
     scope = calibration["scope"]
-    expected = (scope["center_frequency_hz"], scope["bandwidth_mhz"], scope["tx_power_dbm"])
+    lte = "lte_rs_epre_dbm" in scope
     paths = setup["port_mapping"]
     inputs = {path["input_port"] for path in paths}
     outputs = {path["output_port"] for path in paths}
@@ -155,8 +162,7 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
     check_stop()
     if await station.get_cell_state() != CellState.OFF:
         raise RuntimeError("本次基站小区尚未确认关闭。")
-    if await station.read_conducted_working_point() != expected:
-        raise RuntimeError("指定小区载频、带宽或整带宽功率与校准工作点不一致。")
+    await _verify_station_point(station, scope)
     verify_project()
     path = setup["asset"]["instrument_path"]
     if any(ord(ch) < 32 or ch in ';"' for ch in path):
@@ -166,24 +172,33 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
     if record_ports:
         record_ports([])
     try:
+        if lte:
+            if len(inputs) != 2 or len(outputs) != 2 or len(paths) != 4:
+                raise RuntimeError("当前接线不完整，不能启动两发两收 LTE 工程。")
+            route = await station.apply_internal_lte_2x2_route(setup["binding"]["real_preflight"]["lte_station"])
+            if route.confirmed is not True:
+                raise RuntimeError("CMW500 两路输出的实际连接未获确认。")
         if not await channel.load_local_scenario(path):
             raise RuntimeError("信道仿真器拒绝加载本次工程。")
         verify_project()
         state = await channel.get_channel_state()
         if (state.get("simulation_state") != "STOPPED" or state.get("topology_source") != "readback"
                 or set(state.get("active_input_ports") or ()) != inputs
-                or set(state.get("active_output_ports") or ()) != outputs or state.get("active_channels") != 8):
-            raise RuntimeError("工程加载后未确认停止或物理端口与八路映射不一致。")
+                or set(state.get("active_output_ports") or ()) != outputs or state.get("active_channels") != (4 if lte else 8)):
+            raise RuntimeError("工程加载后未确认停止或物理端口与通路映射不一致。")
         owned_ports = sorted(outputs)
         if record_ports:
             record_ports(owned_ports)
         points = await channel.read_conducted_group_working_points()
-        if not points or any(point != (expected[0] / 1e6, expected[1]) for point in points):
+        f64_bw = scope["f64_bandwidth_mhz"] if lte else scope["bandwidth_mhz"]
+        if not points or f64_bw < scope["bandwidth_mhz"] or any(point != (scope["center_frequency_hz"] / 1e6, f64_bw) for point in points):
             raise RuntimeError("信道组的实际载频或带宽与本次工程不一致。")
         limits = _output_limits(calibration)
         if set(limits) != outputs:
             raise RuntimeError("输出参考面登记与物理接线不一致。")
         await _verify_output_settings(channel, calibration, owned_ports)
+        if lte:
+            await _verify_station_point(station, scope)
         for port in owned_ports:
             check_stop()
             verify_calibration()

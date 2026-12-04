@@ -34,6 +34,12 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
         value={settings.bandwidth_mhz ?? ''} onChange={v=>update({...settings,bandwidth_mhz:typeof v==='number'?v:null})}/>
       <NumberInput label="中心频率（MHz）" min={0} error={settings.center_frequency_mhz != null && settings.center_frequency_mhz <= 0 ? '中心频率必须大于零。' : undefined} placeholder={frequency == null ? '请输入中心频率' : String(frequency)}
         value={settings.center_frequency_mhz ?? ''} onChange={v=>update({...settings,center_frequency_mhz:typeof v==='number'?v:null})}/>
+      {(settings.expected_network ?? preset?.network?.type) === 'LTE' && <>
+        <NumberInput label="CMW500 下行参考信号功率（RS-EPRE，dBm）" description="填写校准记录中的设备设置，不是整带宽功率或线缆端口实测功率。"
+          value={settings.lte_rs_epre_dbm ?? ''} onChange={v=>update({...settings,lte_rs_epre_dbm:typeof v==='number'?v:null})}/>
+        <NumberInput label="每个独立吞吐测量窗口的 LTE 子帧数" min={100} max={400000} allowDecimal={false}
+          value={settings.lte_window_subframes ?? ''} onChange={v=>update({...settings,lte_window_subframes:typeof v==='number'?v:null})}/>
+      </>}
       <TextInput label="终端协议配置（仅记录）" maxLength={120} placeholder={preset?.network?.terminal_protocol} value={settings.terminal_protocol ?? ''}
         onChange={e=>update({...settings,terminal_protocol:e.currentTarget.value || null})}/>
       <Select label="业务类型" value={settings.traffic.type}

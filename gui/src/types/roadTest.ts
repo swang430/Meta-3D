@@ -1034,6 +1034,8 @@ export interface ConductedCalibrationCheck {
 export type SceneEdits = { revision: string; changes: Partial<RoadTestScenario> }
 
 export interface ConductedTestSettings {
+  lte_rs_epre_dbm?: number | null
+  lte_window_subframes?: number | null
   center_frequency_mhz?: number | null
   bandwidth_mhz?: number | null
   band?: string | null

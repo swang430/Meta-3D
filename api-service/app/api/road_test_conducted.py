@@ -142,13 +142,20 @@ class Path(BaseModel):
     output_port: int = Field(ge=1)
 
 
+def _wiring_tx_count(topology):
+    # 两路输入必须是明确的两发接线，不能把少接了两根线的四发拓扑自动降级。
+    return 2 if topology.topology_type == "MIMO_2x2" and topology.base_station.tx_ports == 2 else 4
+
+
 def _mapping(rows, topology):
     try:
         paths = [Path.model_validate(row) for row in rows]
     except (TypeError, ValidationError):
-        return [], "八路映射缺少有效的发射、接收或仿真器端口编号。"
-    if len(paths) != 8 or len({(p.tx, p.rx) for p in paths}) != 8:
-        return [], "下行四发二收需要八个互不重复的发收组合。"
+        return [], "端口映射缺少有效的发射、接收或仿真器端口编号。"
+    tx_count = _wiring_tx_count(topology)
+    expected = {(tx, rx) for tx in range(1, tx_count + 1) for rx in (1, 2)}
+    if len(paths) != len(expected) or {(p.tx, p.rx) for p in paths} != expected:
+        return [], f"下行 {tx_count} 发两收需要 {len(expected)} 个互不重复的发收组合。"
     bs, emu, dut = topology.base_station, topology.channel_emulator, topology.dut
     if not all((bs.device_id, emu.device_id, dut.device_id)) or len({bs.device_id, emu.device_id, dut.device_id}) != 3:
         return [], "拓扑中三个设备的标识缺失或重复。"
@@ -156,11 +163,12 @@ def _mapping(rows, topology):
     needed = set()
     for p in paths:
         if p.tx > bs.tx_ports or p.rx > dut.antenna_ports or p.input_port > emu.input_ports or p.output_port > emu.output_ports:
-            return [], "八路映射使用了已登记设备范围以外的端口。"
+            return [], "端口映射使用了已登记设备范围以外的端口。"
         needed.add((bs.device_id, p.tx, emu.device_id, p.input_port))
         needed.add((emu.device_id, p.output_port, dut.device_id, p.rx))
-    if needed != cables or len(needed) != 6 or len(topology.connections) != 6 or len({c[:2] for c in needed}) != 6 or len({c[2:] for c in needed}) != 6:
-        return [], "八路映射与拓扑电缆不一致，或多个电缆占用了同一端口。"
+    n = tx_count + 2
+    if needed != cables or len(needed) != n or len(topology.connections) != n or len({c[:2] for c in needed}) != n or len({c[2:] for c in needed}) != n:
+        return [], "端口映射与拓扑电缆不一致，或多个电缆占用了同一端口。"
     return [p.model_dump() for p in paths], None
 
 
@@ -198,7 +206,7 @@ def _topology_ports(topology):
               if c.source_device_id == topology.base_station.device_id and c.target_device_id == topology.channel_emulator.device_id]
     outputs = [(c.source_port,c.target_port) for c in topology.connections
                if c.source_device_id == topology.channel_emulator.device_id and c.target_device_id == topology.dut.device_id]
-    missing_tx = sorted(set(range(1, 5)) - {tx for tx, _ in inputs})
+    missing_tx = sorted(set(range(1, _wiring_tx_count(topology) + 1)) - {tx for tx, _ in inputs})
     missing_rx = sorted(set(range(1, 3)) - {rx for _, rx in outputs})
     if missing_tx or missing_rx:
         missing = []
@@ -206,7 +214,7 @@ def _topology_ports(topology):
             missing.append("基站发射口 " + "、".join(map(str, missing_tx)))
         if missing_rx:
             missing.append("车载接收口 " + "、".join(map(str, missing_rx)))
-        raise HTTPException(409, "四发两收接线缺少" + "和".join(missing) + "。请核对电缆，或选择其他接线方案。")
+        raise HTTPException(409, "传导接线缺少" + "和".join(missing) + "。请核对电缆，或选择其他接线方案。")
     rows, error = _mapping([dict(tx=tx, rx=rx, input_port=i, output_port=o)
                             for tx,i in sorted(inputs) for o,rx in sorted(outputs, key=lambda output:output[1])], topology)
     if error:
@@ -258,15 +266,15 @@ def lab_wiring(request: LabWiringRequest, db: Session = Depends(get_db)):
 
 @router.post("/wiring")
 def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
-    """先预览八路端口，仅在操作员确认同一份预览后登记。"""
+    """先预览各通路端口，仅在操作员确认同一份预览后登记。"""
     lab, topology_row, topology, rows = _validated_wiring(request, db)
     asset = db.query(ChannelAsset).filter_by(id=request.asset_id).with_for_update().first()
     try:
         TestChannelReference(kind="smu", sha256=request.sha256).verify(asset)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
-    if str(asset.payload["scd_config"].get("mimo", "")).lower() != "4x2":
-        raise HTTPException(409, "当前下行传导登记需要四发两收的设备工程。")
+    if str(asset.payload["scd_config"].get("mimo", "")).lower() != f"{_wiring_tx_count(topology)}x2":
+        raise HTTPException(409, "设备工程的发收规模与当前传导接线不一致。")
     scenario = get_scenario_by_id(request.scenario_id) or _get_custom_scenario(db, request.scenario_id)
     if not scenario:
         raise HTTPException(404, "所选场景不存在。")
@@ -287,11 +295,11 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
                   and previous.get("sha256") == request.sha256
                   and sorted(old_rows, key=lambda row:(row["tx"],row["rx"])) == rows)
     if matching and not equivalent:
-        raise HTTPException(409, "已有登记与八路预览冲突，请核对原登记。")
+        raise HTTPException(409, "已有登记与本次端口预览冲突，请核对原登记。")
     existing = equivalent and previous.get("topology_sha256") == entry["topology_sha256"]
     if request.confirmed_preview:
         if request.confirmed_preview != token:
-            raise HTTPException(409, "预览后场景、文件或接线已改变，请重新核对八路。")
+            raise HTTPException(409, "预览后场景、文件或接线已改变，请重新核对端口。")
         if not existing:
             updated = ([{**r, **entry} if r is previous else r for r in entries] if equivalent else [*entries,entry])
             lab.extra_metadata = {**metadata,"vrt_conducted":updated}
@@ -299,10 +307,10 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
     return dict(preview=token, port_mapping=rows, registered=bool(existing or request.confirmed_preview))
 
 
-_PENDING_CALIBRATION = "逐端口传导校准待核对：请先完成八路接线核对。"
+_PENDING_CALIBRATION = "逐端口传导校准待核对：请先完成逐路接线核对。"
 
 
-def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None):
+def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None):
     """核对真实设备所需的已登记证据；此处不取得控制权。"""
     scd = asset.payload["scd_config"]
     working_point = vendor_scd_frequency_identity(scd, allow_legacy_nr=True)
@@ -312,11 +320,17 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
     reasons = []
     if frequency_mhz is not None and frequency_mhz * 1e6 != center_hz:
         reasons.append("场景指定的中心频率与工程工作点不一致。")
-    if scope is not None and scope.get("tx_power_dbm") is None:
+    lte = network.type == "LTE"
+    if not lte and scope is not None and scope.get("tx_power_dbm") is None:
         reasons.append("需要唯一的基站小区功率工作点，物理端口功率另从现场读数核对。")
-    if scd["band"].casefold() != network.band.casefold():
+    if not lte and scd.get("mimo", "").lower() != "4x2":
+        reasons.append("现有真实 NR 传导流程仅支持四发两收。")
+    same_b41 = lte and network.band.upper() == "B41" and scd["band"].upper() in {"N41", "B41"}
+    if scd["band"].casefold() != network.band.casefold() and not same_b41:
         reasons.append("工程登记的频段与场景不一致。")
-    if working_point.bandwidth_mhz != network.bandwidth_mhz:
+    bandwidth_matches = (working_point.bandwidth_mhz >= network.bandwidth_mhz if lte
+                         else working_point.bandwidth_mhz == network.bandwidth_mhz)
+    if not bandwidth_matches:
         reasons.append("工程登记的带宽与场景不一致。")
     try:
         station = resolve_base_station_binding(db, hal, lab)
@@ -324,12 +338,27 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
         reasons.append(f"实验室的基站绑定未就绪：{exc}")
     else:
         evidence["base_station_binding_digest"] = station.binding_digest
+        if lte:
+            if (station.manifest is None or station.manifest.adapter_id != "cmw500" or not station.profile
+                    or not station.profile.lte_2x2_internal_route or station.status != "configured"):
+                reasons.append("LTE 传导需要绑定 CMW500 并登记两路输出的内部接线。")
+            else:
+                evidence["lte_station"] = {"resolution": {"adapter": "cmw500", "status": station.status,
+                    "execution_mode": station.execution_mode, "profile": station.profile.model_dump(mode="json")}}
         evidence["base_station_connection_id"] = station.instrument_connection_id
         if station.execution_mode != "real" or not station.instrument_connection_id or station.status not in ("configured", "not_applicable"):
             reasons.append("该实验室未绑定可用于此次执行的真实基站。")
     scope = {**(scope or {}), "center_frequency_hz": center_hz,
              "bandwidth_mhz": working_point.bandwidth_mhz,
              "base_station_binding_digest": evidence.get("base_station_binding_digest")}
+    if lte:
+        scope.pop("tx_power_dbm", None)
+        scope.update(bandwidth_mhz=network.bandwidth_mhz, f64_bandwidth_mhz=working_point.bandwidth_mhz,
+                     lte_rs_epre_dbm=test_settings.lte_rs_epre_dbm if test_settings else None)
+        if not same_b41 or scd.get("mimo", "").lower() != "2x2":
+            reasons.append("此 LTE 真实传导流程需要 B41 的两发两收传导设备工程。")
+        if scope["lte_rs_epre_dbm"] is None or not test_settings or test_settings.lte_window_subframes is None:
+            reasons.append("请明确填写 CMW500 下行参考信号功率和每次测量的子帧数。")
     calibration = (applicability(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
                    if mapping else dict(id=None, applicable=False, reasons=[], scope=scope, ports=[]))
     evidence["calibration"] = calibration
@@ -366,7 +395,7 @@ def verified_device_mapping(db, selection, mapping):
                 continue
             if sorted(known, key=lambda row: (row["tx"], row["rx"])) == mapping:
                 return
-    raise ValueError("缺少与该设备文件、下行方向及八路端口分配一致的设备工程依据。")
+    raise ValueError("缺少与该设备文件、下行方向及逐路端口分配一致的设备工程依据。")
 
 
 def project_selection_entries(db, selection, lab, topology, scenario_sha256, scenario_version):
@@ -387,8 +416,8 @@ def project_selection_entries(db, selection, lab, topology, scenario_sha256, sce
     scene = json.loads((directory / "scene.json").read_text())
     if (scene.get("mode") != "conducted" or scene.get("direction") != "downlink"
             or scene.get("source_sha256") != ref.source_sha256 or scene.get("version") != ref.version
-            or len(scene["tx_ports"]) != 4 or len(scene["rx_ports"]) != 2):
-        raise ValueError("本次准备要求已保存的下行四发两收工程。")
+            or len(scene["tx_ports"]) != (_wiring_tx_count(topology) if channel.kind == "smu" else 4) or len(scene["rx_ports"]) != 2):
+        raise ValueError("本次准备要求已保存的下行工程，其端口数必须与传导接线一致。")
     if channel.kind == "smu":
         if scene.get("source_kind") == "standard_cdl_conducted":
             raise ValueError("此标准传导工程只提供模拟波形。")
@@ -435,7 +464,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     pending = []
     network, frequency = resolve_network(selection, scenario, reasons)
     if selection.direction != "downlink":
-        reasons.append("当前仅有下行四发二收的准备流程。")
+        reasons.append("当前只支持下行传导。")
     if not lab or not lab.is_active:
         reasons.append("请选择已启用的实验室。")
     record = db.get(Topology, selection.topology_id) if selection.topology_id else None
@@ -447,9 +476,9 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             reasons.append("接线拓扑的设备或电缆登记不完整。")
     topology_ready = bool(topology and topology.is_validated and not topology.validation_errors)
     if not topology:
-        reasons.append("请选择下行四发两收的传导接线方案。")
-    elif topology.base_station.tx_ports < 4 or topology.dut.antenna_ports < 2:
-        reasons.append(f"接线方案有 {topology.base_station.tx_ports} 个发射口、{topology.dut.antenna_ports} 个接收口；请更换支持四发两收的方案。")
+        reasons.append("请选择与设备工程匹配的下行传导接线方案。")
+    elif topology.base_station.tx_ports < _wiring_tx_count(topology) or topology.dut.antenna_ports < 2:
+        reasons.append(f"接线方案有 {topology.base_station.tx_ports} 个发射口、{topology.dut.antenna_ports} 个接收口；请更换与工程匹配的接线方案。")
         topology_ready = False
     elif not topology_ready:
         reasons.append("请先验证所选传导接线方案并处理端口冲突。")
@@ -512,6 +541,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     playback = {}
     mock_registration = matches[0] if len(matches) == 1 and matches[0].get("kind") == "asc_manifest" else None
     if mock_registration:
+        if topology and _wiring_tx_count(topology) != 4:
+            reasons.append("八路模拟清单需要四发两收的实际映射，不能改用两发接线。")
         try:
             from app.services.road_test.road_project import waveform_files
             location = mock_registration.get("project_archive") or mock_registration["manifest_dir"]
@@ -542,15 +573,15 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         reasons.append("所选信道未匹配到有效的设备文件或传导模拟清单，请核对实验室登记。")
     mapping = []
     if not (lab and lab.is_active and topology_ready and summary):
-        pending.append("八路接线登记待核对：先确认实验室、传导接线方案和所选信道文件。")
+        pending.append("传导接线登记待核对：先确认实验室、传导接线方案和所选信道文件。")
     elif not matches and not candidates:
-        reasons.append("没有与本次场景及接线相符的八路登记，请核对后登记。")
+        reasons.append("没有与本次场景及接线相符的端口登记，请核对后登记。")
     elif len(matches) > 1:
-        reasons.append("匹配到多条八路登记，请核对实验室配置并保留唯一适用项。")
+        reasons.append("匹配到多条传导登记，请核对实验室配置并保留唯一适用项。")
     elif matches and matches[0].get("sha256") != summary["sha256"]:
-        reasons.append("八路登记的文件摘要已改变，请确认实际工程后重新登记。")
+        reasons.append("已登记的文件摘要已改变，请确认实际工程后重新登记。")
     elif matches and "topology_sha256" in matches[0] and matches[0]["topology_sha256"] != _wiring_digest(topology):
-        reasons.append("接线设备或电缆已改变，请重新预览八路端口并确认登记。")
+        reasons.append("接线设备或电缆已改变，请重新预览端口并确认登记。")
     elif topology and matches:
         mapping, error = _mapping(matches[0].get("port_mapping"), topology)
         if error:
@@ -585,7 +616,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                 evidence, blockers = real_preflight(db, get_hal_service(), lab, asset, network,
                                                     calibration_id=selection.calibration_id, scope=scope, mapping=mapping,
                                                     duration_s=scenario.route.duration_s, scenario_snapshot=scenario_snapshot,
-                                                    frequency_mhz=frequency,device_carrier_hz=device_carrier_hz)
+                                                    frequency_mhz=frequency,device_carrier_hz=device_carrier_hz,
+                                                    test_settings=selection.test_settings)
                 if frequency is None:
                     frequency = evidence["center_frequency_hz"] / 1e6
                 binding["real_preflight"] = evidence
@@ -599,8 +631,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                     or str(asset.instrument_connection_id) != bound.instrument_connection_id
                     or str(asset.instrument_model_id) != bound.instrument_model_id):
                 reasons.append("工程所属的仪器型号或连接与实验室绑定不一致。")
-        if str(asset.payload["scd_config"].get("mimo", "")).lower() != "4x2":
-            reasons.append("工程登记的天线规模与下行四发二收不一致。")
+        if topology and str(asset.payload["scd_config"].get("mimo", "")).lower() != f"{_wiring_tx_count(topology)}x2":
+            reasons.append("工程登记的天线规模与当前下行传导接线不一致。")
     if explicit_wiring and binding and matches:
         binding["topology_sha256"] = matches[0]["topology_sha256"]
     if selection.road_project:
