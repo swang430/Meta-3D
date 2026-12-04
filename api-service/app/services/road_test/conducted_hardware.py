@@ -81,7 +81,23 @@ def _output_limits(calibration):
     return limits
 
 
-async def _verify_output_settings(channel, calibration, ports):
+async def _verify_output_settings(channel, calibration, ports, initial=None):
+    if calibration.get("method") == "direct_peak_bounds":
+        limits = _output_limits(calibration)
+        if set(ports) != set(limits):
+            raise RuntimeError("现场记录与两个输出口不一致。")
+        current = {}
+        reference = {p["output_port"]:p.get("verified_measurement_setting_dbm") for p in calibration["ports"]}
+        for port in sorted(limits):
+            setting = await channel.read_conducted_output_setting(port)
+            if type(setting) not in (int, float) or not math.isfinite(setting) or setting > limits[port]:
+                raise RuntimeError(f"输出口 {port} 设置无有效回读或超过登记的输出峰值。")
+            if reference[port] is not None and reference[port] != setting:
+                raise RuntimeError(f"输出口 {port} 的设定与测峰值时留存的回读不符。")
+            current[str(port)] = setting
+        if initial is not None and initial != current:
+            raise RuntimeError("运行中输出口的设定发生变化。")
+        return current
     settings = {}
     for path in calibration["ports"]:
         port = path["output_port"]
@@ -108,7 +124,21 @@ async def _verify_station_point(station, scope):
         raise RuntimeError("指定小区载频、带宽或功率设置与校准工作点不一致。")
 
 
-async def check_running_power(station, channel, calibration):
+async def recent_diagnostic_inputs(channel):
+    # get_metrics 使用 User Reference §20.4.4.36 的最近结果。采样时间未知，绝不作保护峰值。
+    metrics = (await channel.get_metrics()).metrics
+    actual = (isinstance(metrics, dict) and metrics.get("simulation_state") == "RUNNING"
+              and metrics.get("topology_source") == "readback" and
+              sorted(metrics.get("active_input_ports") or []) == [1, 2])
+    values = metrics.get("input_powers_dbm") if actual else None
+    result = {}
+    for port in (1, 2):
+        v = values.get(port, values.get(str(port))) if isinstance(values, dict) else None
+        result[str(port)] = v if type(v) in (int, float) and math.isfinite(v) else None
+    return result
+
+
+async def check_running_power(station, channel, calibration, initial=None):
     """最近的输出平均值超过校准时的峰值即中止；低于它不能重新证明峰值安全。"""
     scope = calibration["scope"]
     await _verify_station_point(station, scope)
@@ -119,6 +149,8 @@ async def check_running_power(station, channel, calibration):
         port = path["input_port"]
         plane = path["emulator_input"]
         limit = plane["max_safe_input_dbm"] - plane["uncertainty_db"] - calibration["required_margin_db"]
+        if calibration.get("method") == "direct_peak_bounds":
+            limit = min(limit, plane["peak_bound_dbm"])
         input_limits[port] = min(input_limits.get(port, limit), limit)
     if len(input_limits) != (2 if "lte_rs_epre_dbm" in scope else 4):
         raise RuntimeError("校准记录未覆盖本次工程的全部物理输入口。")
@@ -133,14 +165,20 @@ async def check_running_power(station, channel, calibration):
             raise RuntimeError(f"输入口 {port} 的峰值读数无效或安全余量不足。")
         peaks[str(port)] = peak
     limits = _output_limits(calibration)
-    await _verify_output_settings(channel, calibration, limits)
+    extra = {}
+    if calibration.get("method") == "direct_peak_bounds":
+        if initial is None:
+            raise RuntimeError("启动前未冻结两路输出设定回读。")
+        extra["output_setting_readback_dbm"] = await _verify_output_settings(channel, calibration, limits, initial)
+    else:
+        await _verify_output_settings(channel, calibration, limits)
     readings = {}
     for port, limit in limits.items():
         value = await channel.read_running_output_average_dbm(port)
         if value is None or not math.isfinite(value) or value > limit:
             raise RuntimeError(f"输出口 {port} 的运行平均功率缺测或超过现场校准的输出电平。")
         readings[str(port)] = value
-    return {"running_output_average_dbm": readings, "running_input_window_peak_dbm": peaks}
+    return {"running_output_average_dbm": readings, "running_input_window_peak_dbm": peaks, **extra}
 
 
 @asynccontextmanager
@@ -197,7 +235,7 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
         limits = _output_limits(calibration)
         if set(limits) != outputs:
             raise RuntimeError("输出参考面登记与物理接线不一致。")
-        await _verify_output_settings(channel, calibration, owned_ports)
+        initial_settings = await _verify_output_settings(channel, calibration, owned_ports)
         if lte:
             await _verify_station_point(station, scope)
         for port in owned_ports:
@@ -216,7 +254,7 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
         verify_calibration()
         if not await _start_cell(station, channel, owned_ports, stop, verify_calibration) or await station.get_cell_state() != CellState.CONNECTED:
             raise RuntimeError("指定小区未确认终端连接。")
-        yield
+        yield initial_settings
     finally:
         outcome = await await_completion_despite_cancellation(_shutdown(station, channel, owned_ports, expected_cell=cell))
         if outcome.error:

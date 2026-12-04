@@ -127,11 +127,12 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
           {four_cables_confirmed:false,rf1c_confirmed:false,estimated_cable_losses_db:[null,null,null,null]}:null})}/>}
       {diagnostic && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
-        <Text>线损只记为估值，不补偿、不参与功率保护；无估值可留空。未核对实测端口功率、安全上限和余量，不能启动。</Text>
+        <Text>按本次接线和工作点自动匹配现场记录。无需拆开终端线缆或手填文件。启动时回读两路输出设定，接入后读取两路输入功率；发射前的保护检查须独立通过。</Text>
         <Checkbox label="我已按下面的端口映射逐根核对四根下行线缆" disabled={!!id} checked={diagnostic.four_cables_confirmed}
           onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,four_cables_confirmed:e.currentTarget.checked}})}/>
         <Checkbox label="我已核对 RF1C 上行回路" disabled={!!id} checked={diagnostic.rf1c_confirmed}
           onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,rf1c_confirmed:e.currentTarget.checked}})}/>
+        <details><summary>兼容旧方式：指定已有记录或填写线损估值</summary>
         <TextInput label="现场功率保护记录文件名（服务器本机 JSON，不是正式校准报告）" disabled={!!id} value={diagnostic.power_file ?? ''}
           onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,power_file:e.currentTarget.value.trim()||null}})}/>
         <Button variant="light" disabled={!snapshot?.binding?.real_preflight?.calibration?.scope || snapshot.port_mapping.length!==4 || !snapshot.test_settings || snapshot.test_settings.lte_rs_epre_dbm==null || (!id && (preview.isFetching || preview.isError))}
@@ -140,6 +141,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         {['F64 输入口 1','F64 输入口 2','F64 输出口 1','F64 输出口 2'].map((port,i)=><NumberInput key={port} label={port+' 线损估值（dB）'} min={0} disabled={!!id}
           value={diagnostic.estimated_cable_losses_db[i]??''} onChange={v=>setSelection({...selection,diagnostic:{...diagnostic,
             estimated_cable_losses_db:diagnostic.estimated_cable_losses_db.map((old,j)=>i===j?(typeof v==='number'?v:null):old)}})}/>)}
+        </details>
       </Stack></Alert>}
       {!id && mode === "real" && !diagnostic && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
         onSelect={calibration_id => setSelection(previous => ({ ...previous, calibration_id }))} />}
@@ -162,6 +164,8 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       {id && <Text>执行编号 {id} · 服务端状态 {status ? labels[status] : '尚未取得'}</Text>}
       {state.data && <Text>服务端进度 {state.data.progress_percent}% · 已用 {state.data.elapsed_time_s} 秒</Text>}
       {state.data?.last_error && <Alert color="red">{state.data.last_error}</Alert>}
+      {diagnostic && Object.entries(state.data?.instrument_status ?? {}).filter(([k]) => k.startsWith('diagnostic'))
+        .map(([k,value]) => <Text key={k}>{value}</Text>)}
       {state.data?.warnings.map((message, i) => <Text key={i}>{message}</Text>)}
       {error && <Alert color="red" title="请求失败">{preparationError(error)}</Alert>}
       {!terminal && <Group>

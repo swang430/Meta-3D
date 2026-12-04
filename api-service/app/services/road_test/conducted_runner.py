@@ -20,7 +20,7 @@ from app.services.road_test.conducted_diagnostic import diagnostic_power, check_
 
 from app.hal.base_station import BaseStationMeasurementWindowRequest, CellState
 from app.services.road_test.measurement_evidence import calibrated_setup, real_driver_pair, saved_protocol
-from app.services.road_test.conducted_hardware import PlaybackStopRequested, hardware_playback, check_running_power, _shutdown
+from app.services.road_test.conducted_hardware import PlaybackStopRequested, hardware_playback, check_running_power, recent_diagnostic_inputs, _shutdown
 from app.services.smu_project_inventory import verify_channel_asset_smu_project_bytes
 from app.models.channel_asset import ChannelAsset
 from app.hal.channel_emulator import ChannelLoadMode
@@ -322,14 +322,23 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                     else:
                         playback = _mock_playback(snapshot, staged_directory, station, channel, run)
                     try:
-                        await resources.enter_async_context(playback)
+                        initial_settings = await resources.enter_async_context(playback)
                         clock = asyncio.get_running_loop()
                         start = clock.time()
                         seen_windows = set()
                         while not run.stop.is_set():
                             if physical:
                                 verify_calibration(max(0, duration - (clock.time() - start)))
-                                power = await check_running_power(station, channel, calibration)
+                                if diagnostic and diagnostic.get("method") == "direct_peak_bounds":
+                                    latest = await recent_diagnostic_inputs(channel)
+                                    row.hardware_status = {**row.hardware_status,
+                                        "output_setting_readback_dbm":initial_settings,
+                                        "latest_input_dbm":latest, "latest_input_sample_time_known":False,
+                                        "latest_input_queried_at":datetime.now(timezone.utc).isoformat()}
+                                    db.commit()  # 之后的峰值检查即使停机，也保留观察，不能用它替代检查。
+                                power = (await check_running_power(station, channel, calibration, initial_settings)
+                                         if diagnostic and diagnostic.get("method") == "direct_peak_bounds"
+                                         else await check_running_power(station, channel, calibration))
                                 row.hardware_status = {**row.hardware_status, **power,
                                                        "output_average_read_at": datetime.now(timezone.utc).isoformat()}
                                 db.commit()

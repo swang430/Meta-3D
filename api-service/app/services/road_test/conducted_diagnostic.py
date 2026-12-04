@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, StrictBool, ValidationError
+from .direct_diagnostic_power import direct_power, read_evidence
 
 from .port_calibration import (LteCalibrationScope, MeasuredPath, Number, Positive, StrictModel,
                                Text, _read_approved_file, reference_planes)
@@ -75,7 +76,9 @@ def check_power_record(request, scope, mapping, duration_s):
 
 
 def check_still_valid(record, remaining):
-    if (hashlib.sha256(_read_power(record["file"])).hexdigest() != record["evidence_sha256"]
+    data = (read_evidence(record["file"], ".csv") if record.get("method") == "direct_peak_bounds"
+            else _read_power(record["file"]))
+    if (hashlib.sha256(data).hexdigest() != record["evidence_sha256"]
             or (datetime.fromisoformat(record["valid_until"]) - datetime.now(timezone.utc)).total_seconds() <= remaining):
         raise RuntimeError("诊断功率保护记录已更换或到期，停止设备。")
 

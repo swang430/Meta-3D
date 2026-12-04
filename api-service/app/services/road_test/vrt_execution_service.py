@@ -665,6 +665,17 @@ class VrtExecutionService:
             end = orm.completed_at or _utcnow()
             elapsed = (end - orm.started_at).total_seconds()
         hw = orm.hardware_status or {}
+        status_text = hw.get("instrument_status")
+        if ((getattr(orm, "vrt_conducted_setup", None) or {}).get("diagnostic") is not None
+                and hw.get("latest_input_queried_at")):
+            status_text = dict(status_text or {})
+            for p in ("1","2"):
+                v = (hw.get("latest_input_dbm") or {}).get(p)
+                s = (hw.get("output_setting_readback_dbm") or {}).get(p)
+                status_text[f"diagnosticInput{p}"] = f"F64 IN{p} 最近功率：" + (
+                    f"{v:g} dBm（采样时间未确认）" if v is not None else "未取得")
+                status_text[f"diagnosticOutput{p}"] = f"F64 OUT{p} 平均功率设定回读：" + (
+                    f"{s:g} dBm（不是输出实测峰值）" if s is not None else "未取得")
         return TestStatus(
             execution_id=str(orm.id),
             status=ExecutionStatus(orm.status),
@@ -679,7 +690,7 @@ class VrtExecutionService:
             current_position=runtime.get("current_position"),
             conducted_stop_pending=orm.mode == TestMode.CONDUCTED.value and "conducted_shutdown_ports" in hw,
             instruments_connected=hw.get("instruments_connected"),
-            instrument_status=hw.get("instrument_status"),
+            instrument_status=status_text,
             last_error=orm.error_message,
             warnings=list(orm.execution_warnings or []),
         )

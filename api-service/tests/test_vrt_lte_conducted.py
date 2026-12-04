@@ -216,6 +216,16 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
         check_still_valid(power, 100)
     assert not prepare_diag()["ready"]
 
+    # 不指定文件名则只匹配本工作点的直连记录。即使四条估算线损很大也不进入保护。
+    from tests.test_b41_auto_power import record
+    diag["power_file"] = None
+    record(tmp_path, monkeypatch, approved_scope=scope)
+    direct = prepare_diag()
+    assert direct["ready"] and not calibrated_setup("conducted", direct)
+    assert [r["estimated_rx_peak_dbm"] for r in direct["binding"]["real_preflight"]["diagnostic_power"]["estimates"]] == [-3,-3.5]
+    record(tmp_path, monkeypatch, approved_scope=scope, rx_bound_dbm=20)
+    assert not prepare_diag()["ready"]
+
 
 def test_unmeasured_cables_are_not_zero_or_compensated(client, sample_topology_data):
     for c in sample_topology_data["connections"]:

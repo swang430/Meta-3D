@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api import vrt_port_calibration
 from app.services.road_test.port_calibration import applicability
-from app.services.road_test.conducted_diagnostic import DiagnosticRequest, check_power_record
+from app.services.road_test.conducted_diagnostic import DiagnosticRequest, check_power_record, direct_power
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
 from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
@@ -375,7 +375,12 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
         if not mapping or any(p["tx"] != p["input_port"] or p["rx"] != p["output_port"] for p in mapping):
             reasons.append("本次诊断只支持两路发射、接收按编号分别直连 F64 的输入 1、2 和输出 1、2。")
         try:
-            evidence["diagnostic_power"] = check_power_record(diagnostic, scope, mapping, duration_s)
+            if lte and same_b41 and not diagnostic.power_file:
+                power = direct_power(scope, mapping, duration_s)
+                evidence["diagnostic_power"] = power
+                reasons.extend(power["reasons"])
+            else:
+                evidence["diagnostic_power"] = check_power_record(diagnostic, scope, mapping, duration_s)
         except (ValueError, OSError) as exc:
             reasons.append(f"诊断功率保护检查未通过：{exc}")
     return evidence, reasons
