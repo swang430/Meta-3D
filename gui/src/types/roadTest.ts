@@ -1064,6 +1064,7 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  idle_cell_configuration_available?: boolean
   pending_checks?: string[]
   operating_frequency_mhz?: number | null
   playback?: { duration_s: number; full_duration_s: number; duration_source: string; source_duration_s?: number | null; project_name?: string; source_frames?: number; start_s?: number; package_sha256?: string; source_kind?: string; response_count?: number; rate_hz?: number; model_settings?: { delay_spread_ns:number; delay_spread_source:string; speed_kmh:number; duration_s:number; seed:number; standard:string; power_reference:string; ray_angles?: { reference:string; normalized_offsets:number[]; cluster_spreads_deg:Record<string,number> } } }

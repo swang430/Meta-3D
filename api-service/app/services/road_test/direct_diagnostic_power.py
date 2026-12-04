@@ -30,7 +30,9 @@ def direct_power(scope, mapping, duration_s):
     try:
         data = read_evidence(name, ".csv")
     except ValueError as exc:
-        return {**blocked, "reasons": [f"尚未选取或登记本次工作点的可读现场功率保护记录：{exc}"]}
+        if isinstance(exc.__cause__, FileNotFoundError):
+            return {**blocked, "record_missing": True, "reasons": ["未找到与本次接线和工作点匹配的端口功率依据；不能开小区。"]}
+        return {**blocked, "reasons": [f"无法核验本次工作点的端口功率依据：{exc}"]}
     try:
         reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig")), strict=True)
         rows = list(reader)

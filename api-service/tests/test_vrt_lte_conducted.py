@@ -158,6 +158,38 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     assert not pre["ready"]
     scope = pre["binding"]["real_preflight"]["calibration"]["scope"]
     assert scope["bandwidth_mhz"] == 20 and scope["f64_bandwidth_mhz"] == 100 and scope["lte_rs_epre_dbm"] == -80
+    # 没有任何功率文件：可以单独配置停发小区，但正常 start 仍然在设备 I/O 之前阻止发射。
+    monkeypatch.setenv("VRT_DIAGNOSTIC_POWER_DIR", str(tmp_path))
+    idle_request = {**selection, "diagnostic": {"four_cables_confirmed":True,"rf1c_confirmed":True}}
+    before = client.post(root + "/conducted/prepare", json=idle_request).json()
+    assert before["idle_cell_configuration_available"] and not before["ready"]
+    idle_run = client.post(root + "/conducted/executions", json=idle_request).json()
+    assert client.post(root + "/executions/" + idle_run["execution_id"] + "/control", json={"action":"start"}).status_code == 409
+    assert client.post(root + "/conducted/configure-idle-cell", json=selection).status_code == 409
+    from contextlib import asynccontextmanager
+    from unittest.mock import AsyncMock, Mock
+    from app.hal.base_station import CellState
+    from app.services import instrument_test_lease as leases
+    from app.services.road_test import measurement_evidence
+    with monkeypatch.context() as mp:
+        station = Mock(spec=["get_cell_state","set_cell_config","read_lte_conducted_working_point"])
+        station.get_cell_state = AsyncMock(return_value=CellState.OFF)
+        station.set_cell_config = AsyncMock(return_value=True)
+        station.read_lte_conducted_working_point = AsyncMock(return_value=(2565000000,20,-80))
+        devices = SimpleNamespace(drivers={"baseStation":station,"channelEmulator":SimpleNamespace(
+            read_playback_state=AsyncMock(return_value="CLOSED"))})
+        @asynccontextmanager
+        async def lease(*args, **kwargs):
+            assert not kwargs["control_uxm"] and not kwargs["control_f64"]
+            assert not kwargs["validate_before_remote"](devices)
+            yield
+        mp.setattr(leases, "instrument_test_lease", lease)
+        mp.setattr(measurement_evidence, "real_driver_pair", lambda d,p: d is devices.drivers and p=="LTE")
+        mp.setattr(api, "get_hal_service", lambda:devices)
+        receipt = client.post(root + "/conducted/configure-idle-cell", json=idle_request)
+        assert receipt.status_code == 200, receipt.text
+        assert receipt.json()==dict(center_frequency_hz=2565000000,bandwidth_mhz=20,lte_rs_epre_dbm=-80,cell_off=True)
+        assert station.set_cell_config.await_count == 1
     monkeypatch.setenv("VRT_CALIBRATION_APPROVED_DIR", str(tmp_path))
     doc, _ = _site_files(tmp_path, tx_count=2)
     doc.update(scope=scope, schema_version="vrt_lte_2x2_port_calibration_v1")
@@ -219,6 +251,10 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     # 不指定文件名则只匹配本工作点的直连记录。即使四条估算线损很大也不进入保护。
     from tests.test_b41_auto_power import record
     diag["power_file"] = None
+    registered = prepare_diag()
+    assert registered["ready"], registered["reasons"]
+    assert registered["binding"]["real_preflight"]["diagnostic_power"]["id"] == cal.json()["id"]
+    assert not calibrated_setup("conducted", registered)
     record(tmp_path, monkeypatch, approved_scope=scope)
     direct = prepare_diag()
     assert direct["ready"] and not calibrated_setup("conducted", direct)

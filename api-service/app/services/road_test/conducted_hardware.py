@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from threading import Event
 
 from app.hal.base_station import CellState
+from app.hal.lte_earfcn import frequency_mhz_to_lte_dl_earfcn
 from app.services.instrument_test_lease import await_completion_despite_cancellation
 
 
@@ -122,6 +123,25 @@ async def _verify_station_point(station, scope):
              await station.read_conducted_working_point())
     if point != (scope["center_frequency_hz"], scope["bandwidth_mhz"], power):
         raise RuntimeError("指定小区载频、带宽或功率设置与校准工作点不一致。")
+    return point
+
+
+async def configure_idle_b41(station, channel, scope):
+    """仅配置已关闭的小区；只读 F64，不加载工程、启用输出或启动信令。"""
+    if await station.get_cell_state() != CellState.OFF:
+        raise RuntimeError("未确认 CMW500 小区关闭，不修改配置。")
+    if await channel.read_playback_state() not in ("CLOSED", "STOPPED"):
+        raise RuntimeError("未确认 F64 空闲，不修改配置。")
+    mhz = scope["center_frequency_hz"] / 1e6
+    config = dict(band="B41", duplex="TDD", mimo_layers=2, frequency_mhz=mhz,
+                  earfcn=frequency_mhz_to_lte_dl_earfcn("B41", mhz),
+                  bandwidth_mhz=scope["bandwidth_mhz"], dl_power_dbm=scope["lte_rs_epre_dbm"])
+    if await station.set_cell_config(config) is not True:
+        raise RuntimeError("CMW500 未确认用例的小区配置，未启动信令。")
+    point = await _verify_station_point(station, scope)
+    if await station.get_cell_state() != CellState.OFF:
+        raise RuntimeError("配置后未确认小区仍关闭，请核对仪器状态。")
+    return point
 
 
 async def recent_diagnostic_inputs(channel):
@@ -201,13 +221,18 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
     check_stop()
     if await station.get_cell_state() != CellState.OFF:
         raise RuntimeError("本次基站小区尚未确认关闭。")
-    await _verify_station_point(station, scope)
+    if not (lte and setup.get("diagnostic") is not None):
+        await _verify_station_point(station, scope)
     verify_project()
     path = setup["asset"]["instrument_path"]
     if any(ord(ch) < 32 or ch in ';"' for ch in path):
         raise RuntimeError("工程路径含有设备文件参数不能使用的字符。")
     if await channel.read_playback_state() not in ("CLOSED", "STOPPED"):
         raise RuntimeError("信道仿真器已有播放或状态未知，拒绝接管。")
+    if lte and setup.get("diagnostic") is not None:
+        check_stop()
+        verify_calibration()
+        await configure_idle_b41(station, channel, scope)
     if record_ports:
         record_ports([])
     try:

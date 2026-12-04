@@ -1,11 +1,11 @@
 import { preparationError } from './preparationError'
 import { useState } from 'react'
-import { Alert, Button, Checkbox, NumberInput, Group, Modal, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Checkbox, NumberInput, Group, Modal, Select, Stack, Text } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import {
   archiveExecutionReport, controlExecution, fetchConductedOptions, fetchExecutionDetail,
-  fetchExecutionObservations, fetchExecutionStatus, prepareConducted, saveConducted,
+  fetchExecutionObservations, fetchExecutionStatus, prepareConducted, saveConducted, configureIdleConductedCell,
 } from '../../api/roadTestService'
 import { TrialSceneSettings } from './ScenarioEditorDialog'
 import { ConductedBusinessSettings } from './ConductedBusinessSettings'
@@ -24,18 +24,6 @@ const fields = [
   ['实验室', 'labs', 'lab_profile_id'], ['接线方案', 'topologies', 'topology_id'], ['信道工程', 'assets', 'asset_id'],
 ] as const
 
-function downloadPowerWorksheet(snapshot:ConductedPreparation) {
-  const scope = snapshot.binding?.real_preflight?.calibration?.scope
-  if (!scope) return
-  const plane = {peak_dbm:null,uncertainty_db:null,max_safe_input_dbm:null,limit_source:null,instrument_reply_dbm:null}
-  const worksheet = {source:'all_paths_active_peak_at_input_planes',scope,meter:null,measured_at:null,valid_until:null,required_margin_db:null,
-    ports:snapshot.port_mapping.map(p=>({...p,tx_reference_plane:scope.base_station_id+'/out/'+p.tx,
-      emulator_input_reference_plane:scope.channel_emulator_id+'/in/'+p.input_port,
-      emulator_output_reference_plane:scope.channel_emulator_id+'/out/'+p.output_port,dut_reference_plane:scope.dut_id+'/in/'+p.rx,
-      emulator_input:plane,dut_input:plane,emulator_output_dbm:null,emulator_output_setting_dbm:null}))}
-  const url=URL.createObjectURL(new Blob([JSON.stringify(worksheet,null,2)],{type:'application/json'}))
-  const a=document.createElement('a'); a.href=url; a.download='lte-b41-power.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
-}
 
 export function ConductedExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution, channelName, lockChannel = false }: {
   opened: boolean
@@ -83,6 +71,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
     void cache.invalidateQueries({ queryKey: ['road-test-executions'] })
   }
   const start = useMutation({ mutationFn: () => controlExecution(id, 'start'), onSettled: refreshExecution })
+  const idle = useMutation({mutationFn: configureIdleConductedCell})
   const stop = useMutation({ mutationFn: () => controlExecution(id, 'stop'), onSettled: refreshExecution })
   const mode = snapshot?.binding?.execution_mode
   const calibration = snapshot?.binding?.real_preflight?.calibration
@@ -98,11 +87,11 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      diagnostic:snapshot.diagnostic ? {...snapshot.diagnostic, four_cables_confirmed:false, rf1c_confirmed:false} : null,
+      diagnostic:snapshot.diagnostic ? {...snapshot.diagnostic, power_file:null, four_cables_confirmed:false, rf1c_confirmed:false} : null,
       topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
-    setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
+    setId(''); archive.reset(); start.reset(); stop.reset(); save.reset(); idle.reset()
   }
   const error = stop.error || start.error || save.error || archive.error || state.error || samples.error || detail.error || preview.error || options.error
   return <Modal opened={opened} onClose={onClose} closeOnEscape={!report} closeOnClickOutside={!report} title="传导测试准备与执行" size="xl">
@@ -127,21 +116,15 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
           {four_cables_confirmed:false,rf1c_confirmed:false,estimated_cable_losses_db:[null,null,null,null]}:null})}/>}
       {diagnostic && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
-        <Text>按本次接线和工作点自动匹配现场记录。无需拆开终端线缆或手填文件。启动时回读两路输出设定，接入后读取两路输入功率；发射前的保护检查须独立通过。</Text>
+        <Text>无需手填文件。可在仪器已连接且空闲时先按用例配置基站，小区保持关闭。启动时会再次应用用例参数并核对回读。系统自动匹配本次接线和工作点的端口功率记录；无法确认安全余量时不会开小区。</Text>
         <Checkbox label="我已按下面的端口映射逐根核对四根下行线缆" disabled={!!id} checked={diagnostic.four_cables_confirmed}
           onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,four_cables_confirmed:e.currentTarget.checked}})}/>
         <Checkbox label="我已核对 RF1C 上行回路" disabled={!!id} checked={diagnostic.rf1c_confirmed}
           onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,rf1c_confirmed:e.currentTarget.checked}})}/>
-        <details><summary>兼容旧方式：指定已有记录或填写线损估值</summary>
-        <TextInput label="现场功率保护记录文件名（服务器本机 JSON，不是正式校准报告）" disabled={!!id} value={diagnostic.power_file ?? ''}
-          onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,power_file:e.currentTarget.value.trim()||null}})}/>
-        <Button variant="light" disabled={!snapshot?.binding?.real_preflight?.calibration?.scope || snapshot.port_mapping.length!==4 || !snapshot.test_settings || snapshot.test_settings.lte_rs_epre_dbm==null || (!id && (preview.isFetching || preview.isError))}
-          onClick={()=>snapshot && downloadPowerWorksheet(snapshot)}>下载本工作点的功率记录空表</Button>
-        <Text size="sm">先填写基站参考信号功率，再下载空表。填入端口实测值、允许上限、来源、不确定度及有效期，保存到 M5 的 ~/Library/Application Support/Meta-3D/diagnostic-power/（管理员指定其他目录时以其为准）。</Text>
-        {['F64 输入口 1','F64 输入口 2','F64 输出口 1','F64 输出口 2'].map((port,i)=><NumberInput key={port} label={port+' 线损估值（dB）'} min={0} disabled={!!id}
-          value={diagnostic.estimated_cable_losses_db[i]??''} onChange={v=>setSelection({...selection,diagnostic:{...diagnostic,
-            estimated_cable_losses_db:diagnostic.estimated_cable_losses_db.map((old,j)=>i===j?(typeof v==='number'?v:null):old)}})}/>)}
-        </details>
+        {!id && <Button variant="light" disabled={!snapshot?.idle_cell_configuration_available || preview.isFetching || preview.isError || idle.isPending || save.isPending}
+          loading={idle.isPending} onClick={()=>idle.mutate(selection)}>按用例配置基站（不发射）</Button>}
+        {!id && idle.variables === selection && idle.error && <Text c="red">{preparationError(idle.error)}</Text>}
+        {!id && idle.variables === selection && idle.data && <Text>基站已回读：{idle.data.center_frequency_hz/1e6} MHz，{idle.data.bandwidth_mhz} MHz，参考信号功率 {idle.data.lte_rs_epre_dbm} dBm；小区关闭。此回读不代表允许发射。</Text>}
       </Stack></Alert>}
       {!id && mode === "real" && !diagnostic && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
         onSelect={calibration_id => setSelection(previous => ({ ...previous, calibration_id }))} />}

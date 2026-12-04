@@ -327,7 +327,7 @@ export interface paths {
         put?: never;
         /**
          * Conducted Wiring
-         * @description 先预览八路端口，仅在操作员确认同一份预览后登记。
+         * @description 先预览各通路端口，仅在操作员确认同一份预览后登记。
          */
         post: operations["conducted_wiring_api_v1_road_test_conducted_wiring_post"];
         delete?: never;
@@ -853,6 +853,26 @@ export interface paths {
         get: operations["options_api_v1_road_test_conducted_options_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/configure-idle-cell": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Configure Idle Cell
+         * @description 单独按用例写入已停发的小区，不启动执行，不加载 F64 工程。
+         */
+        post: operations["configure_idle_cell_api_v1_road_test_conducted_configure_idle_cell_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5860,9 +5880,28 @@ export interface components {
             traffic: components["schemas"]["TrafficConfig"];
             /** Kpi Definitions */
             kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
+            /** Lte Rs Epre Dbm */
+            lte_rs_epre_dbm?: number | null;
+            /** Lte Window Subframes */
+            lte_window_subframes?: number | null;
+        };
+        /** IdleCellReadback */
+        IdleCellReadback: {
+            /** Center Frequency Hz */
+            center_frequency_hz: number;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number;
+            /** Lte Rs Epre Dbm */
+            lte_rs_epre_dbm: number;
+            /**
+             * Cell Off
+             * @constant
+             */
+            cell_off: true;
         };
         /** ConductedPreparation */
         ConductedPreparation: {
+            diagnostic?: components["schemas"]["DiagnosticRequest"] | null;
             scene_edits?: components["schemas"]["SceneEdits"] | null;
             /** Scenario Id */
             scenario_id: string;
@@ -5887,6 +5926,11 @@ export interface components {
             device_configuration_key?: string | null;
             /** Use Lab Wiring */
             use_lab_wiring?: true | null;
+            /**
+             * Idle Cell Configuration Available
+             * @default false
+             */
+            idle_cell_configuration_available: boolean;
             /** Pending Checks */
             pending_checks?: string[];
             /** Operating Frequency Mhz */
@@ -5916,6 +5960,23 @@ export interface components {
             ready: boolean;
             /** Reasons */
             reasons: string[];
+        };
+        /** DiagnosticRequest */
+        DiagnosticRequest: {
+            /**
+             * Four Cables Confirmed
+             * @default false
+             */
+            four_cables_confirmed: boolean;
+            /**
+             * Rf1C Confirmed
+             * @default false
+             */
+            rf1c_confirmed: boolean;
+            /** Power File */
+            power_file?: string | null;
+            /** Estimated Cable Losses Db */
+            estimated_cable_losses_db?: (number | null)[];
         };
         /**
          * ControlAction
@@ -6662,6 +6723,10 @@ export interface components {
             source_frame_time_s?: number | null;
             /** Device Playback Time S */
             device_playback_time_s?: number | null;
+            /** Window Id */
+            window_id?: string | null;
+            /** Statistical Basis Subframes */
+            statistical_basis_subframes?: number | null;
         };
         /**
          * ScenarioInfo
@@ -11400,14 +11465,14 @@ export interface components {
             cable_type: components["schemas"]["CableType"];
             /**
              * Cable Length M
-             * @description Cable length in meters
+             * @description 线长（米）；未记录为空
              */
-            cable_length_m: number;
+            cable_length_m: number | null;
             /**
              * Loss Db
-             * @description Cable loss in dB
+             * @description 线损（dB）；未测为空，不能据此补偿
              */
-            loss_db: number;
+            loss_db: number | null;
             /**
              * Compensate Loss
              * @description Compensate cable loss
@@ -12482,6 +12547,7 @@ export interface components {
         ScenarioSource: "standard" | "custom";
         /** Selection */
         app__api__road_test_conducted__Selection: {
+            diagnostic?: components["schemas"]["DiagnosticRequest"] | null;
             scene_edits?: components["schemas"]["SceneEdits"] | null;
             /** Scenario Id */
             scenario_id: string;
@@ -14475,6 +14541,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConductedOptions"];
+                };
+            };
+        };
+    };
+    configure_idle_cell_api_v1_road_test_conducted_configure_idle_cell_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__road_test_conducted__Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdleCellReadback"];
+                };
+            };
+            /** @description 设备占用，或无法确认停发与配置回读。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

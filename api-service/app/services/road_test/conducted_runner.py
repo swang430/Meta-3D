@@ -308,6 +308,14 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
 
                         def verify_calibration(required_seconds=duration):
                             if diagnostic is not None:
+                                if diagnostic.get("method") == "registered_port_measurements":
+                                    from app.services.road_test.port_calibration import applicability
+                                    current = applicability(db, UUID(diagnostic["id"]), diagnostic["scope"],
+                                                            snapshot["port_mapping"], duration_s=required_seconds)
+                                    if (not current["applicable"] or current["evidence_sha256"] != diagnostic["evidence_sha256"]
+                                            or current["readings_sha256"] != diagnostic["readings_sha256"]):
+                                        raise RuntimeError("本次复用的端口测量已撤销、到期或原件变化，停止设备。")
+                                    return
                                 check_still_valid(diagnostic, required_seconds)
                                 return
                             current = db.get(VrtPortCalibration, UUID(calibration["id"]), populate_existing=True)

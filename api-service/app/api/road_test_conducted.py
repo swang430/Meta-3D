@@ -28,6 +28,7 @@ from app.data.scenario_library import get_scenario_by_id
 from app.db.database import get_db
 from app.models.channel_asset import ChannelAsset
 from app.models.lab_profile import LabProfile
+from app.models.vrt_port_calibration import VrtPortCalibration
 from app.models.topology import Topology
 from app.schemas.road_test import TestExecution, TestMode
 from app.services.channel_emulator_binding import resolve_channel_emulator_binding
@@ -312,7 +313,7 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
 _PENDING_CALIBRATION = "逐端口传导校准待核对：请先完成逐路接线核对。"
 
 
-def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None, diagnostic=None):
+def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None, diagnostic=None, power_blockers=None):
     """核对真实设备所需的已登记证据；此处不取得控制权。"""
     scd = asset.payload["scd_config"]
     working_point = vendor_scd_frequency_identity(scd, allow_legacy_nr=True)
@@ -377,8 +378,19 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
         try:
             if lte and same_b41 and not diagnostic.power_file:
                 power = direct_power(scope, mapping, duration_s)
+                if power.get("record_missing"):
+                    # 无专用记录时才复用已有登记；损坏、超限或过期均不回退。
+                    matches = []
+                    for (record_id,) in db.query(VrtPortCalibration.id).filter(VrtPortCalibration.revoked_at.is_(None)):
+                        checked = applicability(db, record_id, scope, mapping, duration_s=duration_s)
+                        if checked["applicable"]:
+                            matches.append(checked)
+                    if len(matches) == 1:
+                        power = {**matches[0], "method": "registered_port_measurements"}
+                    elif len(matches) > 1:
+                        power["reasons"] = ["同一工作点有多份有效的端口测量登记，无法唯一确认，不能开小区。"]
                 evidence["diagnostic_power"] = power
-                reasons.extend(power["reasons"])
+                (power_blockers if power_blockers is not None else reasons).extend(power["reasons"])
             else:
                 evidence["diagnostic_power"] = check_power_record(diagnostic, scope, mapping, duration_s)
         except (ValueError, OSError) as exc:
@@ -458,6 +470,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     from app.services.road_test.prepared_device import device_for_test, select_registered_device
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
     reasons = []
+    power_blockers = []
     device_carrier_hz = None
     try:
         selection = select_registered_device(db, selection, lab, "conducted")
@@ -649,7 +662,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                                                     calibration_id=selection.calibration_id, scope=scope, mapping=mapping,
                                                     duration_s=scenario.route.duration_s, scenario_snapshot=scenario_snapshot,
                                                     frequency_mhz=frequency,device_carrier_hz=device_carrier_hz,
-                                                    test_settings=selection.test_settings, diagnostic=selection.diagnostic)
+                                                    test_settings=selection.test_settings, diagnostic=selection.diagnostic,
+                                                    power_blockers=power_blockers)
                 if frequency is None:
                     frequency = evidence["center_frequency_hz"] / 1e6
                 binding["real_preflight"] = evidence
@@ -715,6 +729,9 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         pending.append("仪器绑定和逐端口校准待核对：先确认实验室和信道文件。")
     if pending:
         ids["pending_checks"] = pending
+    if selection.diagnostic is not None:
+        ids["idle_cell_configuration_available"] = not reasons and not pending
+    reasons.extend(power_blockers)
     return {**ids, "scenario_version": scenario.version, "scenario_sha256": scenario_sha256,
             "scenario_snapshot": scenario_snapshot, "lab_name": lab.name if lab else None,
             "asset": summary, "binding": binding, "port_mapping": mapping, "ready": not reasons and not pending, "reasons": reasons}
@@ -744,6 +761,7 @@ class ConductedBinding(BaseModel):
 
 
 class ConductedPreparation(Selection):
+    idle_cell_configuration_available: bool = False
     pending_checks: list[str] = Field(default_factory=list)
     operating_frequency_mhz: float | None = None
     playback: dict | None = None
@@ -761,6 +779,53 @@ class ConductedPreparation(Selection):
 @router.post("/prepare", response_model=ConductedPreparation, response_model_exclude_unset=True)
 def prepare(selection: Selection, db: Session = Depends(get_db)):
     return resolve(db, selection)
+
+
+class IdleCellReadback(BaseModel):
+    center_frequency_hz: int
+    bandwidth_mhz: float
+    lte_rs_epre_dbm: float
+    cell_off: Literal[True]
+
+
+@router.post("/configure-idle-cell", response_model=IdleCellReadback, responses={409: {"description": "设备占用，或无法确认停发与配置回读。"}})
+async def configure_idle_cell(selection: Selection, db: Session = Depends(get_db)):
+    """单独按用例写入已停发的小区，不启动执行，不加载 F64 工程。"""
+    from app.services.execution_exclusion_guard import release_unsafe_diagnostic, try_acquire_unsafe_diagnostic
+    from app.services.instrument_test_lease import instrument_test_lease, positioner_refresh_busy
+    from app.services.road_test.conducted_runner import _unsettled
+    from app.services.road_test.conducted_hardware import configure_idle_b41
+    from app.services.road_test.measurement_evidence import real_driver_pair
+    from app.services.test_case_runner import has_active_case_run, has_running_case_run_row
+
+    if (selection.diagnostic is None or _unsettled(db) or positioner_refresh_busy()
+            or has_active_case_run() is not None or has_running_case_run_row(db) is not None):
+        raise HTTPException(409, "仅限空闲设备的 LTE B41 传导诊断。")
+    token = try_acquire_unsafe_diagnostic("按传导用例配置停发小区")
+    if not token:
+        raise HTTPException(409, "仪器正由其他操作占用。")
+    try:
+        snapshot = resolve(db, selection)
+        if not snapshot.get("idle_cell_configuration_available"):
+            raise HTTPException(409, "；".join(snapshot["reasons"]) or "用例、接线或设备绑定尚未核实。")
+        def validate(hal):
+            db.expire_all()
+            current = resolve(db, selection)
+            if (not real_driver_pair(hal.drivers, "LTE") or not current.get("idle_cell_configuration_available")
+                    or current.get("binding") != snapshot["binding"] or _unsettled(db)):
+                return "当前设备、接线或用例配置已变化。"
+        # 借用仪器资源页已建立的会话并独占操作；不抢面板。CMW 的远程会话释放会执行
+        # ensure_safe_idle，遇到外部已开小区时可能替对方停发，此独立配置入口不应触发它。
+        async with instrument_test_lease("按传导用例配置停发小区", control_f64=False, control_uxm=False,
+                                         enable_monitoring=False, validate_before_remote=validate):
+            drivers = get_hal_service().drivers
+            scope = snapshot["binding"]["real_preflight"]["calibration"]["scope"]
+            hz, bw, power = await configure_idle_b41(drivers["baseStation"], drivers["channelEmulator"], scope)
+            return dict(center_frequency_hz=hz, bandwidth_mhz=bw, lte_rs_epre_dbm=power, cell_off=True)
+    except (RuntimeError, ValueError, OSError) as exc:
+        raise HTTPException(409, f"停发配置未确认：{exc}") from exc
+    finally:
+        release_unsafe_diagnostic(token)
 
 
 @router.post("/executions", response_model=TestExecution, status_code=201)

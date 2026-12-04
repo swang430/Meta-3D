@@ -231,6 +231,11 @@ export async function saveConducted(selection: ConductedSelection) {
   return (await apiClient.post<TestExecution>(`${BASE_URL}/conducted/executions`, selection)).data
 }
 
+export async function configureIdleConductedCell(selection: ConductedSelection) {
+  return (await apiClient.post<{center_frequency_hz:number;bandwidth_mhz:number;lte_rs_epre_dbm:number;cell_off:true}>(
+    `${BASE_URL}/conducted/configure-idle-cell`, selection)).data
+}
+
 export async function fetchExecutionObservations(id: string) {
   const response = await apiClient.get<{ observations?: RunnerObservation[] }>(
     `${BASE_URL}/executions/${id}/metrics`)
