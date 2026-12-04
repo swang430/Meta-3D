@@ -175,3 +175,52 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     assert snapshot["ready"], snapshot["reasons"]
     assert snapshot["asset"]["sha256"] == digest and snapshot["scenario_snapshot"]["network"]["type"] == "LTE"
     assert snapshot["binding"]["real_preflight"]["lte_station"]["resolution"]["profile"] == profile.model_dump(mode="json")
+
+    # 单独的诊断安全原文，无正式校准编号、证书或线损；估值不能抬高保护上限。
+    from app.services.road_test.measurement_evidence import calibrated_setup
+    diag = dict(power_file="bench.json", four_cables_confirmed=True, rf1c_confirmed=True,
+                estimated_cable_losses_db=[99, 99, 99, 99])
+    request = {**selection, "diagnostic": diag}
+    monkeypatch.setenv("VRT_DIAGNOSTIC_POWER_DIR", str(tmp_path))
+    def prepare_diag():
+        reply = client.post(root + "/conducted/prepare", json=request)
+        assert reply.status_code == 200, reply.text
+        return reply.json()
+    assert not prepare_diag()["ready"]
+    raw = dict(source="all_paths_active_peak_at_input_planes", scope=scope, measured_at=doc["measured_at"],
+               valid_until=doc["valid_until"], meter=doc["meter_serial"], required_margin_db=doc["required_margin_db"],
+               ports=[{**p, "emulator_output_dbm":-9., "emulator_output_setting_dbm":-17.} for p in doc["ports"]])
+    (tmp_path/"bench.json").write_text(json.dumps(raw))
+    result = prepare_diag()
+    assert result["ready"], result["reasons"]
+    assert not calibrated_setup("conducted", result)
+    power = result["binding"]["real_preflight"]["diagnostic_power"]
+    assert power["ports"][0]["emulator_output_dbm"] == -9
+    assert not result["binding"]["real_preflight"]["calibration"]["applicable"]
+    from app.services.road_test.conducted_diagnostic import check_still_valid
+    from app.services.road_test.conducted_runner import _power_checked
+    assert _power_checked(result)
+    check_still_valid(power, 100)
+    draft = client.post(root + "/conducted/executions", json=request).json()
+    assert draft["status"] == "idle"
+    url = root + "/executions/" + draft["execution_id"]
+    assert client.get(url + "/report").status_code == 409
+    assert client.post(url + "/archive-report").status_code == 409
+    for key in ("four_cables_confirmed", "rf1c_confirmed"):
+        diag[key] = False
+        assert not prepare_diag()["ready"]
+        diag[key] = True
+    raw["ports"][0]["dut_input"]["max_safe_input_dbm"] = -160.
+    (tmp_path/"bench.json").write_text(json.dumps(raw))
+    with pytest.raises(RuntimeError):
+        check_still_valid(power, 100)
+    assert not prepare_diag()["ready"]
+
+
+def test_unmeasured_cables_are_not_zero_or_compensated(client, sample_topology_data):
+    for c in sample_topology_data["connections"]:
+        c.update(cable_length_m=None, loss_db=None, compensate_loss=False)
+    response = client.post("/api/v1/road-test/topologies", json=sample_topology_data)
+    assert response.status_code in (200, 201), response.text
+    result = client.post("/api/v1/road-test/topologies/" + response.json()["id"] + "/validate")
+    assert result.json()["details"]["total_loss_db"] is None

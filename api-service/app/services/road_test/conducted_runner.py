@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models.test_plan import TestExecution
 from app.models.vrt_port_calibration import VrtPortCalibration
+from app.services.road_test.conducted_diagnostic import diagnostic_power, check_still_valid
 
 from app.hal.base_station import BaseStationMeasurementWindowRequest, CellState
 from app.services.road_test.measurement_evidence import calibrated_setup, real_driver_pair, saved_protocol
@@ -193,9 +194,15 @@ def _real_guard(db, snapshot, hal):
         return "实际加载的基站和信道仿真器与本次真实执行不符。"
     db.expire_all()
     selection = Selection.model_validate({k: snapshot.get(k) for k in Selection.model_fields})
-    if not _preparation_matches(resolve(db, selection), snapshot) or not calibrated_setup("conducted", snapshot):
+    if not _preparation_matches(resolve(db, selection), snapshot) or not _power_checked(snapshot):
         return "设备绑定、场景或逐路校准已发生变化。"
     return None
+
+
+def _power_checked(setup):
+    if setup.get("diagnostic") is None:
+        return calibrated_setup("conducted", setup)
+    return setup.get("ready") is True and (diagnostic_power(setup) or {}).get("applicable") is True
 
 
 def _record_shutdown(db, row, ports, cell=None):
@@ -296,9 +303,13 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                             asset = db.get(ChannelAsset, UUID(snapshot["asset"]["id"]), populate_existing=True)
                             if verify_channel_asset_smu_project_bytes(db, asset) != snapshot["asset"]["sha256"].lower():
                                 raise RuntimeError("部署工程的当前文件摘要与冻结记录不一致。")
-                        calibration = snapshot["binding"]["real_preflight"]["calibration"]
+                        diagnostic = diagnostic_power(snapshot)
+                        calibration = diagnostic or snapshot["binding"]["real_preflight"]["calibration"]
 
                         def verify_calibration(required_seconds=duration):
+                            if diagnostic is not None:
+                                check_still_valid(diagnostic, required_seconds)
+                                return
                             current = db.get(VrtPortCalibration, UUID(calibration["id"]), populate_existing=True)
                             if current is None or current.revoked_at is not None:
                                 raise RuntimeError("本次校准已撤销或无法核对，停止设备。")
@@ -371,7 +382,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                 if not run.ready.done():
                     run.ready.set_result(reason)
                 return reason
-            if not run.stop.is_set():
+            if not run.stop.is_set() and snapshot.get("diagnostic") is None:
                 from app.api.road_test import _archive_execution_report
                 await _archive_execution_report(key, db)
     finally:
@@ -450,7 +461,7 @@ async def control(db, row, action):
             raise HTTPException(409, "本次设备回读仅支持 LTE 或 5G NR 下行场景。")
         if _unsettled(db):
             raise HTTPException(409, "仍有真实传导执行未确认停止，请先对原执行重试停止。")
-        if not calibrated_setup("conducted", fresh) or not real_driver_pair(get_hal_service().drivers, protocol):
+        if not _power_checked(fresh) or not real_driver_pair(get_hal_service().drivers, protocol):
             raise HTTPException(409, "真实执行需要符合场景制式的基站、F64 和已核验的逐路校准。")
     elif not (fresh["asset"].get("mock_only") is True and directory and fresh["binding"]["execution_mode"] == "simulated"):
         raise HTTPException(409, "此次模拟执行需要明确绑定已核对文件的模拟专用资产。")

@@ -137,9 +137,9 @@ def reference_planes(scope, port):
             "dut_reference_plane": f"{scope.dut_id}/in/{port.rx}"}
 
 
-def _read_approved_file(name, suffix):
+def _read_approved_file(name, suffix, *, directory=None):
     # 文件目录由实验室管理员在服务端配置。HTTP 接口只有读权限，不接受路径或上传。
-    root = os.environ.get("VRT_CALIBRATION_APPROVED_DIR")
+    root = directory if directory is not None else os.environ.get("VRT_CALIBRATION_APPROVED_DIR")
     if not root or not Path(root).is_absolute():
         raise ValueError("服务端尚未配置实验室已审核校准原件目录。")
     if Path(name).name != name or "/" in name or chr(92) in name or not name.endswith(suffix):

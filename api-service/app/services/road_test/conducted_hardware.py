@@ -145,7 +145,8 @@ async def check_running_power(station, channel, calibration):
 
 @asynccontextmanager
 async def hardware_playback(setup, station, channel, stop, verify_project, verify_calibration, record_ports=None):
-    calibration = setup["binding"]["real_preflight"]["calibration"]
+    preflight = setup["binding"]["real_preflight"]
+    calibration = preflight["diagnostic_power" if setup.get("diagnostic") is not None else "calibration"]
     if calibration["applicable"] is not True:
         raise RuntimeError("本次工作点缺少适用的逐路校准。")
     scope = calibration["scope"]

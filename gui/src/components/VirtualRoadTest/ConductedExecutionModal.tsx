@@ -1,6 +1,6 @@
 import { preparationError } from './preparationError'
 import { useState } from 'react'
-import { Alert, Button, Checkbox, NumberInput, Group, Modal, Select, Stack, Text } from '@mantine/core'
+import { Alert, Button, Checkbox, NumberInput, Group, Modal, Select, Stack, Text, TextInput } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import {
@@ -23,6 +23,19 @@ const labels: Record<ExecutionStatus, string> = {
 const fields = [
   ['实验室', 'labs', 'lab_profile_id'], ['接线方案', 'topologies', 'topology_id'], ['信道工程', 'assets', 'asset_id'],
 ] as const
+
+function downloadPowerWorksheet(snapshot:ConductedPreparation) {
+  const scope = snapshot.binding?.real_preflight?.calibration?.scope
+  if (!scope) return
+  const plane = {peak_dbm:null,uncertainty_db:null,max_safe_input_dbm:null,limit_source:null,instrument_reply_dbm:null}
+  const worksheet = {source:'all_paths_active_peak_at_input_planes',scope,meter:null,measured_at:null,valid_until:null,required_margin_db:null,
+    ports:snapshot.port_mapping.map(p=>({...p,tx_reference_plane:scope.base_station_id+'/out/'+p.tx,
+      emulator_input_reference_plane:scope.channel_emulator_id+'/in/'+p.input_port,
+      emulator_output_reference_plane:scope.channel_emulator_id+'/out/'+p.output_port,dut_reference_plane:scope.dut_id+'/in/'+p.rx,
+      emulator_input:plane,dut_input:plane,emulator_output_dbm:null,emulator_output_setting_dbm:null}))}
+  const url=URL.createObjectURL(new Blob([JSON.stringify(worksheet,null,2)],{type:'application/json'}))
+  const a=document.createElement('a'); a.href=url; a.download='lte-b41-power.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
 
 export function ConductedExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution, channelName, lockChannel = false }: {
   opened: boolean
@@ -73,9 +86,11 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const stop = useMutation({ mutationFn: () => controlExecution(id, 'stop'), onSettled: refreshExecution })
   const mode = snapshot?.binding?.execution_mode
   const calibration = snapshot?.binding?.real_preflight?.calibration
+  const diagnostic = id ? snapshot?.diagnostic : selection.diagnostic
   const canStart = snapshot?.ready === true && !!snapshot.asset && (
     (mode === 'real' && !snapshot.asset.mock_only && calibration?.applicable === true
       && !!snapshot.calibration_id && calibration.id === snapshot.calibration_id && !!calibration.evidence_sha256)
+    || (mode === 'real' && diagnostic && snapshot.binding?.real_preflight?.diagnostic_power?.applicable === true)
     || (mode === 'simulated' && snapshot.asset.mock_only === true)
   )
   const controlling = start.isPending || stop.isPending
@@ -83,6 +98,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
+      diagnostic:snapshot.diagnostic ? {...snapshot.diagnostic, four_cables_confirmed:false, rf1c_confirmed:false} : null,
       topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
@@ -106,10 +122,28 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
         disabled={!!id || save.isPending || !!selection.device_configuration_key || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
-        onChange={value => setSelection(previous => ({ ...previous, [field]: value, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
-      {!id && mode === "real" && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
+        onChange={value => setSelection(previous => ({ ...previous, [field]: value, diagnostic:null, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
+      {!id && mode === "real" && snapshot?.scenario_snapshot?.network?.type === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
+        checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
+          {four_cables_confirmed:false,rf1c_confirmed:false,estimated_cable_losses_db:[null,null,null,null]}:null})}/>}
+      {diagnostic && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
+        <Text>线损只记为估值，不补偿、不参与功率保护；无估值可留空。未核对实测端口功率、安全上限和余量，不能启动。</Text>
+        <Checkbox label="我已按下面的端口映射逐根核对四根下行线缆" disabled={!!id} checked={diagnostic.four_cables_confirmed}
+          onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,four_cables_confirmed:e.currentTarget.checked}})}/>
+        <Checkbox label="我已核对 RF1C 上行回路" disabled={!!id} checked={diagnostic.rf1c_confirmed}
+          onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,rf1c_confirmed:e.currentTarget.checked}})}/>
+        <TextInput label="现场功率保护记录文件名（服务器本机 JSON，不是正式校准报告）" disabled={!!id} value={diagnostic.power_file ?? ''}
+          onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,power_file:e.currentTarget.value.trim()||null}})}/>
+        <Button variant="light" disabled={!snapshot?.binding?.real_preflight?.calibration?.scope || snapshot.port_mapping.length!==4 || !snapshot.test_settings || snapshot.test_settings.lte_rs_epre_dbm==null || (!id && (preview.isFetching || preview.isError))}
+          onClick={()=>snapshot && downloadPowerWorksheet(snapshot)}>下载本工作点的功率记录空表</Button>
+        <Text size="sm">先填写基站参考信号功率，再下载空表。填入端口实测值、允许上限、来源、不确定度及有效期，保存到 M5 的 ~/Library/Application Support/Meta-3D/diagnostic-power/（管理员指定其他目录时以其为准）。</Text>
+        {['F64 输入口 1','F64 输入口 2','F64 输出口 1','F64 输出口 2'].map((port,i)=><NumberInput key={port} label={port+' 线损估值（dB）'} min={0} disabled={!!id}
+          value={diagnostic.estimated_cable_losses_db[i]??''} onChange={v=>setSelection({...selection,diagnostic:{...diagnostic,
+            estimated_cable_losses_db:diagnostic.estimated_cable_losses_db.map((old,j)=>i===j?(typeof v==='number'?v:null):old)}})}/>)}
+      </Stack></Alert>}
+      {!id && mode === "real" && !diagnostic && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
         onSelect={calibration_id => setSelection(previous => ({ ...previous, calibration_id }))} />}
-      {!id && <Checkbox label="按接收插口功率准备" checked={!!selection.receiver_power}
+      {!id && !diagnostic && <Checkbox label="按接收插口功率准备" checked={!!selection.receiver_power}
         onChange={e => { const enabled = e.currentTarget.checked; setSelection(prev => ({...prev, receiver_power: enabled ? {reference_frame:0, targets_dbm:{}} : null})) }} />}
       {!id && selection.receiver_power && <>
         <NumberInput label="参考源帧" min={0} allowDecimal={false} value={selection.receiver_power.reference_frame}
@@ -144,7 +178,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
           <Button loading={stop.isPending} onClick={() => stop.mutate()}>重新停止并核对设备状态</Button>
         </Stack>
       </Alert>}
-      {terminal && <Group>
+      {terminal && !diagnostic && <Group>
         <Button onClick={() => setReport(true)}>查看报告</Button>
         <Button loading={archive.isPending} disabled={archive.isSuccess} onClick={() => archive.mutate()}>归档报告</Button>
       </Group>}

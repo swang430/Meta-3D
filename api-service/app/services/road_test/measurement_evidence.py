@@ -22,7 +22,7 @@ def real_driver_pair(drivers, protocol="5G_NR"):
 
 
 def calibrated_setup(mode, setup):
-    if mode != "conducted" or not isinstance(setup, dict) or setup.get("ready") is not True:
+    if mode != "conducted" or not isinstance(setup, dict) or setup.get("ready") is not True or setup.get("diagnostic") is not None:
         return False
     binding = setup.get("binding")
     asset = setup.get("asset")

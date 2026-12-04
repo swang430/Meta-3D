@@ -28,7 +28,7 @@ export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation })
     </Stack>}
     {snapshot.binding?.execution_mode === "real" && !check?.id && <Text>本次执行未记录现场逐端口校准。</Text>}
     {snapshot.pending_checks?.map(reason => <Text c="dimmed" key={reason}>{reason}</Text>)}
-    {check && <CalibrationDetails check={check} />}
+    {check && !snapshot.diagnostic && <CalibrationDetails check={check} />}
     {Array.isArray(snapshot.reasons) && snapshot.reasons.filter(message => !check?.reasons.includes(message)).map(message => <Text c="red" key={message}>{message}</Text>)}
   </Stack>
 }

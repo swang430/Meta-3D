@@ -4,7 +4,7 @@ Network Topology Schemas
 Data models for conducted test mode topology configuration
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import List, Dict, Optional, Literal, Any
 from .._datetime import UTCDateTime
 from enum import Enum
@@ -119,11 +119,17 @@ class RFConnection(BaseModel):
 
     # Cable properties
     cable_type: CableType = Field(description="Cable type")
-    cable_length_m: float = Field(description="Cable length in meters")
-    loss_db: float = Field(description="Cable loss in dB")
+    cable_length_m: float | None = Field(description="线长（米）；未记录为空")
+    loss_db: float | None = Field(description="线损（dB）；未测为空，不能据此补偿")
 
     # Compensation
     compensate_loss: bool = Field(default=True, description="Compensate cable loss")
+
+    @model_validator(mode="after")
+    def require_loss_for_compensation(self):
+        if self.compensate_loss and self.loss_db is None:
+            raise ValueError("未测量线损时不能启用线损补偿。")
+        return self
 
 
 # ===== Network Topology =====

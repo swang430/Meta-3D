@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api import vrt_port_calibration
 from app.services.road_test.port_calibration import applicability
+from app.services.road_test.conducted_diagnostic import DiagnosticRequest, check_power_record
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
 from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
@@ -48,6 +49,7 @@ class ReceiverPowerRequest(BaseModel):
 
 
 class Selection(BaseModel):
+    diagnostic: DiagnosticRequest | None = None
     scene_edits: SceneEdits | None = None
     model_config = ConfigDict(extra="forbid")
     scenario_id: str = Field(min_length=1)
@@ -310,7 +312,7 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
 _PENDING_CALIBRATION = "逐端口传导校准待核对：请先完成逐路接线核对。"
 
 
-def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None):
+def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None, diagnostic=None):
     """核对真实设备所需的已登记证据；此处不取得控制权。"""
     scd = asset.payload["scd_config"]
     working_point = vendor_scd_frequency_identity(scd, allow_legacy_nr=True)
@@ -360,9 +362,22 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
         if scope["lte_rs_epre_dbm"] is None or not test_settings or test_settings.lte_window_subframes is None:
             reasons.append("请明确填写 CMW500 下行参考信号功率和每次测量的子帧数。")
     calibration = (applicability(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
-                   if mapping else dict(id=None, applicable=False, reasons=[], scope=scope, ports=[]))
+                   if mapping and diagnostic is None else dict(id=None, applicable=False, reasons=[], scope=scope, ports=[]))
     evidence["calibration"] = calibration
-    reasons.extend(calibration["reasons"] if mapping else [_PENDING_CALIBRATION])
+    if diagnostic is None:
+        reasons.extend(calibration["reasons"] if mapping else [_PENDING_CALIBRATION])
+    else:
+        if not diagnostic.four_cables_confirmed or not diagnostic.rf1c_confirmed:
+            reasons.append("请现场核对四根下行线缆及 RF1C 上行回路；两项均由操作员本人确认。")
+        route = evidence.get("lte_station", {}).get("resolution", {}).get("profile", {}).get("lte_2x2_internal_route") or {}
+        if route.get("rx_connector") != "RF1C":
+            reasons.append("基站登记的上行口不是本次待核对的 RF1C。")
+        if not mapping or any(p["tx"] != p["input_port"] or p["rx"] != p["output_port"] for p in mapping):
+            reasons.append("本次诊断只支持两路发射、接收按编号分别直连 F64 的输入 1、2 和输出 1、2。")
+        try:
+            evidence["diagnostic_power"] = check_power_record(diagnostic, scope, mapping, duration_s)
+        except (ValueError, OSError) as exc:
+            reasons.append(f"诊断功率保护检查未通过：{exc}")
     return evidence, reasons
 
 
@@ -444,6 +459,10 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     except (TypeError, KeyError, ValueError) as exc:
         reasons.append(f"设备工程配置无法核对：{exc}")
     ids = selection.model_dump(mode="json")
+    if selection.diagnostic is None:
+        ids.pop("diagnostic")
+    elif selection.calibration_id or selection.receiver_power:
+        reasons.append("真机诊断不使用正式校准，也不按估计的接收端功率调整输出。")
     if selection.device_configuration_key is None:
         ids.pop("device_configuration_key")
     if selection.channel_reference is None:
@@ -574,6 +593,14 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     mapping = []
     if not (lab and lab.is_active and topology_ready and summary):
         pending.append("传导接线登记待核对：先确认实验室、传导接线方案和所选信道文件。")
+    elif (selection.diagnostic is not None and not matches and not candidates and not selection.road_project
+          and not selection.device_configuration_key and selection.channel_reference
+          and selection.channel_reference.kind == "smu" and topology_ready and _wiring_tx_count(topology) == 2):
+        # 本次诊断直接从四根已保存的电缆推导，不登记正式现场接线；另核现场确认及保护原件。
+        try:
+            mapping = _topology_ports(topology)
+        except HTTPException as exc:
+            reasons.append(str(exc.detail))
     elif not matches and not candidates:
         reasons.append("没有与本次场景及接线相符的端口登记，请核对后登记。")
     elif len(matches) > 1:
@@ -617,7 +644,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                                                     calibration_id=selection.calibration_id, scope=scope, mapping=mapping,
                                                     duration_s=scenario.route.duration_s, scenario_snapshot=scenario_snapshot,
                                                     frequency_mhz=frequency,device_carrier_hz=device_carrier_hz,
-                                                    test_settings=selection.test_settings)
+                                                    test_settings=selection.test_settings, diagnostic=selection.diagnostic)
                 if frequency is None:
                     frequency = evidence["center_frequency_hz"] / 1e6
                 binding["real_preflight"] = evidence
@@ -633,6 +660,12 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                 reasons.append("工程所属的仪器型号或连接与实验室绑定不一致。")
         if topology and str(asset.payload["scd_config"].get("mimo", "")).lower() != f"{_wiring_tx_count(topology)}x2":
             reasons.append("工程登记的天线规模与当前下行传导接线不一致。")
+    if selection.diagnostic is not None and not (
+        binding and binding.get("execution_mode") == "real" and network and network.type == "LTE"
+        and network.band.upper() == "B41" and selection.channel_reference and selection.channel_reference.kind == "smu"
+        and topology and _wiring_tx_count(topology) == 2 and not mock_registration
+    ):
+        reasons.append("此诊断只支持真实 LTE B41 两发两收的已选传导设备工程。")
     if explicit_wiring and binding and matches:
         binding["topology_sha256"] = matches[0]["topology_sha256"]
     if selection.road_project:

@@ -1046,6 +1046,7 @@ export interface ConductedTestSettings {
   playback_seconds?: number | null
 }
 export interface ConductedSelection {
+  diagnostic?: {four_cables_confirmed:boolean;rf1c_confirmed:boolean;power_file?:string|null;estimated_cable_losses_db:(number|null)[]} | null
   device_configuration_key?: string | null
   use_lab_wiring?: true | null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
@@ -1066,7 +1067,7 @@ export interface ConductedPreparation extends ConductedSelection {
   operating_frequency_mhz?: number | null
   playback?: { duration_s: number; full_duration_s: number; duration_source: string; source_duration_s?: number | null; project_name?: string; source_frames?: number; start_s?: number; package_sha256?: string; source_kind?: string; response_count?: number; rate_hz?: number; model_settings?: { delay_spread_ns:number; delay_spread_source:string; speed_kmh:number; duration_s:number; seed:number; standard:string; power_reference:string; ray_angles?: { reference:string; normalized_offsets:number[]; cluster_spreads_deg:Record<string,number> } } }
 
-  binding?: { receiver_power_plan?: {reference_frame:number;common_offset_db:number;predictions:{rx:number;physical_rx:number;output_port:number|null;frame:number;target_dut_dbm:number|null;f64_connector_target_dbm:number|null}[]}; execution_mode: 'simulated' | 'real' | null; real_preflight?: { calibration?: ConductedCalibrationCheck } | null } | null
+  binding?: { receiver_power_plan?: {reference_frame:number;common_offset_db:number;predictions:{rx:number;physical_rx:number;output_port:number|null;frame:number;target_dut_dbm:number|null;f64_connector_target_dbm:number|null}[]}; execution_mode: 'simulated' | 'real' | null; real_preflight?: { calibration?: ConductedCalibrationCheck; diagnostic_power?: {applicable:boolean} } | null } | null
   scenario_version: string
   scenario_sha256?: string
   scenario_snapshot?: { name: string; traffic?: ConductedTestSettings["traffic"]; network?: NetworkConfig; kpi_definitions?: KPIDefinition[] }
