@@ -114,9 +114,11 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         {!id && <Button variant="subtle" disabled={save.isPending} onClick={onClose}>更换测试信道</Button>}
       </Group>}
       {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
-        disabled={!!id || save.isPending || !!selection.device_configuration_key || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
+        disabled={!!id || save.isPending || (!!selection.device_configuration_key && !(diagnostic && field==='topology_id')) || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
-        onChange={value => setSelection(previous => ({ ...previous, [field]: value, diagnostic:null, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
+        onChange={value => setSelection(previous => ({ ...previous, [field]: value,
+          ...(field==='topology_id'&&previous.diagnostic ? {device_configuration_key:null,use_lab_wiring:null} : {diagnostic:null}),
+          ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
       {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
           {}:null})}/>}
