@@ -1,20 +1,26 @@
 import assert from 'node:assert/strict'
 
 export async function verifyDiagnosticWindow(page, openModal) {
+  let finished=false
   await page.route('**/api/**',async route=>{
     const url=new URL(route.request().url()).pathname
     let data={}
     if (url.endsWith('/executions/sample')) data={mode:'conducted',scenario_id:'scenario',config:{conducted:{
       scenario_id:'scenario',scenario_version:'1',diagnostic:{four_cables_confirmed:true,rf1c_confirmed:true},
       test_settings:{traffic:{type:'cmw_dl_throughput',direction:'DL'}},ready:false,reasons:[],port_mapping:[]}}}
-    if (url.endsWith('/status')) data={status:'completed',warnings:[]}
-    if (url.endsWith('/metrics')) data={observations:[{metric:'dl_throughput_mbps',value:12.375,unit:'Mbps',source:'RealCmw500Driver',
+    if (url.endsWith('/status')) data={status:finished?'completed':'running',warnings:[]}
+    if (url.endsWith('/metrics')) data={observations:!finished?[]:[{metric:'dl_throughput_mbps',value:12.375,unit:'Mbps',source:'RealCmw500Driver',
       provenance:'diagnostic_measured',sampled_at:'2026-01-01T00:00:01Z',window_id:'W-offline-123',statistical_basis_subframes:1000,
       source_frame_time_s:null,device_playback_time_s:null}]}
     if (url.endsWith('/options')) data={labs:[],assets:[],topologies:[]}
     await route.fulfill({json:data})
   })
   await openModal()
+  await page.getByText('暂无服务端采样记录。',{exact:true}).waitFor()
+  await page.getByText(/服务端状态 运行中/).waitFor()
+  finished=true
+  await page.getByRole('button',{name:'重新读取执行状态'}).click()
+  await page.getByText(/服务端状态 执行完成/).waitFor()
   const row=page.getByRole('row').filter({hasText:'12.375 Mbps'})
   await row.getByText(/真机诊断实测/).waitFor({timeout:3500})
   assert.match(await row.innerText(),/W-offline-123/)

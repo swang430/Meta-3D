@@ -56,7 +56,8 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const status = state.data?.status
   const stopPending = matches && state.data?.conducted_stop_pending === true
   const terminal = status === 'failed' || status === 'completed' || status === 'stopped'
-  const samples = useQuery({ queryKey: ['vrt-samples', id], queryFn: () => fetchExecutionObservations(id),
+  // 终态单独取最后一次快照；尚未返回的运行中旧读数不能覆盖它。
+  const samples = useQuery({ queryKey: ['vrt-samples', id, terminal ? 'final' : 'live'], queryFn: () => fetchExecutionObservations(id),
     enabled: opened && matches, refetchInterval: opened && matches && !terminal ? 2000 : false })
   const save = useMutation({
     mutationFn: () => saveConducted(selection),
@@ -160,7 +161,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         <Button disabled>暂停或恢复（设备支持情况未知）</Button>
         {id && matches && <Button disabled={stop.isPending} onClick={() => stop.mutate()}>停止本次执行</Button>}
       </Group>}
-      {id && <Button variant="light" onClick={() => { void detail.refetch(); if (matches) void state.refetch() }}>重新读取执行状态</Button>}
+      {id && <Button variant="light" onClick={() => { void detail.refetch(); if (matches) { void state.refetch(); void samples.refetch() } }}>重新读取执行状态</Button>}
       {samples.data && <ExecutionObservations samples={samples.data} />}
       {terminal && stopPending && <Alert color="orange" title="设备停止状态待复核">
         <Stack gap="xs">
