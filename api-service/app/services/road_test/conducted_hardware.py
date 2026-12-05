@@ -255,8 +255,9 @@ async def check_running_power(station, channel, calibration, initial=None, *, ch
 @asynccontextmanager
 async def hardware_playback(setup, station, channel, stop, verify_project, verify_calibration, record_ports=None):
     preflight = setup["binding"]["real_preflight"]
-    calibration = preflight["diagnostic_power" if setup.get("diagnostic") is not None else "calibration"]
-    if calibration["applicable"] is not True:
+    unmeasured_diagnostic = setup.get("diagnostic") is not None and preflight.get("diagnostic_power_policy") == "not_evaluated"
+    calibration = preflight["calibration" if unmeasured_diagnostic or setup.get("diagnostic") is None else "diagnostic_power"]
+    if not unmeasured_diagnostic and calibration["applicable"] is not True:
         raise RuntimeError("本次工作点缺少适用的逐路校准。")
     scope = calibration["scope"]
     lte = "lte_rs_epre_dbm" in scope
@@ -323,10 +324,12 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
         f64_bw = scope["f64_bandwidth_mhz"] if lte else scope["bandwidth_mhz"]
         if not points or f64_bw < scope["bandwidth_mhz"] or any(point != (scope["center_frequency_hz"] / 1e6, f64_bw) for point in points):
             raise RuntimeError("信道组的实际载频或带宽与本次工程不一致。")
-        limits = _output_limits(calibration)
-        if set(limits) != outputs:
-            raise RuntimeError("输出参考面登记与物理接线不一致。")
-        initial_settings = await _verify_output_settings(channel, calibration, owned_ports)
+        initial_settings = None
+        if not unmeasured_diagnostic:
+            limits = _output_limits(calibration)
+            if set(limits) != outputs:
+                raise RuntimeError("输出参考面登记与物理接线不一致。")
+            initial_settings = await _verify_output_settings(channel, calibration, owned_ports)
         if lte:
             await _verify_station_point(station, scope)
         for port in owned_ports:

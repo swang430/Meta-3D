@@ -1633,7 +1633,8 @@ def test_channel_library(db: Session = Depends(get_db), scenario_id: str | None 
                         continue
                     mock_channels[(mode,asset_id,digest)] = dict(kind="manifest", id=asset_id,
                         name=entry.get("name") or "实验室模拟清单", modes=[mode], sha256=digest)
-                if (entry.get("kind") != mock_kind and entry.get("direction") == "downlink"
+                if ((entry.get("kind") in (None, "smu") if mode == "conducted" else entry.get("kind") != mock_kind)
+                        and entry.get("direction") == "downlink"
                         and isinstance(asset_id, str) and isinstance(digest, str)):
                     registered.setdefault((asset_id, digest), set()).add(mode)
                     device_registrations.append((lab, mode, entry))

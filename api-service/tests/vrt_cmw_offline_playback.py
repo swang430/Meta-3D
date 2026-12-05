@@ -115,3 +115,6 @@ async def exercise(db, setup, monkeypatch):
     channel.close_conducted_project.assert_awaited_once()
     assert station.stop_signaling.await_count == station.ensure_safe_idle.await_count == 2
     assert "未操作" in cancelled.hardware_status["instrument_status"]["channelEmulator"]
+    channel.measure_input.assert_not_awaited()
+    channel.read_running_output_average_dbm.assert_not_awaited()
+    channel.read_conducted_output_setting.assert_not_awaited()
