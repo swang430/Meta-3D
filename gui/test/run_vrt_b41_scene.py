@@ -28,6 +28,24 @@ def main():
                 page.on("request",lambda req: commands.append(req.url) if req.method == "POST" and
                         (req.url.endswith("/control") or req.url.endswith("/configure-idle-cell")) else None)
                 page.goto(url)
+                # 新库内建一份明确的交叉接线；拓扑页和场景必须消费同一个 ID。
+                graph = {"name":"离线交叉传导接线","topology_type":"MIMO_2x2",
+                    "base_station":{"device_id":"bs","model":"CMW500","tx_ports":2,"max_bandwidth_mhz":20},
+                    "channel_emulator":{"device_id":"ce","model":"F64","input_ports":2,"output_ports":2},
+                    "dut":{"device_id":"rx","model":"UE","antenna_ports":2},
+                    "connections":[dict(connection_id=f"wire-{n}",source_device_id=a,source_port=i,
+                        target_device_id=b,target_port=j,cable_type="custom",cable_length_m=None,
+                        loss_db=None,compensate_loss=False) for n,(a,i,b,j) in enumerate(
+                        [("bs",1,"ce",2),("bs",2,"ce",1),("ce",1,"rx",1),("ce",2,"rx",2)])]}
+                response=page.request.post(api+"/api/v1/road-test/topologies",data=graph)
+                assert response.ok, response.text()
+                topology_id=response.json()["id"]
+                page.get_by_text("实验室配置",exact=True).first.click()
+                page.get_by_role("tab",name="射频拓扑").click()
+                page.get_by_text("传导直连接线",exact=True).click()
+                with page.expect_response(lambda r:r.url.endswith("/road-test/topologies/"+topology_id)):
+                    select(page,page,"传导射频拓扑",re.compile("离线交叉传导接线"))
+                expect(page.get_by_role("row").filter(has_text="bs").first.get_by_role("cell")).to_have_text(["bs","1","ce","2"])
                 page.get_by_text("测试管理",exact=True).first.click(timeout=60000)
                 page.get_by_role("tab",name="虚拟路测").click()
                 card = page.locator(".mantine-Card-root").filter(has_text="Highway High Speed")
@@ -36,6 +54,7 @@ def main():
                 select(page,page,"测试信道",re.compile("回归传导模拟清单"))
                 page.get_by_role("button",name="用此信道准备测试").click()
                 dialog = page.get_by_role("dialog",name="传导测试准备与执行")
+                select(page,dialog,"传导射频拓扑",re.compile("离线交叉传导接线"))
                 dialog.get_by_role("button",name="从已跑通的 CMW500 用例带入网络").click()
                 select(page,dialog,"来源用例与执行记录",re.compile("原用例"))
                 dialog.get_by_role("button",name="采用此网络并测量 CMW 下行吞吐").click()
@@ -53,6 +72,7 @@ def main():
                 assert receipt.value.ok,receipt.value.text()
                 setup = receipt.value.json()["config"]["conducted"]
                 effective = setup["test_settings"]
+                assert setup["topology_id"]==topology_id
                 assert effective["source_execution_id"] and effective["band"]=="B41"
                 assert effective["center_frequency_mhz"]==2565 and effective["lte_window_subframes"]==1000
                 assert effective["traffic"]["type"]=="cmw_dl_throughput" and not effective["traffic"].get("data_rate_mbps")
@@ -61,7 +81,7 @@ def main():
                 assert reason not in setup["reasons"]
                 assert not setup["ready"] and not commands
                 expect(dialog.get_by_role("button",name="启动传导测试")).to_be_disabled()
-                print("通过：临时样本 → 真实 HTTP 来源 → 高速道路场景导入 → 修改、错频重查和纠正 → 保存准备；未发启动或仪器配置请求。")
+                print("通过：射频拓扑页读取交叉接线 → 高速道路选同一拓扑 → 导入、改错、保存；数据库快照拓扑编号一致。未发启动或仪器配置请求。")
             finally:
                 browser.close()
 
