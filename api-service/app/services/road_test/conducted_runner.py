@@ -19,7 +19,7 @@ from app.models.vrt_port_calibration import VrtPortCalibration
 from app.services.road_test.conducted_diagnostic import diagnostic_power, check_still_valid
 
 from app.hal.base_station import BaseStationMeasurementWindowRequest, CellState
-from app.services.road_test.measurement_evidence import calibrated_setup, real_driver_pair, saved_protocol
+from app.services.road_test.measurement_evidence import calibrated_setup, real_driver_pair, saved_protocol, station_class
 from app.services.road_test.conducted_hardware import PlaybackStopRequested, hardware_playback, check_running_power, recent_diagnostic_inputs, _shutdown
 from app.services.smu_project_inventory import verify_channel_asset_smu_project_bytes
 from app.models.channel_asset import ChannelAsset
@@ -29,7 +29,7 @@ from app.services.execution_exclusion_guard import (
     release_unsafe_diagnostic, try_acquire_unsafe_diagnostic, update_conducted_stop, restore_conducted_stops,
 )
 from app.services.instrument_hal_service import get_hal_service, is_mock_driver
-from app.services.instrument_test_lease import instrument_test_lease, positioner_refresh_busy
+from app.services.instrument_test_lease import hal_mutation_guard, instrument_test_lease, positioner_refresh_busy
 from app.services.road_test.vrt_execution_service import vrt_execution_service as executions
 
 
@@ -209,7 +209,7 @@ def _power_checked(setup):
     return setup.get("ready") is True and (diagnostic_power(setup) or {}).get("applicable") is True
 
 
-def _record_shutdown(db, row, ports, cell=None):
+def _record_shutdown(db, row, ports, cell=None, station_only=False):
     status = dict(row.hardware_status or {})
     if cell is not None:
         status["controlled_cell"] = cell
@@ -218,12 +218,15 @@ def _record_shutdown(db, row, ports, cell=None):
         previous_ports = status.pop("conducted_shutdown_ports", [])
         status["instrument_status"] = {
             "baseStation": f"指定小区 {status.get('controlled_cell')} 已回读关闭。",
-            "channelEmulator": (f"输出口 {previous_ports} 已逐口回读禁用，" if previous_ports else "")
-                               + "播放已停止，工程已卸载。"
+            "channelEmulator": ("本次未操作信道仿真器。" if status.pop("conducted_station_only", False) else
+                                (f"输出口 {previous_ports} 已逐口回读禁用，" if previous_ports else "") + "播放已停止，工程已卸载。")
         }
     else:
         status["instrument_status"] = {"baseStation": "本次小区尚未完成停止复核。",
                                        "channelEmulator": "尚未完成本次工程的停止复核。"}
+        status["conducted_station_only"] = station_only
+        if station_only:
+            status["instrument_status"]["channelEmulator"] = "本次未操作信道仿真器。"
         status["conducted_stop_confirmed"] = False
         status["conducted_shutdown_ports"] = ports
     row.hardware_status = status
@@ -244,7 +247,10 @@ def _recovery_guard(db, row, hal):
     from app.models.lab_profile import LabProfile
     from app.services.base_station_binding import resolve_base_station_binding
     from app.services.channel_emulator_binding import resolve_channel_emulator_binding
-    if not real_driver_pair(hal.drivers, saved_protocol(setup)):
+    station_only = row.hardware_status.get("conducted_station_only") is True
+    protocol = saved_protocol(setup)
+    if (type(hal.drivers.get("baseStation")) is not station_class(protocol) if station_only
+            else not real_driver_pair(hal.drivers, protocol)):
         return "设备驱动已变化，无法接管原设备。"
     if hal.drivers["baseStation"].conducted_cell != row.hardware_status.get("controlled_cell"):
         return "当前控制的小区与原执行不符。"
@@ -253,7 +259,7 @@ def _recovery_guard(db, row, hal):
         return "原实验室绑定不可用。"
     binding = setup["binding"]
     if (resolve_base_station_binding(db, hal, lab).binding_digest != binding["real_preflight"]["base_station_binding_digest"]
-            or resolve_channel_emulator_binding(db, hal, lab).binding_digest != binding["binding_digest"]):
+            or (not station_only and resolve_channel_emulator_binding(db, hal, lab).binding_digest != binding["binding_digest"])):
         return "设备连接与原执行不一致，无法接管。"
     return None
 
@@ -265,17 +271,19 @@ async def _recover_stop(db, row):
     if not token:
         raise HTTPException(409, "设备正由其他操作占用。")
     try:
+        station_only = row.hardware_status.get("conducted_station_only") is True
         async with instrument_test_lease("传导执行停止复核", recovery_execution_id=str(row.id), enable_monitoring=False, restore_f64_alignment=False,
+                                         control_uxm=True, control_f64=not station_only,
                                          validate_before_remote=lambda hal: _recovery_guard(db, row, hal)):
             hal = get_hal_service()
             reason = _recovery_guard(db, row, hal)
             if reason:
                 raise ValueError(reason)
-            await _shutdown(hal.drivers["baseStation"], hal.drivers["channelEmulator"],
+            await _shutdown(hal.drivers["baseStation"], None if station_only else hal.drivers["channelEmulator"],
                             row.hardware_status["conducted_shutdown_ports"], expected_cell=row.hardware_status["controlled_cell"])
             _record_shutdown(db, row, None)
         executions.append_log(db, row.id, level="INFO", source="System",
-                              message="已重新确认本次小区关闭、登记输出口禁用和工程卸载。")
+                              message="已重新确认本次小区关闭；未操作信道仿真器。" if station_only else "已重新确认本次小区关闭、登记输出口禁用和工程卸载。")
     except Exception as exc:
         raise HTTPException(409, f"停止复核未完成：{exc}") from exc
     finally:
@@ -293,6 +301,21 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                         staged_directory = resources.enter_context(TemporaryDirectory(prefix="vrt-waveforms-"))
                         _stage_waveforms(directory, snapshot["asset"]["links"], staged_directory)
                     validate = (lambda hal: _real_guard(db, snapshot, hal)) if physical else _mock_only
+                    if physical and snapshot.get("diagnostic") is not None and saved_protocol(snapshot) == "LTE":
+                        # 与 CMW 诊断序列相同：先在同一 HAL 锁内只读核对。F64 的仅连接/归还
+                        # 不停止或卸载工程；CMW 的归还会自动停发，只能在初态合格后取得。
+                        await resources.enter_async_context(hal_mutation_guard())
+                        async with instrument_test_lease("核对传导诊断设备是否空闲", control_f64=True, control_uxm=False,
+                                enable_monitoring=False, restore_f64_alignment=False, validate_before_remote=validate):
+                            drivers = get_hal_service().drivers
+                            channel_state = await drivers["channelEmulator"].read_playback_state()
+                            if channel_state == "STOPPED":
+                                raise RuntimeError("已有工程处于停止状态，请在 F64 关闭原工程后重试。")
+                            if channel_state != "CLOSED":
+                                raise RuntimeError("F64 正在播放或状态未知，未接管。")
+                            station = drivers["baseStation"]
+                            if not await station.connect() or await station.get_cell_state() != CellState.OFF:
+                                raise RuntimeError("未确认 CMW500 小区已关闭，未接管。")
                     await resources.enter_async_context(instrument_test_lease(
                         "传导虚拟路测 " + key, control_f64=physical, control_uxm=physical,
                         enable_monitoring=False, restore_f64_alignment=False, validate_before_remote=validate))
@@ -330,7 +353,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                 raise RuntimeError("本次校准的有效期无法覆盖剩余播放时间，停止设备。")
 
                         playback = hardware_playback(snapshot, station, channel, run.stop, verify_project, verify_calibration,
-                                                     lambda ports: _record_shutdown(db, row, ports, cell))
+                                                     lambda ports, station_only=False: _record_shutdown(db, row, ports, cell, station_only))
                     else:
                         playback = _mock_playback(snapshot, staged_directory, station, channel, run)
                     try:

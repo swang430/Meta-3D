@@ -176,7 +176,8 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     from app.services import instrument_test_lease as leases
     from app.services.road_test import measurement_evidence
     with monkeypatch.context() as mp:
-        station = Mock(spec=["get_cell_state","set_cell_config","read_lte_conducted_working_point","apply_internal_lte_2x2_route","configure_mac_throughput_test"])
+        station = Mock(spec=["conducted_cell","get_cell_state","set_cell_config","read_lte_conducted_working_point","apply_internal_lte_2x2_route","configure_mac_throughput_test","stop_signaling","ensure_safe_idle"])
+        station.conducted_cell = "PCC"
         station.apply_internal_lte_2x2_route = AsyncMock(return_value=SimpleNamespace(confirmed=True))
         station.configure_mac_throughput_test = AsyncMock(side_effect=lambda mac:SimpleNamespace(ok=True,
             receipt=SimpleNamespace(confirmed=True,simulated=False,operation_succeeded=True,profile_digest=mac.profile_digest)))
@@ -187,7 +188,7 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
             read_playback_state=AsyncMock(return_value="CLOSED"))})
         @asynccontextmanager
         async def lease(*args, **kwargs):
-            assert not kwargs["control_uxm"] and not kwargs["control_f64"]
+            assert kwargs["control_uxm"] is bool(kwargs.get("recovery_execution_id")) and not kwargs["control_f64"]
             assert not kwargs["validate_before_remote"](devices)
             yield
         mp.setattr(leases, "instrument_test_lease", lease)
@@ -201,6 +202,27 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
         profile_used = station.configure_mac_throughput_test.await_args.args[0].profile
         assert (profile_used.uldl_configuration,profile_used.special_subframe,profile_used.rmc_version)==(1,1,1)
         assert profile_used.statistical_window.count == 1000
+        # 独立配置没有启动执行。若停发回读也失败，留下只针对小区的恢复记录。
+        from app.services.road_test import conducted_runner as runner
+        station.get_cell_state.side_effect = [CellState.OFF, OSError("回读中断")]
+        station.stop_signaling = AsyncMock(return_value=True)
+        station.ensure_safe_idle = AsyncMock(return_value=False)
+        reply = client.post(root + "/conducted/configure-idle-cell", json=idle_request)
+        assert reply.status_code == 409 and "小区关闭未确认" in reply.text
+        with _TestingSessionLocal() as db:
+            missed, = runner._unsettled(db)
+            recovery_key = str(missed.id)
+            assert missed.hardware_status["conducted_station_only"] and recovery_key in reply.text
+        mp.setattr(runner, "instrument_test_lease", lease)
+        mp.setattr(runner, "get_hal_service", lambda:devices)
+        mp.setattr(runner, "_recovery_guard", lambda db,row,hal:None)
+        station.ensure_safe_idle.return_value = True
+        reply = client.post(root + "/executions/" + recovery_key + "/control", json={"action":"stop"})
+        assert reply.is_success, reply.text
+        with _TestingSessionLocal() as db:
+            assert not runner._unsettled(db)
+            recovered = runner.executions.get(db,recovery_key)
+            assert "未操作" in recovered.hardware_status["instrument_status"]["channelEmulator"]
     monkeypatch.setenv("VRT_CALIBRATION_APPROVED_DIR", str(tmp_path))
     doc, _ = _site_files(tmp_path, tx_count=2)
     doc.update(scope=scope, schema_version="vrt_lte_2x2_port_calibration_v1")

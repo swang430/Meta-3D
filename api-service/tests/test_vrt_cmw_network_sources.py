@@ -10,6 +10,52 @@ from app.main import app
 from tests.vrt_cmw_history_fixture import seed_source
 
 
+@pytest.mark.parametrize("which", ["profile","digest","missing"])
+def test_network_source_uses_the_profile_actually_passed_to_cmw(which):
+    from app.hal.base_station_mac_profile import FrozenMacTestProfile
+    from tests.test_p2_54_mac_profile_schema import _lte_profile
+    from app.services.road_test.cmw_network_source import sources
+    with _TestingSessionLocal() as db:
+        row=seed_source(db)
+        cfg=deepcopy(row.config); data=deepcopy(row.measurements)
+        applied=FrozenMacTestProfile.freeze(_lte_profile(duplex="tdd",uldl_configuration=2,special_subframe=4,rmc_version=1))
+        req=cfg["base_station_adapter_profile_freeze"]["compatibility"]["requirements"]
+        if which=="missing":
+            req.pop("mac_profile")
+        else:
+            req["mac_profile"]=applied.model_dump(mode="json")
+        if which=="profile":
+            data["phases"]["measure"]["sampling"]["mac_profile_digest"]=applied.profile_digest
+        row.config=cfg; row.measurements=data; db.commit()
+        results=sources(db,row.id)
+        if which=="profile":
+            assert len(results)==1 and results[0].special_subframe==4
+        else:
+            assert not results or results[0]._mac is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("initial,channel_state,final", [("OFF","CLOSED","ON"),("ON","CLOSED","ON"),("OFF","RUNNING","ON"),("OFF","STOPPED","ON")])
+async def test_idle_configuration_cleans_only_the_station_it_started_to_change(initial,channel_state,final):
+    from unittest.mock import AsyncMock
+    from app.hal.base_station import CellState
+    from app.services.road_test.conducted_hardware import configure_idle_b41
+    station=AsyncMock(); channel=AsyncMock()
+    station.conducted_cell="PCC"
+    station.get_cell_state.side_effect=[getattr(CellState,initial),getattr(CellState,final)]
+    station.set_cell_config.return_value=True
+    station.read_lte_conducted_working_point.return_value=(2565000000,20,-60)
+    station.stop_signaling.return_value=True; station.ensure_safe_idle.return_value=True
+    channel.read_playback_state.return_value=channel_state
+    with pytest.raises(RuntimeError):
+        await configure_idle_b41(station,channel,{"center_frequency_hz":2565000000,"bandwidth_mhz":20,"lte_rs_epre_dbm":-60})
+    if initial=="OFF" and channel_state in ("CLOSED","STOPPED"):
+        station.stop_signaling.assert_awaited_once(); station.ensure_safe_idle.assert_awaited_once()
+    else:
+        station.set_cell_config.assert_not_awaited(); station.stop_signaling.assert_not_awaited()
+    channel.stop_emulation.assert_not_awaited(); channel.close_conducted_project.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("end_state,expired", [("STOPPED", False), ("RUNNING", True)])
 async def test_crossing_playback_end_does_not_publish_cmw_reading(monkeypatch, end_state, expired):

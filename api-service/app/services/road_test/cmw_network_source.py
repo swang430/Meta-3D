@@ -8,8 +8,9 @@ from pydantic import BaseModel, PrivateAttr
 from sqlalchemy.orm import Session
 
 from app.models.test_plan import TestCase, TestExecution
-from app.hal.base_station_mac_profile import FrozenMacTestProfile, require_frozen_mac_profile
-from app.services.base_station_adapter_profile import FREEZE_CONFIG_KEY, MIMO_OTA_CONFIGURATION_FREEZE_KEY
+from app.hal.base_station_mac_profile import FrozenMacTestProfile
+from app.services.base_station_adapter_profile import (FREEZE_CONFIG_KEY, MIMO_OTA_CONFIGURATION_FREEZE_KEY,
+                                                      frozen_mac_profile_from_adapter_freeze)
 
 
 class CmwSourceSettings(BaseModel):
@@ -88,7 +89,10 @@ def _source(row, snap):
             return None
         hz = _number(carrier.get("frequency_hz"))
         count = (phase.get("sampling") or {}).get("stat_count_subframes")
-        mac = require_frozen_mac_profile(config["mac_profile"], expected_kind="lte_rmc", expected_rat="lte") if config.get("mac_profile") else None
+        mac = frozen_mac_profile_from_adapter_freeze(adapter_freeze)
+        digest = (phase.get("sampling") or {}).get("mac_profile_digest")
+        if mac and (mac.profile.kind != "lte_rmc" or digest != mac.profile_digest):
+            mac = None
         profile = mac.profile if mac else None
         source = CmwNetworkSource(execution_id=row.id, test_case_id=cfg["source_test_case_id"],
             test_case_name=(cfg.get("report_parameter_sources") or {}).get("case_name") or snap.name,

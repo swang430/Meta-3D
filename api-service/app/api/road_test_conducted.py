@@ -864,9 +864,17 @@ async def configure_idle_cell(selection: Selection, db: Session = Depends(get_db
                                          enable_monitoring=False, validate_before_remote=validate):
             drivers = get_hal_service().drivers
             scope = snapshot["binding"]["real_preflight"]["calibration"]["scope"]
+            def retain_unconfirmed(state, cell):
+                if state == "unconfirmed":
+                    from app.services.road_test.conducted_runner import _record_shutdown
+                    row = vrt_execution_service.create(db, mode=TestMode.CONDUCTED, scenario_id=selection.scenario_id,
+                        topology_id=snapshot["topology_id"], conducted_setup=snapshot)
+                    _record_shutdown(db, row, [], cell, station_only=True)
+                    vrt_execution_service.fail(db, str(row.id), "停发配置失败，小区关闭未确认；未操作信道仿真器。")
+                    raise RuntimeError(f"小区关闭未确认，请在执行 {row.id} 复核停止；未操作信道仿真器。")
             hz, bw, power = await configure_idle_b41(drivers["baseStation"], drivers["channelEmulator"], scope,
                 mac_profile=snapshot.get("diagnostic_mac_profile"),
-                station_binding=snapshot["binding"]["real_preflight"].get("lte_station"))
+                station_binding=snapshot["binding"]["real_preflight"].get("lte_station"), record_station=retain_unconfirmed)
             return dict(center_frequency_hz=hz, bandwidth_mhz=bw, lte_rs_epre_dbm=power, cell_off=True)
     except (RuntimeError, ValueError, OSError) as exc:
         raise HTTPException(409, f"停发配置未确认：{exc}") from exc

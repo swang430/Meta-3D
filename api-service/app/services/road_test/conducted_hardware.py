@@ -30,8 +30,9 @@ async def _shutdown(station, channel, ports, *, expected_cell=None):
         await confirm("指定小区关闭回读", station.ensure_safe_idle())
     for port in ports:
         await confirm(f"输出口 {port} 禁用回读", channel.set_conducted_output_enabled(port, False))
-    await confirm("播放停止", channel.stop_emulation())
-    if not failures:
+    if channel is not None:
+        await confirm("播放停止", channel.stop_emulation())
+    if channel is not None and not failures:
         await confirm("工程卸载", channel.close_conducted_project())
     if failures:
         raise RuntimeError("以下停止操作未确认：" + "、".join(failures))
@@ -126,12 +127,31 @@ async def _verify_station_point(station, scope):
     return point
 
 
-async def configure_idle_b41(station, channel, scope, *, mac_profile=None, station_binding=None):
+async def configure_idle_b41(station, channel, scope, *, mac_profile=None, station_binding=None, record_station=None):
     """仅配置已关闭的小区；只读 F64，不加载工程、启用输出或启动信令。"""
     if await station.get_cell_state() != CellState.OFF:
         raise RuntimeError("未确认 CMW500 小区关闭，不修改配置。")
     if await channel.read_playback_state() not in ("CLOSED", "STOPPED"):
         raise RuntimeError("未确认 F64 空闲，不修改配置。")
+    cell = station.conducted_cell
+    if record_station:
+        record_station("pending", cell)
+    try:
+        return await _write_idle_b41(station, scope, mac_profile, station_binding)
+    except BaseException:
+        outcome = await await_completion_despite_cancellation(_shutdown(station, None, (), expected_cell=cell))
+        if outcome.error:
+            if record_station:
+                record_station("unconfirmed", cell)
+            raise outcome.error
+        if record_station:
+            record_station("closed", cell)
+        if outcome.delayed_cancellation:
+            raise outcome.delayed_cancellation
+        raise
+
+
+async def _write_idle_b41(station, scope, mac_profile, station_binding):
     mhz = scope["center_frequency_hz"] / 1e6
     config = dict(band="B41", duplex="TDD", mimo_layers=2, frequency_mhz=mhz,
                   earfcn=frequency_mhz_to_lte_dl_earfcn("B41", mhz),
@@ -243,14 +263,18 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
     path = setup["asset"]["instrument_path"]
     if any(ord(ch) < 32 or ch in ';"' for ch in path):
         raise RuntimeError("工程路径含有设备文件参数不能使用的字符。")
-    if await channel.read_playback_state() not in ("CLOSED", "STOPPED"):
+    diagnostic_config = lte and setup.get("diagnostic") is not None
+    if await channel.read_playback_state() not in (("CLOSED",) if diagnostic_config else ("CLOSED", "STOPPED")):
         raise RuntimeError("信道仿真器已有播放或状态未知，拒绝接管。")
-    if lte and setup.get("diagnostic") is not None:
+    if diagnostic_config:
         check_stop()
         verify_calibration()
         await configure_idle_b41(station, channel, scope, mac_profile=setup.get("diagnostic_mac_profile"),
-                                 station_binding=preflight.get("lte_station"))
-    if record_ports:
+                                 station_binding=preflight.get("lte_station"),
+                                 record_station=(lambda state, _: record_ports(None if state == "closed" else [], True))
+                                 if record_ports else None)
+    owns_channel = not diagnostic_config
+    if record_ports and owns_channel:
         record_ports([])
     try:
         if lte:
@@ -260,6 +284,12 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
                 route = await station.apply_internal_lte_2x2_route(preflight["lte_station"])
                 if route.confirmed is not True:
                     raise RuntimeError("CMW500 两路输出的实际连接未获确认。")
+        if not owns_channel:
+            if await channel.read_playback_state() != "CLOSED":
+                raise RuntimeError("信道仿真器已有工程或状态未知，未接管。")
+            if record_ports:
+                record_ports([])
+            owns_channel = True
         if not await channel.load_local_scenario(path):
             raise RuntimeError("信道仿真器拒绝加载本次工程。")
         verify_project()
@@ -306,7 +336,7 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
             raise RuntimeError("指定小区未确认终端连接。")
         yield (initial_settings, playback_origin) if diagnostic else initial_settings
     finally:
-        outcome = await await_completion_despite_cancellation(_shutdown(station, channel, owned_ports, expected_cell=cell))
+        outcome = await await_completion_despite_cancellation(_shutdown(station, channel if owns_channel else None, owned_ports, expected_cell=cell))
         if outcome.error:
             raise outcome.error
         if record_ports:
