@@ -1064,7 +1064,7 @@ export interface CmwLteNetworkSource {
   settings: Pick<ConductedTestSettings, 'expected_network'|'band'|'center_frequency_mhz'|'bandwidth_mhz'|'lte_rs_epre_dbm'|'lte_window_subframes'>
 }
 export interface ConductedSelection {
-  diagnostic?: {four_cables_confirmed:boolean;rf1c_confirmed:boolean;power_file?:string|null;estimated_cable_losses_db:(number|null)[]} | null
+  diagnostic?: {four_cables_confirmed?:boolean;rf1c_confirmed?:boolean;power_file?:string|null;estimated_cable_losses_db?:(number|null)[]} | null
   device_configuration_key?: string | null
   use_lab_wiring?: true | null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null

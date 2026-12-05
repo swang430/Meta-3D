@@ -28,6 +28,12 @@ export async function verifyConductedStart(page, openModal) {
     await page.getByText(/服务端状态 等待启动/).waitFor()
     if (!await button.isDisabled()) throw Error('准备有缺项或模式未知时允许启动')
   }
+  Object.assign(snapshot, {ready:true, diagnostic:{}, calibration_id:null, topology_id:'selected'})
+  snapshot.binding = {execution_mode:'real'}
+  await openModal()
+  await page.getByText(/服务端状态 等待启动/).waitFor()
+  if (await page.getByRole('checkbox',{name:/核对四根|核对 RF1C/}).count()) throw Error('诊断重复询问固定拓扑接线')
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/control')),button.click({timeout:2000})])
 }
 
 export async function verifyCalibrationRegistration(page, openDraft) {
