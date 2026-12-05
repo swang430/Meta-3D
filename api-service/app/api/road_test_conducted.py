@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from app.api import vrt_port_calibration
+from app.services.road_test.diagnostic_topology import check_device
 from app.services.road_test.port_calibration import applicability
 from app.services.road_test.conducted_diagnostic import DiagnosticRequest
 from app.services.road_test.cmw_network_source import CmwNetworkSource, sources
@@ -313,7 +314,7 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
 _PENDING_CALIBRATION = "逐端口传导校准待核对：请先完成逐路接线核对。"
 
 
-def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None, diagnostic=None):
+def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None, diagnostic=None, topology=None):
     """核对真实设备所需的已登记证据；此处不取得控制权。"""
     scd = asset.payload["scd_config"]
     working_point = vendor_scd_frequency_identity(scd, allow_legacy_nr=True)
@@ -342,6 +343,8 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
     except ValueError as exc:
         reasons.append(f"实验室的基站绑定未就绪：{exc}")
     else:
+        if diagnostic is not None and topology is not None:
+            reasons.extend(check_device(db, topology.base_station, station, "基站", frequency_mhz))
         evidence["base_station_binding_digest"] = station.binding_digest
         if lte:
             if (station.manifest is None or station.manifest.adapter_id != "cmw500" or not station.profile
@@ -671,7 +674,9 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         reasons.append("所选信道未匹配到有效的设备文件或传导模拟清单，请核对实验室登记。")
     mapping = []
     if not (lab and lab.is_active and topology_ready and summary):
-        pending.append("传导接线登记待核对：先确认实验室、传导接线方案和所选信道文件。")
+        pending.append("请先选择启用的实验室、传导射频拓扑和信道工程，再自动核对接线。"
+                       if selection.diagnostic is not None else
+                       "传导接线登记待核对：先确认实验室、传导接线方案和所选信道文件。")
     elif selection.diagnostic is not None and not mock_registration:
         try:
             mapping = _topology_ports(topology)
@@ -704,6 +709,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                        "instrument_connection_id": bound.instrument_connection_id,
                        "instrument_model_id": bound.instrument_model_id}
             if bound.execution_mode == "real":
+                if selection.diagnostic is not None and topology:
+                    reasons.extend(check_device(db, topology.channel_emulator, bound, "信道仿真器", frequency))
                 # 接线标识和实际电缆资料均参与比对，改接或更换电缆会使旧记录失效。
                 wiring_digest = _wiring_digest(topology) if topology else None
                 scope = {"lab_profile_id": str(lab.id), "topology_id": ids["topology_id"],
@@ -721,7 +728,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                                                     calibration_id=selection.calibration_id, scope=scope, mapping=mapping,
                                                     duration_s=scenario.route.duration_s, scenario_snapshot=scenario_snapshot,
                                                     frequency_mhz=frequency,device_carrier_hz=device_carrier_hz,
-                                                    test_settings=selection.test_settings, diagnostic=selection.diagnostic)
+                                                    test_settings=selection.test_settings, diagnostic=selection.diagnostic, topology=topology)
                 if frequency is None:
                     frequency = evidence["center_frequency_hz"] / 1e6
                 binding["real_preflight"] = evidence
@@ -749,9 +756,6 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         reasons.append("此诊断只支持真实 LTE B41 两发两收的已选传导设备工程。")
     if selection.diagnostic is not None and topology and binding:
         binding["topology_sha256"] = _wiring_digest(topology)
-        limits = topology.base_station.frequency_range_ghz
-        if limits and frequency is not None and not limits[0] <= frequency / 1000 <= limits[1]:
-            reasons.append("测试载频不在所选拓扑登记的基站频率范围内。")
     elif explicit_wiring and binding and matches:
         binding["topology_sha256"] = matches[0]["topology_sha256"]
     if selection.road_project:
@@ -795,7 +799,9 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         ids["operating_frequency_mhz"] = frequency
     if playback:
         ids["playback"] = playback
-    if binding is None:
+    if binding is None and selection.diagnostic is not None and not pending:
+        pending.append("无法核对所选实验室绑定的仪器，请检查实验室和信道工程。")
+    elif binding is None and selection.diagnostic is None:
         pending.append("仪器绑定和逐端口校准待核对：先确认实验室和信道文件。")
     if pending:
         ids["pending_checks"] = pending

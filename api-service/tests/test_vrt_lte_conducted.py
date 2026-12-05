@@ -124,16 +124,24 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     scene["network"].update(type="LTE", band="B41", bandwidth_mhz=20, duplex_mode="TDD", scs_khz=None)
     scene["step_configuration"] = None
     scene = client.post(root + "/scenarios", json=scene).json()
+    from app.services.base_station_binding import BaseStationTransportIdentity
+    from app.models.instrument import InstrumentModel
+    station_model = uuid4()
+    sample_topology_data["base_station"]["model"] = "CMW500"
+    sample_topology_data["base_station"]["frequency_range_ghz"] = [2.4, 2.7]
+    sample_topology_data["channel_emulator"]["control_port"] = 3334
     topology = client.post(root + "/topologies", json=sample_topology_data).json()["id"]
     assert client.post(root + "/topologies/" + topology + "/validate").is_success
     model, conn = uuid4(), uuid4()
     monkeypatch.setattr(api, "resolve_channel_emulator_binding", lambda *_: SimpleNamespace(
         execution_mode="real", status="configured", binding_digest="a"*64, instrument_model_id=str(model),
-        instrument_connection_id=str(conn)))
+        instrument_connection_id=str(conn), manifest=SimpleNamespace(model_name="PROPSIM F64", vendor="Keysight", adapter_id="propsim_f64"),
+        expected_transport={"host":"192.168.1.101","port":3334}))
     profile = BaseStationAdapterProfile.model_validate(_frozen_route()["resolution"]["profile"])
     monkeypatch.setattr(api, "resolve_base_station_binding", lambda *_: SimpleNamespace(
         execution_mode="real", status="configured", binding_digest="b"*64, instrument_connection_id="fixture",
-        manifest=SimpleNamespace(adapter_id="cmw500"), profile=profile))
+        instrument_model_id=str(station_model), expected_transport=BaseStationTransportIdentity(host="192.168.1.100",port=5025,resource=None),
+        manifest=SimpleNamespace(adapter_id="cmw500", model_name="CMW500",vendor="Rohde & Schwarz"), profile=profile))
     digest, path = "f"*64, "offline-test.smu"
     with _TestingSessionLocal() as db:
         asset = ChannelAsset(name="隔离测试两发两收", source_type="vendor_file", allowed_targets=["gcm_native"],
@@ -167,6 +175,9 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     idle_request = {**selection, "test_settings":diagnostic_settings, "diagnostic": {}}
     before = client.post(root + "/conducted/prepare", json=idle_request).json()
     assert before["ready"], before["reasons"]
+    missing = client.post(root + "/conducted/prepare", json={**idle_request,"topology_id":None,"lab_profile_id":None}).json()
+    assert not missing["ready"] and missing["pending_checks"]
+    assert all("校准" not in msg and "登记" not in msg for msg in missing["pending_checks"])
     config_only = client.post(root + "/conducted/prepare", json={**selection, "diagnostic":idle_request["diagnostic"]}).json()
     assert config_only["idle_cell_configuration_available"] and not config_only["ready"]
     idle_run = client.post(root + "/conducted/executions", json=idle_request).json()
@@ -303,6 +314,29 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     result = prepare_diag()
     assert result["ready"], result["reasons"]
     assert result["topology_id"] == selected
+    for device, update, problem in (
+            ("base_station", {"model":"CMX500"}, "型号"),
+            ("channel_emulator", {"model":"PROPSIM FS16"}, "型号"),
+            ("channel_emulator", {"ip_address":"192.0.2.99"}, "地址"),
+            ("base_station", {"control_port":9999}, "端口"),
+            ("base_station", {"frequency_range_ghz":None}, "频率范围")):
+        data = {**other, "name":str(uuid4()), device:{**other[device], **update}}
+        request["topology_id"] = client.post(root + "/topologies", json=data).json()["id"]
+        invalid = prepare_diag()
+        assert not invalid["ready"] and any(problem in reason for reason in invalid["reasons"]), invalid
+    # 当前仍选择未填写频率范围的拓扑。只有当前绑定型号自己的明确规格可补足。
+    with _TestingSessionLocal() as db:
+        db.add(InstrumentModel(id=station_model,category_id=uuid4(),model="CMW500",vendor="R&S",
+                               capabilities={"frequency_range_ghz":[2.4,2.7]}))
+        db.commit()
+    assert prepare_diag()["ready"]
+    # 拓扑允许只写厂商惯用简称；未登记的控制端口不等于 5025。
+    short_name = {**other, "name":str(uuid4()), "channel_emulator":{
+        k:v for k,v in other["channel_emulator"].items() if k not in ("control_port","ip_address")}}
+    short_name["channel_emulator"]["model"] = "F64"
+    request["topology_id"] = client.post(root + "/topologies", json=short_name).json()["id"]
+    assert prepare_diag()["ready"]
+    request["topology_id"] = selected
     assert not calibrated_setup("conducted", result)
     assert "diagnostic_power" not in result["binding"]["real_preflight"]
     assert result["binding"]["real_preflight"]["diagnostic_power_policy"] == "not_evaluated"
