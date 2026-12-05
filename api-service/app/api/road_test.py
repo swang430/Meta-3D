@@ -80,6 +80,14 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/road-test", tags=["Virtual Road Test"])
 
+from app.services.road_test.cmw_network_source import CmwNetworkSource, sources
+
+
+@router.get("/cmw-lte-network-sources", response_model=list[CmwNetworkSource])
+def cmw_lte_network_sources(db: Session = Depends(get_db)):
+    """查看已完成、留有真实接入和独立下行吞吐窗口的 CMW500 LTE 用例执行。"""
+    return sources(db)
+
 
 # ──────────────────────────────────────────────────────────────────────────
 # Custom scenarios are persisted as TestCase rows with test_type='VirtualRoadTest'.

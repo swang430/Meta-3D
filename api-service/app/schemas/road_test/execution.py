@@ -126,7 +126,7 @@ class RunnerObservation(BaseModel):
     unit: str
     source: str
     throughput_scope: Optional[Literal["pcell"]] = Field(None, description="仅在指定小区吞吐量回读有效时记录。")
-    provenance: Literal["server_measured", "simulated", "unverified"]
+    provenance: Literal["server_measured", "diagnostic_measured", "simulated", "unverified"]
     sampled_at: UTCDateTime
     time_s: float = Field(ge=0, allow_inf_nan=False)
     source_frame_time_s: Optional[float] = Field(None, ge=0, allow_inf_nan=False)

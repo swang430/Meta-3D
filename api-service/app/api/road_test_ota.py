@@ -10,7 +10,7 @@ from zipfile import BadZipFile
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
 from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
-    ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
+    RoadTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
     manifest_frequency, resolve_network,
 )
 from app.services.road_test.road_project import TestChannelReference, RoadProjectReference, manifest_clock, project_playback, registrations_for_project
@@ -34,7 +34,7 @@ router = APIRouter(prefix='/road-test/ota', tags=['Virtual Road Test'])
 
 class Selection(BaseModel):
     scene_edits: SceneEdits | None = None
-    test_settings: ConductedTestSettings | None = None
+    test_settings: RoadTestSettings | None = None
     model_config = ConfigDict(extra='forbid')
     scenario_id: str = Field(min_length=1)
     lab_profile_id: UUID | None = None

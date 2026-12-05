@@ -13,7 +13,22 @@ def station_class(protocol):
 
 
 def saved_protocol(setup):
-    return ((setup or {}).get("scenario_snapshot") or {}).get("network", {}).get("type", "5G_NR")
+    from .run_settings import network_overrides
+    setup = setup or {}
+    preset = (setup.get("scenario_snapshot") or {}).get("network") or {}
+    return network_overrides(setup.get("test_settings") or {}, preset).get("type", preset.get("type", "5G_NR"))
+
+
+def diagnostic_measurement_setup(mode, setup):
+    if not isinstance(setup, dict):
+        return False
+    settings = setup.get("test_settings") or {}
+    binding = (setup or {}).get("binding") or {}
+    return (mode == "conducted" and setup.get("ready") is True and setup.get("diagnostic") is not None
+            and binding.get("execution_mode") == "real" and not binding.get("mock_only")
+            and not (setup.get("asset") or {}).get("mock_only") and saved_protocol(setup) == "LTE"
+            and ((binding.get("real_preflight") or {}).get("diagnostic_power") or {}).get("applicable") is True
+            and (settings.get("traffic") or {}).get("type") == "cmw_dl_throughput")
 
 
 def real_driver_pair(drivers, protocol="5G_NR"):

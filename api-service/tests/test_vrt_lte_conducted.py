@@ -160,7 +160,11 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     assert scope["bandwidth_mhz"] == 20 and scope["f64_bandwidth_mhz"] == 100 and scope["lte_rs_epre_dbm"] == -80
     # 没有任何功率文件：可以单独配置停发小区，但正常 start 仍然在设备 I/O 之前阻止发射。
     monkeypatch.setenv("VRT_DIAGNOSTIC_POWER_DIR", str(tmp_path))
-    idle_request = {**selection, "diagnostic": {"four_cables_confirmed":True,"rf1c_confirmed":True}}
+    from tests.vrt_cmw_history_fixture import seed_source
+    with _TestingSessionLocal() as db:
+        source_id = str(seed_source(db).id)
+    diagnostic_settings = {**selection["test_settings"], "source_execution_id":source_id, "traffic":{"type":"cmw_dl_throughput","direction":"DL"}}
+    idle_request = {**selection, "test_settings":diagnostic_settings, "diagnostic": {"four_cables_confirmed":True,"rf1c_confirmed":True}}
     before = client.post(root + "/conducted/prepare", json=idle_request).json()
     assert before["idle_cell_configuration_available"] and not before["ready"]
     idle_run = client.post(root + "/conducted/executions", json=idle_request).json()
@@ -172,7 +176,10 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     from app.services import instrument_test_lease as leases
     from app.services.road_test import measurement_evidence
     with monkeypatch.context() as mp:
-        station = Mock(spec=["get_cell_state","set_cell_config","read_lte_conducted_working_point"])
+        station = Mock(spec=["get_cell_state","set_cell_config","read_lte_conducted_working_point","apply_internal_lte_2x2_route","configure_mac_throughput_test"])
+        station.apply_internal_lte_2x2_route = AsyncMock(return_value=SimpleNamespace(confirmed=True))
+        station.configure_mac_throughput_test = AsyncMock(side_effect=lambda mac:SimpleNamespace(ok=True,
+            receipt=SimpleNamespace(confirmed=True,simulated=False,operation_succeeded=True,profile_digest=mac.profile_digest)))
         station.get_cell_state = AsyncMock(return_value=CellState.OFF)
         station.set_cell_config = AsyncMock(return_value=True)
         station.read_lte_conducted_working_point = AsyncMock(return_value=(2565000000,20,-80))
@@ -190,6 +197,10 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
         assert receipt.status_code == 200, receipt.text
         assert receipt.json()==dict(center_frequency_hz=2565000000,bandwidth_mhz=20,lte_rs_epre_dbm=-80,cell_off=True)
         assert station.set_cell_config.await_count == 1
+        assert station.set_cell_config.await_args.args[0]["lte_transmission_mode"] == "TM3"
+        profile_used = station.configure_mac_throughput_test.await_args.args[0].profile
+        assert (profile_used.uldl_configuration,profile_used.special_subframe,profile_used.rmc_version)==(1,1,1)
+        assert profile_used.statistical_window.count == 1000
     monkeypatch.setenv("VRT_CALIBRATION_APPROVED_DIR", str(tmp_path))
     doc, _ = _site_files(tmp_path, tx_count=2)
     doc.update(scope=scope, schema_version="vrt_lte_2x2_port_calibration_v1")
@@ -212,7 +223,7 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     from app.services.road_test.measurement_evidence import calibrated_setup
     diag = dict(power_file="bench.json", four_cables_confirmed=True, rf1c_confirmed=True,
                 estimated_cable_losses_db=[99, 99, 99, 99])
-    request = {**selection, "diagnostic": diag}
+    request = {**selection, "test_settings":diagnostic_settings, "diagnostic": diag}
     monkeypatch.setenv("VRT_DIAGNOSTIC_POWER_DIR", str(tmp_path))
     def prepare_diag():
         reply = client.post(root + "/conducted/prepare", json=request)
@@ -261,6 +272,20 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     assert [r["estimated_rx_peak_dbm"] for r in direct["binding"]["real_preflight"]["diagnostic_power"]["estimates"]] == [-3,-3.5]
     record(tmp_path, monkeypatch, approved_scope=scope, rx_bound_dbm=20)
     assert not prepare_diag()["ready"]
+
+    # 原始高速模板是 NR；成功来源的 LTE 不改模板，保护记录仍须匹配本次新范围。
+    request["scenario_id"] = "highway-high-speed-001"
+    request["test_settings"] = {**diagnostic_settings, "expected_network":"LTE","band":"B41","bandwidth_mhz":20}
+    changed = prepare_diag()
+    assert not changed["ready"]
+    record(tmp_path, monkeypatch, approved_scope=changed["binding"]["real_preflight"]["calibration"]["scope"])
+    ready = prepare_diag()
+    assert ready["ready"], ready["reasons"]
+    assert ready["scenario_snapshot"]["network"]["type"] == "5G_NR" and ready["test_settings"]["expected_network"] == "LTE"
+    from tests.vrt_cmw_offline_playback import exercise
+    import asyncio
+    with _TestingSessionLocal() as db, monkeypatch.context() as mp:
+        asyncio.run(exercise(db, ready, mp))
 
 
 def test_unmeasured_cables_are_not_zero_or_compensated(client, sample_topology_data):

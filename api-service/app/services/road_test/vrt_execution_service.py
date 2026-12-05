@@ -506,7 +506,7 @@ class VrtExecutionService:
         """运行器在一次回读后调用。time_s 是执行经过时间，缺测传 None。"""
         from app.hal.propsim_f64 import RealPropsimF64Driver
         from app.hal.cmw500_base_station import RealCmw500Driver
-        from app.services.road_test.measurement_evidence import station_class, saved_protocol
+        from app.services.road_test.measurement_evidence import station_class, saved_protocol, diagnostic_measurement_setup
         from app.services.instrument_hal_service import get_hal_service, is_mock_driver
 
         row = (
@@ -547,16 +547,19 @@ class VrtExecutionService:
         if (mock_only or simulated_run or simulated_driver
                 or (metric.endswith("_throughput_mbps") and getattr(throughput_readback, "throughput_scope", None) == "simulated")):
             provenance = "simulated"
-        elif calibrated_setup(row.mode, setup) and type(driver) is expected_driver and value is not None:
+        elif type(driver) is expected_driver and value is not None:
             drivers = get_hal_service().drivers
             role = "channelEmulator" if metric == "playback_position_s" else "baseStation"
             if (real_driver_pair(drivers, protocol) and drivers.get(role) is driver
                     and (not metric.endswith("_throughput_mbps") or scope is not None)):
-                provenance = "server_measured"
+                if calibrated_setup(row.mode, setup):
+                    provenance = "server_measured"
+                elif diagnostic_measurement_setup(row.mode, setup) and (metric == "connection_state" or window_meta):
+                    provenance = "diagnostic_measured"
         observation = RunnerObservation(
             metric=metric, value=value, unit=units[metric], time_s=time_s, **window_meta,
             source=type(driver).__name__ if driver is not None else "无设备",
-            provenance=provenance, throughput_scope=scope if provenance == "server_measured" else None, sampled_at=sampled_at or _utcnow(),
+            provenance=provenance, throughput_scope=scope if provenance in ("server_measured", "diagnostic_measured") else None, sampled_at=sampled_at or _utcnow(),
             source_frame_time_s=source_frame_time_s, device_playback_time_s=device_playback_time_s,
         )
         db.add(VrtKpiSample(execution_id=row.id, time_s=time_s,

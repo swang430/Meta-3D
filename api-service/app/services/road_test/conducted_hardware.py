@@ -126,7 +126,7 @@ async def _verify_station_point(station, scope):
     return point
 
 
-async def configure_idle_b41(station, channel, scope):
+async def configure_idle_b41(station, channel, scope, *, mac_profile=None, station_binding=None):
     """仅配置已关闭的小区；只读 F64，不加载工程、启用输出或启动信令。"""
     if await station.get_cell_state() != CellState.OFF:
         raise RuntimeError("未确认 CMW500 小区关闭，不修改配置。")
@@ -136,9 +136,25 @@ async def configure_idle_b41(station, channel, scope):
     config = dict(band="B41", duplex="TDD", mimo_layers=2, frequency_mhz=mhz,
                   earfcn=frequency_mhz_to_lte_dl_earfcn("B41", mhz),
                   bandwidth_mhz=scope["bandwidth_mhz"], dl_power_dbm=scope["lte_rs_epre_dbm"])
+    if mac_profile is not None:
+        from app.hal.base_station_mac_profile import require_frozen_mac_profile
+        mac = require_frozen_mac_profile(mac_profile, expected_kind="lte_rmc", expected_rat="lte")
+        if mac.profile.duplex != "tdd":
+            raise RuntimeError("来源的帧结构不是本次 B41 的时分双工配置。")
+        # 与现有 CMW 执行器相同：先确认两路内部接线，再配置与之匹配的传输模式。
+        route = await station.apply_internal_lte_2x2_route(station_binding)
+        if route.confirmed is not True:
+            raise RuntimeError("未确认本次 CMW500 两路内部接线，不能配置传输模式。")
+        config["lte_transmission_mode"] = mac.profile.transmission_mode
     if await station.set_cell_config(config) is not True:
         raise RuntimeError("CMW500 未确认用例的小区配置，未启动信令。")
     point = await _verify_station_point(station, scope)
+    if mac_profile is not None:
+        result = await station.configure_mac_throughput_test(mac)
+        receipt = result.receipt
+        if (not result.ok or receipt is None or receipt.confirmed is not True or receipt.simulated is not False
+                or receipt.operation_succeeded is not True or receipt.profile_digest != mac.profile_digest):
+            raise RuntimeError("CMW500 未回读确认本次调度和上下行帧结构，不启动信令。")
     if await station.get_cell_state() != CellState.OFF:
         raise RuntimeError("配置后未确认小区仍关闭，请核对仪器状态。")
     return point
@@ -232,16 +248,18 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
     if lte and setup.get("diagnostic") is not None:
         check_stop()
         verify_calibration()
-        await configure_idle_b41(station, channel, scope)
+        await configure_idle_b41(station, channel, scope, mac_profile=setup.get("diagnostic_mac_profile"),
+                                 station_binding=preflight.get("lte_station"))
     if record_ports:
         record_ports([])
     try:
         if lte:
             if len(inputs) != 2 or len(outputs) != 2 or len(paths) != 4:
                 raise RuntimeError("当前接线不完整，不能启动两发两收 LTE 工程。")
-            route = await station.apply_internal_lte_2x2_route(setup["binding"]["real_preflight"]["lte_station"])
-            if route.confirmed is not True:
-                raise RuntimeError("CMW500 两路输出的实际连接未获确认。")
+            if not setup.get("diagnostic_mac_profile"):
+                route = await station.apply_internal_lte_2x2_route(preflight["lte_station"])
+                if route.confirmed is not True:
+                    raise RuntimeError("CMW500 两路输出的实际连接未获确认。")
         if not await channel.load_local_scenario(path):
             raise RuntimeError("信道仿真器拒绝加载本次工程。")
         verify_project()
@@ -270,6 +288,8 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
                 raise RuntimeError(f"无法确认输出口 {port} 启用。")
         check_stop()
         verify_calibration()
+        # 在启动请求前取保守时钟，接入占用的时间不能另算成可播放时间。
+        playback_origin = asyncio.get_running_loop().time()
         if not await channel.start_emulation():
             raise RuntimeError("设备未确认开始播放。")
         check_stop()
@@ -277,9 +297,14 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
             raise RuntimeError("信道仿真器尚未回读正在播放。")
         check_stop()
         verify_calibration()
-        if not await _start_cell(station, channel, owned_ports, stop, verify_calibration) or await station.get_cell_state() != CellState.CONNECTED:
+        diagnostic = lte and setup.get("diagnostic") is not None
+        def verify_attach():
+            verify_calibration()
+            if diagnostic and asyncio.get_running_loop().time() >= playback_origin + setup["playback"]["duration_s"]:
+                raise RuntimeError("等待终端接入已达到本次播放截止时间。")
+        if not await _start_cell(station, channel, owned_ports, stop, verify_attach) or await station.get_cell_state() != CellState.CONNECTED:
             raise RuntimeError("指定小区未确认终端连接。")
-        yield initial_settings
+        yield (initial_settings, playback_origin) if diagnostic else initial_settings
     finally:
         outcome = await await_completion_despite_cancellation(_shutdown(station, channel, owned_ports, expected_cell=cell))
         if outcome.error:

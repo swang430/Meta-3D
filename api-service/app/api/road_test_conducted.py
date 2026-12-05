@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.api import vrt_port_calibration
 from app.services.road_test.port_calibration import applicability
 from app.services.road_test.conducted_diagnostic import DiagnosticRequest, check_power_record, direct_power
+from app.services.road_test.cmw_network_source import CmwNetworkSource, sources
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
 from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
@@ -500,6 +501,41 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     scenario_sha256 = scenario_digest(scenario_snapshot)
     pending = []
     network, frequency = resolve_network(selection, scenario, reasons)
+    settings = selection.test_settings
+    instrument_goal = settings is not None and settings.traffic.type == "cmw_dl_throughput"
+    if selection.diagnostic is not None:
+        if not settings or not settings.source_execution_id:
+            reasons.append("请选择已跑通的 CMW500 LTE 来源执行，以核对本次传输模式及上下行帧结构。")
+        if not instrument_goal or settings.traffic.direction != "DL" or any(
+                getattr(settings.traffic, k) is not None for k in ("data_rate_mbps", "packet_size_bytes", "inter_arrival_ms")):
+            reasons.append("本诊断只测 CMW500 独立窗口的下行吞吐量，不测 FTP 或其他应用业务；请修改本次测量目标。")
+    elif instrument_goal or (settings and settings.source_execution_id):
+        reasons.append("CMW500 来源和仪表下行吞吐目标只适用于 LTE B41 两发两收传导诊断。")
+    if settings and settings.source_execution_id:
+        choices = sources(db, settings.source_execution_id)
+        if not choices:
+            reasons.append("来源执行不存在、未完成或缺少真实接入和吞吐回执，请重新选择。")
+        else:
+            source = choices[0]
+            ids["network_source"] = source.model_dump(mode="json")
+            mac = source._mac
+            if (mac is None or mac.profile.duplex != "tdd" or source.duplex_mode != "tdd"
+                    or network.duplex_mode != "TDD" or source.mimo_layers != 2
+                    or source.lte_transmission_mode != mac.profile.transmission_mode
+                    or source.settings.bandwidth_mhz != network.bandwidth_mhz):
+                reasons.append("来源执行的 LTE 双工、传输模式、两层、带宽或上下行帧结构无法与本次 B41 核对，请更换来源或修改网络。")
+            else:
+                from app.hal.base_station_mac_profile import FrozenMacTestProfile
+                profile = mac.profile
+                if settings.lte_window_subframes is not None:
+                    window = profile.statistical_window.model_copy(update={"count": settings.lte_window_subframes})
+                    profile = profile.model_copy(update={"statistical_window": window})
+                ids["diagnostic_mac_profile"] = FrozenMacTestProfile.freeze(profile).model_dump(mode="json")
+            effective = dict(expected_network=network.type, band=network.band, bandwidth_mhz=network.bandwidth_mhz,
+                             center_frequency_mhz=frequency, lte_rs_epre_dbm=settings.lte_rs_epre_dbm,
+                             lte_window_subframes=settings.lte_window_subframes)
+            ids["network_source_changes"] = {k: {"original": v, "effective": effective[k]}
+                for k, v in source.settings.model_dump().items() if effective[k] != v}
     if selection.direction != "downlink":
         reasons.append("当前只支持下行传导。")
     if not lab or not lab.is_active:
@@ -656,7 +692,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                          "channel_emulator_id": topology.channel_emulator.device_id if topology else None,
                          "dut_id": topology.dut.device_id if topology else None,
                          "tx_power_dbm": scenario.base_stations[0].tx_power_dbm if len(scenario.base_stations) == 1 else None}
-                if network.type != scenario.network.type:
+                if network.type != scenario.network.type and not (
+                        selection.diagnostic is not None and ids.get("diagnostic_mac_profile") and network.type == "LTE"):
                     reasons.append("本次协议与已登记的真实基站配置不一致。")
                 evidence, blockers = real_preflight(db, get_hal_service(), lab, asset, network,
                                                     calibration_id=selection.calibration_id, scope=scope, mapping=mapping,
@@ -697,6 +734,9 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         requested = selection.test_settings.playback_seconds if selection.test_settings else None
         full = playback.get("full_duration_s") if mock_registration else scenario.route.duration_s
         duration_source = playback.get("duration_source") if mock_registration else "场景预设运行时长"
+        if selection.diagnostic is not None and playback.get("source_duration_s") is not None:
+            full = min(full, playback["source_duration_s"])
+            duration_source = "场景预设运行时长与所选工程源轨迹时长中的较短者；不代表设备播放位置"
         if full is None or not math.isfinite(full) or full <= 0:
             reasons.append("未取得可用的播放时长。")
         else:
@@ -761,6 +801,9 @@ class ConductedBinding(BaseModel):
 
 
 class ConductedPreparation(Selection):
+    diagnostic_mac_profile: dict | None = None
+    network_source: CmwNetworkSource | None = None
+    network_source_changes: dict | None = None
     idle_cell_configuration_available: bool = False
     pending_checks: list[str] = Field(default_factory=list)
     operating_frequency_mhz: float | None = None
@@ -812,7 +855,8 @@ async def configure_idle_cell(selection: Selection, db: Session = Depends(get_db
             db.expire_all()
             current = resolve(db, selection)
             if (not real_driver_pair(hal.drivers, "LTE") or not current.get("idle_cell_configuration_available")
-                    or current.get("binding") != snapshot["binding"] or _unsettled(db)):
+                    or current.get("binding") != snapshot["binding"]
+                    or current.get("diagnostic_mac_profile") != snapshot.get("diagnostic_mac_profile") or _unsettled(db)):
                 return "当前设备、接线或用例配置已变化。"
         # 借用仪器资源页已建立的会话并独占操作；不抢面板。CMW 的远程会话释放会执行
         # ensure_safe_idle，遇到外部已开小区时可能替对方停发，此独立配置入口不应触发它。
@@ -820,7 +864,9 @@ async def configure_idle_cell(selection: Selection, db: Session = Depends(get_db
                                          enable_monitoring=False, validate_before_remote=validate):
             drivers = get_hal_service().drivers
             scope = snapshot["binding"]["real_preflight"]["calibration"]["scope"]
-            hz, bw, power = await configure_idle_b41(drivers["baseStation"], drivers["channelEmulator"], scope)
+            hz, bw, power = await configure_idle_b41(drivers["baseStation"], drivers["channelEmulator"], scope,
+                mac_profile=snapshot.get("diagnostic_mac_profile"),
+                station_binding=snapshot["binding"]["real_preflight"].get("lte_station"))
             return dict(center_frequency_hz=hz, bandwidth_mhz=bw, lte_rs_epre_dbm=power, cell_off=True)
     except (RuntimeError, ValueError, OSError) as exc:
         raise HTTPException(409, f"停发配置未确认：{exc}") from exc

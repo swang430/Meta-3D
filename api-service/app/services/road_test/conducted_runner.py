@@ -49,7 +49,8 @@ def _mock_only(hal):
     return None
 
 
-async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_basis=None, seen_windows=None):
+async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_basis=None, seen_windows=None,
+                  playback_deadline=None):
     if physical:
         cell = await station.get_cell_state()
         if cell == CellState.ERROR:
@@ -70,6 +71,9 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
                 not window.trust.exchange_ids or window.window_id in seen_windows or
                 seen_windows.intersection(window.trust.exchange_ids) or not window.metrics.is_valid("dl_throughput")):
             raise RuntimeError("LTE 吞吐窗口未独立完成、没有有效读数或回执重复。")
+        if playback_deadline is not None and (
+                await channel.read_playback_state() != "RUNNING" or asyncio.get_running_loop().time() >= playback_deadline):
+            raise RuntimeError("窗口结束时播放已停止、无法确认或超过截止时间，不记录该吞吐读数。")
         seen_windows.update((window.window_id, *window.trust.exchange_ids))
         rates, throughput = window.metrics, window.metrics.dl_throughput_mbps
     elif not physical or connected:
@@ -333,6 +337,8 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                         initial_settings = await resources.enter_async_context(playback)
                         clock = asyncio.get_running_loop()
                         start = clock.time()
+                        if physical and snapshot.get("diagnostic") is not None:
+                            initial_settings, start = initial_settings
                         seen_windows = set()
                         while not run.stop.is_set():
                             if physical:
@@ -370,7 +376,8 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                     complete = await _guard_lte_window(
                                         _sample(db, key, station, channel, elapsed, physical=True,
                                                 lte_basis=snapshot["test_settings"]["lte_window_subframes"],
-                                                seen_windows=seen_windows),
+                                                seen_windows=seen_windows,
+                                                playback_deadline=start + duration if snapshot.get("diagnostic") is not None else None),
                                         run.stop, start + duration, verify_calibration)
                                     if not complete:
                                         break
@@ -473,7 +480,7 @@ async def control(db, row, action):
     if row.mode == "ota" and (physical or _unsettled(db)):
         raise HTTPException(409, "真实 OTA 仍待现场验收，或已有设备尚未确认安全停止。")
     if physical:
-        protocol = fresh["scenario_snapshot"]["network"]["type"]
+        protocol = saved_protocol(fresh)
         if protocol not in ("LTE", "5G_NR"):
             raise HTTPException(409, "本次设备回读仅支持 LTE 或 5G NR 下行场景。")
         if _unsettled(db):
