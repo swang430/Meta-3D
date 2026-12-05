@@ -31,7 +31,9 @@ export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation })
         <Text key={row.rx}>源帧 {row.frame}，源端口 {row.rx} → 实物插口 {row.physical_rx}：参考目标（实测依据见校准） {row.target_dut_dbm?.toFixed(2) ?? '未核验'} dBm，
           仿真器输出口 {row.output_port ?? "未核验"} 目标 {row.f64_connector_target_dbm?.toFixed(2) ?? '未核验'} dBm。设定回读与本次插口实测待取得。</Text>)}
     </Stack>}
-    {snapshot.binding?.execution_mode === "real" && !check?.id && <Text>本次执行未记录现场逐端口校准。</Text>}
+    {snapshot.binding?.real_preflight?.diagnostic_power_policy === 'not_evaluated'
+      ? <Text>传导诊断按所选拓扑执行，不核验端口功率，不作正式判定。</Text>
+      : snapshot.binding?.execution_mode === "real" && !check?.id && <Text>本次执行未记录现场逐端口校准。</Text>}
     {snapshot.pending_checks?.map(reason => <Text c="dimmed" key={reason}>{reason}</Text>)}
     {check && !snapshot.diagnostic && <CalibrationDetails check={check} />}
     {Array.isArray(snapshot.reasons) && snapshot.reasons.filter(message => !check?.reasons.includes(message)).map(message => <Text c="red" key={message}>{message}</Text>)}
