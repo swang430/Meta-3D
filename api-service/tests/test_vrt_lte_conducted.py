@@ -64,8 +64,32 @@ async def test_cmw_operating_point_uses_live_pcc_and_two_antennas():
     driver._query = Mock(side_effect=reads.__getitem__)
     driver.read_configured_downlink_power_dbm = AsyncMock(return_value=-83.0)
     assert await driver.read_lte_conducted_working_point() == (2565000000,20,-83.0)
+    driver.read_configured_downlink_power_dbm = AsyncMock(side_effect=AssertionError("不得读取功率"))
+    assert await driver.read_lte_conducted_network_point() == (2565000000,20)
     reads[driver._fmt(CmwScpiCommands.MIMO_MODE)+"?"] = "ONE"
     assert await driver.read_lte_conducted_working_point() is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed", [(2566000000,20), (2565000000,10), None])
+async def test_changed_cmw_network_discards_completed_window(monkeypatch, changed):
+    from unittest.mock import AsyncMock, Mock
+    from app.hal.base_station import CellState
+    from app.services.road_test import conducted_runner as runner
+    from tests.test_p1_74_cmw_ebler_subframes import _WindowDriver, _no_sleep
+    driver = _WindowDriver(states=["OFF","RUN","RUN","RDY","OFF"])
+    driver.get_cell_state = AsyncMock(return_value=CellState.CONNECTED)
+    driver.read_lte_conducted_network_point = AsyncMock(side_effect=[(2565000000,20),changed])
+    channel = SimpleNamespace(read_playback_state=AsyncMock(return_value="RUNNING"))
+    record = Mock()
+    monkeypatch.setattr(runner.executions, "record_observation", record)
+    monkeypatch.setattr("app.hal.cmw500_base_station.asyncio.sleep", _no_sleep)
+    seen = set()
+    with pytest.raises(RuntimeError, match="载频、带宽或两发配置"):
+        await runner._sample(None,"run",driver,channel,1,physical=True,lte_basis=5000,seen_windows=seen,
+                             diagnostic_scope={"center_frequency_hz":2565000000,"bandwidth_mhz":20},
+                             playback_deadline=float("inf"))
+    assert not seen and not record.called
 
 
 @pytest.mark.asyncio
@@ -124,16 +148,24 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     scene["network"].update(type="LTE", band="B41", bandwidth_mhz=20, duplex_mode="TDD", scs_khz=None)
     scene["step_configuration"] = None
     scene = client.post(root + "/scenarios", json=scene).json()
+    from app.services.base_station_binding import BaseStationTransportIdentity
+    from app.models.instrument import InstrumentModel
+    station_model = uuid4()
+    sample_topology_data["base_station"]["model"] = "CMW500"
+    sample_topology_data["base_station"]["frequency_range_ghz"] = [2.4, 2.7]
+    sample_topology_data["channel_emulator"]["control_port"] = 3334
     topology = client.post(root + "/topologies", json=sample_topology_data).json()["id"]
     assert client.post(root + "/topologies/" + topology + "/validate").is_success
     model, conn = uuid4(), uuid4()
     monkeypatch.setattr(api, "resolve_channel_emulator_binding", lambda *_: SimpleNamespace(
         execution_mode="real", status="configured", binding_digest="a"*64, instrument_model_id=str(model),
-        instrument_connection_id=str(conn)))
+        instrument_connection_id=str(conn), manifest=SimpleNamespace(model_name="PROPSIM F64", vendor="Keysight", adapter_id="propsim_f64"),
+        expected_transport={"host":"192.168.1.101","port":3334}))
     profile = BaseStationAdapterProfile.model_validate(_frozen_route()["resolution"]["profile"])
     monkeypatch.setattr(api, "resolve_base_station_binding", lambda *_: SimpleNamespace(
         execution_mode="real", status="configured", binding_digest="b"*64, instrument_connection_id="fixture",
-        manifest=SimpleNamespace(adapter_id="cmw500"), profile=profile))
+        instrument_model_id=str(station_model), expected_transport=BaseStationTransportIdentity(host="192.168.1.100",port=5025,resource=None),
+        manifest=SimpleNamespace(adapter_id="cmw500", model_name="CMW500",vendor="Rohde & Schwarz"), profile=profile))
     digest, path = "f"*64, "offline-test.smu"
     with _TestingSessionLocal() as db:
         asset = ChannelAsset(name="隔离测试两发两收", source_type="vendor_file", allowed_targets=["gcm_native"],
@@ -158,15 +190,18 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     assert not pre["ready"]
     scope = pre["binding"]["real_preflight"]["calibration"]["scope"]
     assert scope["bandwidth_mhz"] == 20 and scope["f64_bandwidth_mhz"] == 100 and scope["lte_rs_epre_dbm"] == -80
-    # 没有任何功率文件：可以单独配置停发小区，但正常 start 仍然在设备 I/O 之前阻止发射。
+    # 没有任何功率文件或接线复选框时也可准备诊断；模拟驱动不能用于真实执行。
     monkeypatch.setenv("VRT_DIAGNOSTIC_POWER_DIR", str(tmp_path))
     from tests.vrt_cmw_history_fixture import seed_source
     with _TestingSessionLocal() as db:
         source_id = str(seed_source(db).id)
     diagnostic_settings = {**selection["test_settings"], "source_execution_id":source_id, "traffic":{"type":"cmw_dl_throughput","direction":"DL"}}
-    idle_request = {**selection, "test_settings":diagnostic_settings, "diagnostic": {"four_cables_confirmed":True,"rf1c_confirmed":True}}
+    idle_request = {**selection, "test_settings":diagnostic_settings, "diagnostic": {}}
     before = client.post(root + "/conducted/prepare", json=idle_request).json()
-    assert before["idle_cell_configuration_available"] and not before["ready"]
+    assert before["ready"], before["reasons"]
+    missing = client.post(root + "/conducted/prepare", json={**idle_request,"topology_id":None,"lab_profile_id":None}).json()
+    assert not missing["ready"] and missing["pending_checks"]
+    assert all("校准" not in msg and "登记" not in msg for msg in missing["pending_checks"])
     config_only = client.post(root + "/conducted/prepare", json={**selection, "diagnostic":idle_request["diagnostic"]}).json()
     assert config_only["idle_cell_configuration_available"] and not config_only["ready"]
     idle_run = client.post(root + "/conducted/executions", json=idle_request).json()
@@ -283,66 +318,64 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     assert snapshot["asset"]["sha256"] == digest and snapshot["scenario_snapshot"]["network"]["type"] == "LTE"
     assert snapshot["binding"]["real_preflight"]["lte_station"]["resolution"]["profile"] == profile.model_dump(mode="json")
 
-    # 单独的诊断安全原文，无正式校准编号、证书或线损；估值不能抬高保护上限。
+    # 使用另一份同型接线，从其电缆取映射；无需与工程另行配对。
     from app.services.road_test.measurement_evidence import calibrated_setup
-    diag = dict(power_file="bench.json", four_cables_confirmed=True, rf1c_confirmed=True,
-                estimated_cable_losses_db=[99, 99, 99, 99])
-    request = {**selection, "test_settings":diagnostic_settings, "diagnostic": diag}
-    monkeypatch.setenv("VRT_DIAGNOSTIC_POWER_DIR", str(tmp_path))
+    other = {**sample_topology_data, "name":"另一套未配对传导接线"}
+    selected = client.post(root + "/topologies", json=other).json()["id"]
+    request = {**idle_request, "topology_id":selected}
     def prepare_diag():
         reply = client.post(root + "/conducted/prepare", json=request)
         assert reply.status_code == 200, reply.text
         return reply.json()
-    assert not prepare_diag()["ready"]
-    raw = dict(source="all_paths_active_peak_at_input_planes", scope=scope, measured_at=doc["measured_at"],
-               valid_until=doc["valid_until"], meter=doc["meter_serial"], required_margin_db=doc["required_margin_db"],
-               ports=[{**p, "emulator_output_dbm":-9., "emulator_output_setting_dbm":-17.} for p in doc["ports"]])
-    (tmp_path/"bench.json").write_text(json.dumps(raw))
+    for field, value, message in (
+            ("center_frequency_mhz", 2575, "频率"),
+            ("center_frequency_mhz", None, "载频未知"),
+            ("bandwidth_mhz", 120, "带宽")):
+        request["test_settings"] = {**diagnostic_settings, field:value}
+        invalid = prepare_diag()
+        assert not invalid["ready"] and any(message in r for r in invalid["reasons"]), invalid
+    request["test_settings"] = diagnostic_settings
     result = prepare_diag()
     assert result["ready"], result["reasons"]
+    assert result["topology_id"] == selected
+    for device, update, problem in (
+            ("base_station", {"device_type":"channel_emulator","frequency_range_ghz":None}, "设备类型"),
+            ("channel_emulator", {"device_type":"base_station"}, "设备类型"),
+            ("dut", {"device_type":"channel_emulator"}, "设备类型"),
+            ("base_station", {"model":"CMX500"}, "型号"),
+            ("channel_emulator", {"model":"PROPSIM FS16"}, "型号"),
+            ("channel_emulator", {"ip_address":"192.0.2.99"}, "地址"),
+            ("base_station", {"control_port":9999}, "端口"),
+            ("base_station", {"frequency_range_ghz":None}, "频率范围")):
+        data = {**other, "name":str(uuid4()), device:{**other[device], **update}}
+        request["topology_id"] = client.post(root + "/topologies", json=data).json()["id"]
+        invalid = prepare_diag()
+        assert not invalid["ready"] and any(problem in reason for reason in invalid["reasons"]), invalid
+    # 当前仍选择未填写频率范围的拓扑。只有当前绑定型号自己的明确规格可补足。
+    with _TestingSessionLocal() as db:
+        db.add(InstrumentModel(id=station_model,category_id=uuid4(),model="CMW500",vendor="R&S",
+                               capabilities={"frequency_range_ghz":[2.4,2.7]}))
+        db.commit()
+    assert prepare_diag()["ready"]
+    # 拓扑允许只写厂商惯用简称；未登记的控制端口不等于 5025。
+    short_name = {**other, "name":str(uuid4()), "channel_emulator":{
+        k:v for k,v in other["channel_emulator"].items() if k not in ("control_port","ip_address")}}
+    short_name["channel_emulator"]["model"] = "F64"
+    request["topology_id"] = client.post(root + "/topologies", json=short_name).json()["id"]
+    assert prepare_diag()["ready"]
+    request["topology_id"] = selected
     assert not calibrated_setup("conducted", result)
-    power = result["binding"]["real_preflight"]["diagnostic_power"]
-    assert power["ports"][0]["emulator_output_dbm"] == -9
+    assert "diagnostic_power" not in result["binding"]["real_preflight"]
+    assert result["binding"]["real_preflight"]["diagnostic_power_policy"] == "not_evaluated"
     assert not result["binding"]["real_preflight"]["calibration"]["applicable"]
-    from app.services.road_test.conducted_diagnostic import check_still_valid
-    from app.services.road_test.conducted_runner import _power_checked
-    assert _power_checked(result)
-    check_still_valid(power, 100)
     draft = client.post(root + "/conducted/executions", json=request).json()
     assert draft["status"] == "idle"
     url = root + "/executions/" + draft["execution_id"]
     assert client.get(url + "/report").status_code == 409
     assert client.post(url + "/archive-report").status_code == 409
-    for key in ("four_cables_confirmed", "rf1c_confirmed"):
-        diag[key] = False
-        assert not prepare_diag()["ready"]
-        diag[key] = True
-    raw["ports"][0]["dut_input"]["max_safe_input_dbm"] = -160.
-    (tmp_path/"bench.json").write_text(json.dumps(raw))
-    with pytest.raises(RuntimeError):
-        check_still_valid(power, 100)
-    assert not prepare_diag()["ready"]
-
-    # 不指定文件名则只匹配本工作点的直连记录。即使四条估算线损很大也不进入保护。
-    from tests.test_b41_auto_power import record
-    diag["power_file"] = None
-    registered = prepare_diag()
-    assert registered["ready"], registered["reasons"]
-    assert registered["binding"]["real_preflight"]["diagnostic_power"]["id"] == cal.json()["id"]
-    assert not calibrated_setup("conducted", registered)
-    record(tmp_path, monkeypatch, approved_scope=scope)
-    direct = prepare_diag()
-    assert direct["ready"] and not calibrated_setup("conducted", direct)
-    assert [r["estimated_rx_peak_dbm"] for r in direct["binding"]["real_preflight"]["diagnostic_power"]["estimates"]] == [-3,-3.5]
-    record(tmp_path, monkeypatch, approved_scope=scope, rx_bound_dbm=20)
-    assert not prepare_diag()["ready"]
-
-    # 原始高速模板是 NR；成功来源的 LTE 不改模板，保护记录仍须匹配本次新范围。
+    # 原始高速模板是 NR；使用有效 LTE 来源，不修改原始模板。
     request["scenario_id"] = "highway-high-speed-001"
     request["test_settings"] = {**diagnostic_settings, "expected_network":"LTE","band":"B41","bandwidth_mhz":20}
-    changed = prepare_diag()
-    assert not changed["ready"]
-    record(tmp_path, monkeypatch, approved_scope=changed["binding"]["real_preflight"]["calibration"]["scope"])
     ready = prepare_diag()
     assert ready["ready"], ready["reasons"]
     assert ready["scenario_snapshot"]["network"]["type"] == "5G_NR" and ready["test_settings"]["expected_network"] == "LTE"

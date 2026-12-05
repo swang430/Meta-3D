@@ -27,7 +27,8 @@ def diagnostic_measurement_setup(mode, setup):
     return (mode == "conducted" and setup.get("ready") is True and setup.get("diagnostic") is not None
             and binding.get("execution_mode") == "real" and not binding.get("mock_only")
             and not (setup.get("asset") or {}).get("mock_only") and saved_protocol(setup) == "LTE"
-            and ((binding.get("real_preflight") or {}).get("diagnostic_power") or {}).get("applicable") is True
+            and ((binding.get("real_preflight") or {}).get("diagnostic_power_policy") == "not_evaluated"
+                 or ((binding.get("real_preflight") or {}).get("diagnostic_power") or {}).get("applicable") is True)
             and (settings.get("traffic") or {}).get("type") == "cmw_dl_throughput")
 
 

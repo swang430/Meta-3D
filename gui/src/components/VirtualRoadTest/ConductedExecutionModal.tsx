@@ -22,7 +22,7 @@ const labels: Record<ExecutionStatus, string> = {
   paused: '已暂停', stopped: '已停止', failed: '执行失败', completed: '执行完成',
 }
 const fields = [
-  ['实验室', 'labs', 'lab_profile_id'], ['接线方案', 'topologies', 'topology_id'], ['信道工程', 'assets', 'asset_id'],
+  ['实验室', 'labs', 'lab_profile_id'], ['传导射频拓扑', 'topologies', 'topology_id'], ['信道工程', 'assets', 'asset_id'],
 ] as const
 
 
@@ -82,7 +82,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const canStart = snapshot?.ready === true && !!snapshot.asset && (
     (mode === 'real' && !snapshot.asset.mock_only && calibration?.applicable === true
       && !!snapshot.calibration_id && calibration.id === snapshot.calibration_id && !!calibration.evidence_sha256)
-    || (mode === 'real' && diagnostic && snapshot.binding?.real_preflight?.diagnostic_power?.applicable === true)
+    || (mode === 'real' && diagnostic && !snapshot.asset.mock_only && !!snapshot.topology_id)
     || (mode === 'simulated' && snapshot.asset.mock_only === true)
   )
   const controlling = start.isPending || stop.isPending
@@ -90,7 +90,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      diagnostic:snapshot.diagnostic ? {...snapshot.diagnostic, power_file:null, four_cables_confirmed:false, rf1c_confirmed:false} : null,
+      diagnostic:snapshot.diagnostic ? {} : null,
       topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
@@ -108,24 +108,22 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         onApply={test_settings=>setSelection(prev=>({...prev,test_settings,diagnostic:null}))}/>}
       {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
-      <Text fw={600}>启动检查 · 设备、工程和校准</Text>
+      <Text fw={600}>本次实验室、信道工程和射频拓扑</Text>
       {lockChannel && <Group>
         <Text>本次测试信道：{id ? snapshot?.asset?.name || channelName : channelName}</Text>
         {!id && <Button variant="subtle" disabled={save.isPending} onClick={onClose}>更换测试信道</Button>}
       </Group>}
       {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
-        disabled={!!id || save.isPending || !!selection.device_configuration_key || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
+        disabled={!!id || save.isPending || (!!selection.device_configuration_key && !(diagnostic && field==='topology_id')) || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
-        onChange={value => setSelection(previous => ({ ...previous, [field]: value, diagnostic:null, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
+        onChange={value => setSelection(previous => ({ ...previous, [field]: value,
+          ...(field==='topology_id'&&previous.diagnostic ? {device_configuration_key:null,use_lab_wiring:null} : {diagnostic:null}),
+          ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
       {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
-          {four_cables_confirmed:false,rf1c_confirmed:false,estimated_cable_losses_db:[null,null,null,null]}:null})}/>}
+          {}:null})}/>}
       {diagnostic && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
-        <Text>无需手填文件。可在仪器已连接且空闲时先按用例配置基站，小区保持关闭。启动时会再次应用用例参数并核对回读。系统自动匹配本次接线和工作点的端口功率记录；无法确认安全余量时不会开小区。</Text>
-        <Checkbox label="我已按下面的端口映射逐根核对四根下行线缆" disabled={!!id} checked={diagnostic.four_cables_confirmed}
-          onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,four_cables_confirmed:e.currentTarget.checked}})}/>
-        <Checkbox label="我已核对 RF1C 上行回路" disabled={!!id} checked={diagnostic.rf1c_confirmed}
-          onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,rf1c_confirmed:e.currentTarget.checked}})}/>
+        {!id && <Text>使用选定传导拓扑的接线。本次诊断不核验端口功率，不代表接收端功率已验证。</Text>}
         {!id && <Button variant="light" disabled={!snapshot?.idle_cell_configuration_available || preview.isFetching || preview.isError || idle.isPending || save.isPending}
           loading={idle.isPending} onClick={()=>idle.mutate(selection)}>按用例配置基站（不发射）</Button>}
         {!id && idle.variables === selection && idle.error && <Text c="red">{preparationError(idle.error)}</Text>}

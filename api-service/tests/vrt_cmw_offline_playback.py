@@ -16,9 +16,11 @@ async def exercise(db, setup, monkeypatch):
     station.conducted_cell = "离线小区"
     station.connect = AsyncMock(return_value=True)
     station.get_cell_state = AsyncMock(side_effect=[CellState.OFF]*4 + [CellState.CONNECTED]*2)
-    station.read_lte_conducted_working_point = AsyncMock(return_value=(2565000000,20,-80))
+    station.read_lte_conducted_working_point = AsyncMock(side_effect=AssertionError("诊断不应读取功率"))
+    station.read_lte_conducted_network_point = AsyncMock(return_value=(2565000000,20))
     station.apply_internal_lte_2x2_route = AsyncMock(return_value=SimpleNamespace(confirmed=True))
     station.set_cell_config = AsyncMock(return_value=True)
+    station.set_conducted_diagnostic_cell_config = AsyncMock(return_value=True)
     station.configure_mac_throughput_test = AsyncMock(side_effect=lambda mac: SimpleNamespace(ok=True,
         receipt=SimpleNamespace(confirmed=True,simulated=False,operation_succeeded=True,profile_digest=mac.profile_digest)))
     station.start_conducted_signaling = AsyncMock(return_value=True)
@@ -72,7 +74,7 @@ async def exercise(db, setup, monkeypatch):
     samples = [s.observation for s in runner.executions.query_kpi_samples(db,str(row.id))]
     item, = [s for s in samples if s["metric"] == "dl_throughput_mbps"]
     assert item["provenance"] == "simulated" and item["value"] > 0 and item["source_frame_time_s"] is None
-    assert station.set_cell_config.await_args.args[0]["lte_transmission_mode"] == "TM3"
+    assert station.set_conducted_diagnostic_cell_config.await_args.args[0]["lte_transmission_mode"] == "TM3"
     assert channel.set_conducted_output_enabled.await_args_list == [call(1,True),call(2,True),call(1,False),call(2,False)]
     channel.close_conducted_project.assert_awaited_once()
     # 即使将旧正式快照或错误业务目标直接交给运行器，也不得取得可自动停发的设备租约。
@@ -115,3 +117,6 @@ async def exercise(db, setup, monkeypatch):
     channel.close_conducted_project.assert_awaited_once()
     assert station.stop_signaling.await_count == station.ensure_safe_idle.await_count == 2
     assert "未操作" in cancelled.hardware_status["instrument_status"]["channelEmulator"]
+    channel.measure_input.assert_not_awaited()
+    channel.read_running_output_average_dbm.assert_not_awaited()
+    channel.read_conducted_output_setting.assert_not_awaited()

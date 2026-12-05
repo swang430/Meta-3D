@@ -131,7 +131,15 @@ async def _verify_station_point(station, scope):
     return point
 
 
-async def configure_idle_b41(station, channel, scope, *, mac_profile=None, station_binding=None, record_station=None):
+async def verify_diagnostic_network(station, scope):
+    point = await station.read_lte_conducted_network_point()
+    if point != (scope["center_frequency_hz"], scope["bandwidth_mhz"]):
+        raise RuntimeError("基站实际的 B41 时分双工载频、带宽或两发配置与本次诊断不符，不能采用该吞吐窗口。")
+    return point
+
+
+async def configure_idle_b41(station, channel, scope, *, mac_profile=None, station_binding=None, record_station=None,
+                             network_only=False):
     """仅配置已关闭的小区；只读 F64，不加载工程、启用输出或启动信令。"""
     if await station.get_cell_state() != CellState.OFF:
         raise RuntimeError("未确认 CMW500 小区关闭，不修改配置。")
@@ -141,7 +149,7 @@ async def configure_idle_b41(station, channel, scope, *, mac_profile=None, stati
     if record_station:
         record_station("pending", cell)
     try:
-        return await _write_idle_b41(station, scope, mac_profile, station_binding)
+        return await _write_idle_b41(station, scope, mac_profile, station_binding, network_only)
     except BaseException:
         outcome = await await_completion_despite_cancellation(_shutdown(station, None, (), expected_cell=cell))
         if outcome.error:
@@ -155,7 +163,7 @@ async def configure_idle_b41(station, channel, scope, *, mac_profile=None, stati
         raise
 
 
-async def _write_idle_b41(station, scope, mac_profile, station_binding):
+async def _write_idle_b41(station, scope, mac_profile, station_binding, network_only):
     mhz = scope["center_frequency_hz"] / 1e6
     config = dict(band="B41", duplex="TDD", mimo_layers=2, frequency_mhz=mhz,
                   earfcn=frequency_mhz_to_lte_dl_earfcn("B41", mhz),
@@ -170,9 +178,10 @@ async def _write_idle_b41(station, scope, mac_profile, station_binding):
         if route.confirmed is not True:
             raise RuntimeError("未确认本次 CMW500 两路内部接线，不能配置传输模式。")
         config["lte_transmission_mode"] = mac.profile.transmission_mode
-    if await station.set_cell_config(config) is not True:
+    configure = station.set_conducted_diagnostic_cell_config if network_only else station.set_cell_config
+    if await configure(config) is not True:
         raise RuntimeError("CMW500 未确认用例的小区配置，未启动信令。")
-    point = await _verify_station_point(station, scope)
+    point = await (verify_diagnostic_network(station, scope) if network_only else _verify_station_point(station, scope))
     if mac_profile is not None:
         result = await station.configure_mac_throughput_test(mac)
         receipt = result.receipt
@@ -255,8 +264,9 @@ async def check_running_power(station, channel, calibration, initial=None, *, ch
 @asynccontextmanager
 async def hardware_playback(setup, station, channel, stop, verify_project, verify_calibration, record_ports=None):
     preflight = setup["binding"]["real_preflight"]
-    calibration = preflight["diagnostic_power" if setup.get("diagnostic") is not None else "calibration"]
-    if calibration["applicable"] is not True:
+    unmeasured_diagnostic = setup.get("diagnostic") is not None and preflight.get("diagnostic_power_policy") == "not_evaluated"
+    calibration = preflight["calibration" if unmeasured_diagnostic or setup.get("diagnostic") is None else "diagnostic_power"]
+    if not unmeasured_diagnostic and calibration["applicable"] is not True:
         raise RuntimeError("本次工作点缺少适用的逐路校准。")
     scope = calibration["scope"]
     lte = "lte_rs_epre_dbm" in scope
@@ -285,6 +295,7 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
         check_stop()
         verify_calibration()
         await configure_idle_b41(station, channel, scope, mac_profile=setup.get("diagnostic_mac_profile"),
+                                 network_only=unmeasured_diagnostic,
                                  station_binding=preflight.get("lte_station"),
                                  record_station=(lambda state, _: record_ports(None if state == "closed" else [], True))
                                  if record_ports else None)
@@ -323,11 +334,15 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
         f64_bw = scope["f64_bandwidth_mhz"] if lte else scope["bandwidth_mhz"]
         if not points or f64_bw < scope["bandwidth_mhz"] or any(point != (scope["center_frequency_hz"] / 1e6, f64_bw) for point in points):
             raise RuntimeError("信道组的实际载频或带宽与本次工程不一致。")
-        limits = _output_limits(calibration)
-        if set(limits) != outputs:
-            raise RuntimeError("输出参考面登记与物理接线不一致。")
-        initial_settings = await _verify_output_settings(channel, calibration, owned_ports)
-        if lte:
+        initial_settings = None
+        if not unmeasured_diagnostic:
+            limits = _output_limits(calibration)
+            if set(limits) != outputs:
+                raise RuntimeError("输出参考面登记与物理接线不一致。")
+            initial_settings = await _verify_output_settings(channel, calibration, owned_ports)
+        if unmeasured_diagnostic:
+            await verify_diagnostic_network(station, scope)
+        elif lte:
             await _verify_station_point(station, scope)
         for port in owned_ports:
             check_stop()

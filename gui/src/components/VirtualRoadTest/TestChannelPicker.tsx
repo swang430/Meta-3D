@@ -43,7 +43,7 @@ function limitations(channel:Channel, mode:Mode) {
       : '该工程登记用于' + channel.modes.map(m=>modes[m]).join('、') + '。请切换模式或更换工程。')
   }
   if (channel.reason) issues.push(channel.reason + (channel.kind === 'smu'
-    ? (channel.sha256 ? ' 请核对所选实验室的接线登记。' : ' 请在信道工作台扫描 F64 工程并确认同步。')
+    ? (channel.sha256 ? ' 请在信道工作台查看工程类型和工作频段。' : ' 请在信道工作台扫描 F64 工程并确认同步。')
     : ' 请恢复已保存的工程包。'))
   if (mode === 'conducted' && channel.project?.mode === 'conducted' &&
       (channel.project.tx_ports.length !== 4 || channel.project.rx_ports.length !== 2))
@@ -133,9 +133,9 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
         }}>{id ? '改选' : '选择'}可准备的{modes[mode]}信道</Button>
       : channels.data.read_errors.length ? <Text>已读取的信道中没有可准备项。请展开“工程读取位置”查看读取失败的原因。</Text>
       : <Text>当前没有可准备的{modes[mode]}信道。请到信道工作台生成相应模式的信道工程，或在“厂商文件”扫描并同步已有设备工程。</Text>)}
-    {!choice.configurationKey && mode==='conducted' && selected?.kind==='smu' && selected.sha256 && ['2x2', '4x2'].includes(selected.mimo?.toLowerCase() ?? '') &&
-      (scenarioId ? <ConductedWiring key={selected.id+selected.sha256+scenarioId} scenarioId={scenarioId} assetId={selected.id} sha256={selected.sha256}/>
-        : <Text size="sm">接线登记待核对：请先选择本次测试场景。</Text>)}
+    {!choice.configurationKey && mode==='conducted' && selected?.kind==='smu' && selected.sha256 && scenarioId &&
+      ['2x2','4x2'].includes(selected.mimo?.toLowerCase() ?? '') &&
+      <ConductedWiring key={selected.id+selected.sha256+scenarioId} scenarioId={scenarioId} assetId={selected.id} sha256={selected.sha256}/>}
     {selected && !issues.length && (project ? (scene ? (scene.mode === 'conducted' && !scenarioId ? <Text>请选择本次测试场景，再核对实验室接线。</Text> : <ProjectPreparation onPrepare={prepare} key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/>) : <>
       <TextInput label="场景版本名称" value={name} onChange={e=>setName(e.currentTarget.value)}/>
       <Button disabled={!name.trim()} loading={archive.isPending} onClick={()=>archive.mutate({selection:choice, project, name:name.trim()})}>保存版本并准备测试</Button>

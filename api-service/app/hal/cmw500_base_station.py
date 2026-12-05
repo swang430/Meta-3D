@@ -1306,7 +1306,7 @@ class RealCmw500Driver(BaseStationDriver):
         self._earfcn: int = 1575
         self._frequency_mhz: float = 1842.5
         self._bandwidth_mhz: float = 20.0
-        self._dl_power_dbm: float = -50.0
+        self._dl_power_dbm: float | None = -50.0
         self._cell_state: CellState = CellState.OFF
         self._identity_model: str = ""
         self._firmware_version: str | None = None
@@ -2202,6 +2202,13 @@ class RealCmw500Driver(BaseStationDriver):
     # ===================================================================
 
     async def set_cell_config(self, config: Dict[str, Any]) -> bool:
+        return await self._set_cell_config(config, read_reference_power=True)
+
+    async def set_conducted_diagnostic_cell_config(self, config: Dict[str, Any]) -> bool:
+        """仅用于传导播放诊断：仍写用例设定并检查设备错误，不将功率设定当作回读。"""
+        return await self._set_cell_config(config, read_reference_power=False)
+
+    async def _set_cell_config(self, config: Dict[str, Any], *, read_reference_power: bool) -> bool:
         """
         配置 CMW500 LTE 物理小区参数。
 
@@ -2387,7 +2394,7 @@ class RealCmw500Driver(BaseStationDriver):
                         self._fmt(CmwScpiCommands.DL_POWER_RS) + "?"
                     ).strip()
                 )
-                if downlink_power_dbm is not None
+                if downlink_power_dbm is not None and read_reference_power
                 else None
             )
             expected_bandwidth = (
@@ -2484,7 +2491,7 @@ class RealCmw500Driver(BaseStationDriver):
             self._earfcn = earfcn
             self._frequency_mhz = frequency_mhz
             if downlink_power_dbm is not None:
-                self._dl_power_dbm = downlink_power_dbm
+                self._dl_power_dbm = downlink_power_readback
             self._set_status(InstrumentStatus.READY)
             logger.info(
                 f"[CMW500] Cell config: band={self._band}, "
@@ -3206,12 +3213,11 @@ class RealCmw500Driver(BaseStationDriver):
     def conducted_cell(self):
         return f"LTE:SIGN{self._sign_channel}:PCC"
 
-    async def read_lte_conducted_working_point(self):
-        """现场 B41：实时查询 PCC 频段、下行信道号、带宽和 RS-EPRE，不读上次配置缓存。
+    async def read_lte_conducted_network_point(self):
+        """现场 B41：实时确认时分双工、两发天线、下行信道号和带宽，不读上次配置缓存。
 
         复用 set_cell_config 的同一套查询；CMW LTE UE User Manual 1173.9628.02-41，
-        §2.6.12.1 p.680（PCC 带宽），p.656（RS EPRE）；命令出处见 CMW500_LTE_COMMANDS。
-        第三项是参考信号设置，绝不是 UXM 整带宽功率。
+        §2.6.12.1 p.680（PCC 带宽）；各查询出处见 CMW500_LTE_COMMANDS。
         """
         from app.hal.lte_earfcn import lte_dl_earfcn_to_frequency_mhz
         def read(cmd):
@@ -3222,8 +3228,15 @@ class RealCmw500Driver(BaseStationDriver):
             return None
         frequency = lte_dl_earfcn_to_frequency_mhz("B41", int(read(CmwScpiCommands.CELL_DL_FREQ)))
         bandwidth = {token: mhz for mhz, token in self.bandwidth_token_by_mhz.items()}.get(read(CmwScpiCommands.CELL_DL_BW))
+        return (round(frequency * 1e6), bandwidth) if bandwidth else None
+
+    async def read_lte_conducted_working_point(self):
+        """需要校准或显式回读时，额外核对参考信号设定（手册 p.656），不是整带宽功率。"""
+        point = await self.read_lte_conducted_network_point()
+        if point is None:
+            return None
         reference = await self.read_configured_downlink_power_dbm()
-        return (round(frequency * 1e6), bandwidth, reference) if bandwidth and reference is not None else None
+        return (*point, reference) if reference is not None else None
 
     async def start_conducted_signaling(self, cancelled):
         if cancelled.is_set():

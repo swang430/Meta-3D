@@ -5699,6 +5699,11 @@ export interface components {
         };
         /** ConductedPreflight */
         ConductedPreflight: {
+            /**
+             * Diagnostic Power Policy
+             * @description 本阶段诊断不核验功率，不代表已校准或已确认安全余量。
+             */
+            diagnostic_power_policy?: "not_evaluated" | null;
             /** Center Frequency Hz */
             center_frequency_hz: number | null;
             /** Bandwidth Mhz */

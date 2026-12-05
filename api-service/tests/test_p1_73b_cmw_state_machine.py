@@ -711,6 +711,16 @@ async def test_config_requires_exact_applied_lte_transmission_mode():
 
 
 @pytest.mark.asyncio
+async def test_conducted_diagnostic_writes_rs_epre_without_claiming_power_readback():
+    driver = _StateDriver(_complete_config_responses())
+    assert await driver.set_conducted_diagnostic_cell_config({"earfcn":1300,"dl_power_dbm":-65.25})
+    assert "CONFigure:LTE:SIGN1:DL:RSEPre:LEVel -65.25" in driver.writes
+    assert "CONFigure:LTE:SIGN1:DL:RSEPre:LEVel?" not in driver.queries
+    assert "downlink_power_dbm" not in driver._last_common_config_readback
+    assert driver._dl_power_dbm is None
+
+
+@pytest.mark.asyncio
 async def test_config_requires_exact_applied_downlink_rs_epre():
     driver = _StateDriver(
         {

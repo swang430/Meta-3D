@@ -24,6 +24,7 @@ from app.hal.propsim_f64 import F64PlaybackStopped
 from app.models.road_test import VrtKpiSample
 from app.services.road_test.measurement_evidence import calibrated_setup, diagnostic_measurement_setup, real_driver_pair, saved_protocol, station_class
 from app.services.road_test.conducted_hardware import PlaybackStopRequested, hardware_playback, check_running_power, recent_diagnostic_inputs, _shutdown
+from app.services.road_test.conducted_hardware import verify_diagnostic_network
 from app.services.smu_project_inventory import verify_channel_asset_smu_project_bytes
 from app.models.channel_asset import ChannelAsset
 from app.hal.channel_emulator import ChannelLoadMode
@@ -71,11 +72,14 @@ def _mock_only(hal):
 
 
 async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_basis=None, seen_windows=None,
-                  playback_deadline=None):
+                  playback_deadline=None, diagnostic_scope=None):
     def check_deadline():
         if playback_deadline is not None and asyncio.get_running_loop().time() >= playback_deadline:
             raise PlaybackDeadlineReached("播放已到截止时间，不记录该吞吐读数。")
     check_deadline()
+    if diagnostic_scope is not None:
+        await verify_diagnostic_network(station, diagnostic_scope)
+        check_deadline()
     if physical:
         cell = await station.get_cell_state()
         if cell == CellState.ERROR:
@@ -103,6 +107,9 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
             check_deadline()
             if state != "RUNNING":
                 raise RuntimeError("窗口结束时播放已停止或无法确认，不记录该吞吐读数。")
+        if diagnostic_scope is not None:
+            await verify_diagnostic_network(station, diagnostic_scope)
+            check_deadline()
         seen_windows.update((window.window_id, *window.trust.exchange_ids))
         rates, throughput = window.metrics, window.metrics.dl_throughput_mbps
     elif not physical or connected:
@@ -230,15 +237,15 @@ def _real_guard(db, snapshot, hal):
         return "实际加载的基站和信道仿真器与本次真实执行不符。"
     db.expire_all()
     selection = Selection.model_validate({k: snapshot.get(k) for k in Selection.model_fields})
-    if not _preparation_matches(resolve(db, selection), snapshot) or not _power_checked(snapshot):
-        return "设备绑定、场景或逐路校准已发生变化。"
+    if not _preparation_matches(resolve(db, selection), snapshot) or not _physical_setup_ready(snapshot):
+        return "设备绑定、所选接线或执行准备依据已发生变化，请重新准备。"
     return None
 
 
-def _power_checked(setup):
+def _physical_setup_ready(setup):
     if setup.get("diagnostic") is None:
         return calibrated_setup("conducted", setup)
-    return setup.get("ready") is True and (diagnostic_power(setup) or {}).get("applicable") is True
+    return diagnostic_measurement_setup("conducted", setup)
 
 
 def _record_shutdown(db, row, ports, cell=None, station_only=False):
@@ -371,7 +378,11 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                         diagnostic = diagnostic_power(snapshot)
                         calibration = diagnostic or snapshot["binding"]["real_preflight"]["calibration"]
 
+                        unmeasured_diagnostic = (lte_run and snapshot["binding"]["real_preflight"].get("diagnostic_power_policy") == "not_evaluated")
+
                         def verify_calibration(required_seconds=duration):
+                            if unmeasured_diagnostic:
+                                return
                             if diagnostic is not None:
                                 if diagnostic.get("method") == "registered_port_measurements":
                                     from app.services.road_test.port_calibration import applicability
@@ -407,7 +418,9 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                         while not run.stop.is_set():
                             if lte_run and clock.time() >= start + duration:
                                 break
-                            if physical:
+                            if physical and unmeasured_diagnostic:
+                                playing = await channel.read_playback_state() == "RUNNING"
+                            elif physical:
                                 verify_calibration(max(0, duration - (clock.time() - start)))
                                 if diagnostic and diagnostic.get("method") == "direct_peak_bounds":
                                     latest = await recent_diagnostic_inputs(channel)
@@ -463,6 +476,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                         _sample(db, key, station, channel, elapsed, physical=True,
                                                 lte_basis=snapshot["test_settings"]["lte_window_subframes"],
                                                 seen_windows=seen_windows,
+                                                diagnostic_scope=calibration["scope"] if unmeasured_diagnostic else None,
                                                 playback_deadline=start + duration if snapshot.get("diagnostic") is not None else None),
                                         run.stop, start + duration, verify_calibration)
                                     if not complete:
@@ -576,8 +590,8 @@ async def control(db, row, action):
             raise HTTPException(409, "本次设备回读仅支持 LTE 或 5G NR 下行场景。")
         if _unsettled(db):
             raise HTTPException(409, "仍有真实传导执行未确认停止，请先对原执行重试停止。")
-        if not _power_checked(fresh) or not real_driver_pair(get_hal_service().drivers, protocol):
-            raise HTTPException(409, "真实执行需要符合场景制式的基站、F64 和已核验的逐路校准。")
+        if not _physical_setup_ready(fresh) or not real_driver_pair(get_hal_service().drivers, protocol):
+            raise HTTPException(409, "本次执行的准备记录或已加载的基站、信道仿真器与所选测试不匹配。")
     elif not (fresh["asset"].get("mock_only") is True and directory and fresh["binding"]["execution_mode"] == "simulated"):
         raise HTTPException(409, "此次模拟执行需要明确绑定已核对文件的模拟专用资产。")
     duration = (saved.get("playback") or {}).get("duration_s", saved["scenario_snapshot"]["route"]["duration_s"])
