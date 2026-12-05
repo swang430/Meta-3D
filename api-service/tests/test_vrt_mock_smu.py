@@ -66,6 +66,15 @@ def test_mock_keeps_original_project_and_selected_wiring(client, selected):
     assert not pre["idle_cell_configuration_available"]
 
 
+def test_explicit_lte_source_overrides_highway_nr_preset(client, selected):
+    selected.pop("diagnostic")
+    selected["scenario_id"] = "highway-high-speed-001"
+    selected["test_settings"].update(expected_network="LTE", band="B41", bandwidth_mhz=20)
+    pre = client.post("/api/v1/road-test/conducted/prepare", json=selected).json()
+    assert pre["ready"], pre["reasons"]
+    assert pre["binding"]["simulated_device_project"] and pre["test_settings"]["band"] == "B41"
+
+
 @pytest.mark.parametrize("change", ["frequency", "network", "sha", "mixed", "missing"])
 def test_incompatible_selection_not_ready(client, selected, monkeypatch, change):
     from app.api import road_test_conducted as api

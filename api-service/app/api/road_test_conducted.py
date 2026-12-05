@@ -20,6 +20,7 @@ from app.services.road_test.cmw_network_source import CmwNetworkSource, sources
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
 from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
+    effective_network,
     ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
     instrument_downlink_only, manifest_frequency, resolve_network,
 )
@@ -507,8 +508,11 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
     if not scenario:
         raise HTTPException(404, "所选场景不存在。")
+    edit_record = {}
+    scenario = apply_scene_edits(scenario, selection.scene_edits, edit_record)
+    requested_network = effective_network(scenario, selection.test_settings)
     if (selection.diagnostic is None and lab and selection.channel_reference and selection.channel_reference.kind == "smu"
-            and scenario.network.type == "LTE" and scenario.network.band.upper() == "B41"
+            and requested_network.type == "LTE" and requested_network.band.upper() == "B41"
             and all(is_mock_driver(get_hal_service().drivers.get(k)) for k in ("baseStation", "channelEmulator"))):
         # 已选模拟仪器和 B41 场景，不再让操作员勾一次诊断。下方仍核验所选实验室的绑定。
         selection = selection.model_copy(update={"diagnostic": DiagnosticRequest()})
@@ -536,7 +540,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         ids.pop("receiver_power")
     if selection.calibration_id is None:
         ids.pop("calibration_id")
-    scenario = apply_scene_edits(scenario, selection.scene_edits, ids)
+    ids.pop("scene_edits", None)
+    ids.update(edit_record)
     scenario_snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
     scenario_sha256 = scenario_digest(scenario_snapshot)
     pending = []
