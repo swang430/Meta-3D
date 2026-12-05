@@ -81,6 +81,10 @@ logger = logging.getLogger(__name__)
 # ===========================================================================
 
 
+class F64PlaybackStopped(RuntimeError):
+    """运行功率查询前，设备明确回读 STOPPED；不代表已知停播原因。"""
+
+
 class F64LocalControlReservedError(RuntimeError):
     """F64 已交还前面板，本进程不得再发 ATE/SCPI 指令。"""
 
@@ -1796,12 +1800,15 @@ class RealPropsimF64Driver(ChannelEmulatorDriver):
                 return None
             return configured
 
-    async def read_running_output_average_dbm(self, port: int):
+    async def read_running_output_average_dbm(self, port: int, *, distinguish_stopped=False):
         """Rev10.2 §20.4.5.22：选项 1 返回输出端最近的 0.5 秒平均测量。
         只在 §20.4.3.14 的 RUNNING 回读内使用，不作为参考面峰值或停发证据。
         """
         async with self._scpi_lock:
-            if await self._query_simulation_state() != "RUNNING":
+            state = await self._query_simulation_state()
+            if distinguish_stopped and state == "STOPPED":
+                raise F64PlaybackStopped("读取运行平均功率前，设备已回读停止。")
+            if state != "RUNNING":
                 return None
             raw = await self._query_with_retry(f"OUTP:MEAS:RES:GET? {port},1", retries=3, delay_s=0.5)
             if raw is None or await self._first_error() is not None:

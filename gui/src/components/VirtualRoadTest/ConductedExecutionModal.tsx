@@ -5,10 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import {
   archiveExecutionReport, controlExecution, fetchConductedOptions, fetchExecutionDetail,
-  fetchExecutionObservations, fetchExecutionStatus, prepareConducted, saveConducted,
+  fetchExecutionObservations, fetchExecutionStatus, prepareConducted, saveConducted, configureIdleConductedCell,
 } from '../../api/roadTestService'
 import { TrialSceneSettings } from './ScenarioEditorDialog'
 import { ConductedBusinessSettings } from './ConductedBusinessSettings'
+import { CmwLteNetworkImport } from './CmwLteNetworkImport'
 import { ConductedCalibration } from './ConductedCalibration'
 import { ConductedNoisePreview } from './ConductedNoisePreview'
 import { ConductedSetup } from './ConductedSetup'
@@ -23,6 +24,7 @@ const labels: Record<ExecutionStatus, string> = {
 const fields = [
   ['实验室', 'labs', 'lab_profile_id'], ['接线方案', 'topologies', 'topology_id'], ['信道工程', 'assets', 'asset_id'],
 ] as const
+
 
 export function ConductedExecutionModal({ opened, onClose, scenario, initialId, initialSelection, onViewExecution, channelName, lockChannel = false }: {
   opened: boolean
@@ -52,9 +54,11 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
     enabled: opened && matches, refetchInterval: opened && matches ? 2000 : false,
   })
   const status = state.data?.status
+  const partial = status === 'stopped' && state.data?.diagnostic_result === 'partial'
   const stopPending = matches && state.data?.conducted_stop_pending === true
   const terminal = status === 'failed' || status === 'completed' || status === 'stopped'
-  const samples = useQuery({ queryKey: ['vrt-samples', id], queryFn: () => fetchExecutionObservations(id),
+  // 终态单独取最后一次快照；尚未返回的运行中旧读数不能覆盖它。
+  const samples = useQuery({ queryKey: ['vrt-samples', id, terminal ? 'final' : 'live'], queryFn: () => fetchExecutionObservations(id),
     enabled: opened && matches, refetchInterval: opened && matches && !terminal ? 2000 : false })
   const save = useMutation({
     mutationFn: () => saveConducted(selection),
@@ -70,12 +74,15 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
     void cache.invalidateQueries({ queryKey: ['road-test-executions'] })
   }
   const start = useMutation({ mutationFn: () => controlExecution(id, 'start'), onSettled: refreshExecution })
+  const idle = useMutation({mutationFn: configureIdleConductedCell})
   const stop = useMutation({ mutationFn: () => controlExecution(id, 'stop'), onSettled: refreshExecution })
   const mode = snapshot?.binding?.execution_mode
   const calibration = snapshot?.binding?.real_preflight?.calibration
+  const diagnostic = id ? snapshot?.diagnostic : selection.diagnostic
   const canStart = snapshot?.ready === true && !!snapshot.asset && (
     (mode === 'real' && !snapshot.asset.mock_only && calibration?.applicable === true
       && !!snapshot.calibration_id && calibration.id === snapshot.calibration_id && !!calibration.evidence_sha256)
+    || (mode === 'real' && diagnostic && snapshot.binding?.real_preflight?.diagnostic_power?.applicable === true)
     || (mode === 'simulated' && snapshot.asset.mock_only === true)
   )
   const controlling = start.isPending || stop.isPending
@@ -83,10 +90,11 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
+      diagnostic:snapshot.diagnostic ? {...snapshot.diagnostic, power_file:null, four_cables_confirmed:false, rf1c_confirmed:false} : null,
       topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
-    setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
+    setId(''); archive.reset(); start.reset(); stop.reset(); save.reset(); idle.reset()
   }
   const error = stop.error || start.error || save.error || archive.error || state.error || samples.error || detail.error || preview.error || options.error
   return <Modal opened={opened} onClose={onClose} closeOnEscape={!report} closeOnClickOutside={!report} title="传导测试准备与执行" size="xl">
@@ -96,6 +104,8 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         setSelection(previous=>({...previous,scene_edits}))
       }}/>}
       <Text fw={600}>本次网络、终端和业务</Text>
+      {!id && <CmwLteNetworkImport settings={selection.test_settings}
+        onApply={test_settings=>setSelection(prev=>({...prev,test_settings,diagnostic:null}))}/>}
       {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
       <Text fw={600}>启动检查 · 设备、工程和校准</Text>
@@ -106,10 +116,24 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
         disabled={!!id || save.isPending || !!selection.device_configuration_key || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
-        onChange={value => setSelection(previous => ({ ...previous, [field]: value, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
-      {!id && mode === "real" && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
+        onChange={value => setSelection(previous => ({ ...previous, [field]: value, diagnostic:null, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
+      {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
+        checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
+          {four_cables_confirmed:false,rf1c_confirmed:false,estimated_cable_losses_db:[null,null,null,null]}:null})}/>}
+      {diagnostic && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
+        <Text>无需手填文件。可在仪器已连接且空闲时先按用例配置基站，小区保持关闭。启动时会再次应用用例参数并核对回读。系统自动匹配本次接线和工作点的端口功率记录；无法确认安全余量时不会开小区。</Text>
+        <Checkbox label="我已按下面的端口映射逐根核对四根下行线缆" disabled={!!id} checked={diagnostic.four_cables_confirmed}
+          onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,four_cables_confirmed:e.currentTarget.checked}})}/>
+        <Checkbox label="我已核对 RF1C 上行回路" disabled={!!id} checked={diagnostic.rf1c_confirmed}
+          onChange={e=>setSelection({...selection,diagnostic:{...diagnostic,rf1c_confirmed:e.currentTarget.checked}})}/>
+        {!id && <Button variant="light" disabled={!snapshot?.idle_cell_configuration_available || preview.isFetching || preview.isError || idle.isPending || save.isPending}
+          loading={idle.isPending} onClick={()=>idle.mutate(selection)}>按用例配置基站（不发射）</Button>}
+        {!id && idle.variables === selection && idle.error && <Text c="red">{preparationError(idle.error)}</Text>}
+        {!id && idle.variables === selection && idle.data && <Text>基站已回读：{idle.data.center_frequency_hz/1e6} MHz，{idle.data.bandwidth_mhz} MHz，参考信号功率 {idle.data.lte_rs_epre_dbm} dBm；小区关闭。此回读不代表允许发射。</Text>}
+      </Stack></Alert>}
+      {!id && mode === "real" && !diagnostic && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
         onSelect={calibration_id => setSelection(previous => ({ ...previous, calibration_id }))} />}
-      {!id && <Checkbox label="按接收插口功率准备" checked={!!selection.receiver_power}
+      {!id && !diagnostic && <Checkbox label="按接收插口功率准备" checked={!!selection.receiver_power}
         onChange={e => { const enabled = e.currentTarget.checked; setSelection(prev => ({...prev, receiver_power: enabled ? {reference_frame:0, targets_dbm:{}} : null})) }} />}
       {!id && selection.receiver_power && <>
         <NumberInput label="参考源帧" min={0} allowDecimal={false} value={selection.receiver_power.reference_frame}
@@ -125,9 +149,12 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       <ConductedNoisePreview />
       {snapshot && <ConductedSetup snapshot={snapshot} />}
       {!id && <Button disabled={!snapshot || preview.isPlaceholderData || preview.isError} loading={save.isPending} onClick={() => save.mutate()}>保存准备记录</Button>}
-      {id && <Text>执行编号 {id} · 服务端状态 {status ? labels[status] : '尚未取得'}</Text>}
+      {id && <Text>执行编号 {id} · 服务端状态 {partial ? '部分完成' : status ? labels[status] : '尚未取得'}</Text>}
+      {partial && <Alert color="orange">已保留完整吞吐窗口。最后一次功率核查跨过播放截止时间，已确认停机；本次诊断未完整完成，不作正式判定。</Alert>}
       {state.data && <Text>服务端进度 {state.data.progress_percent}% · 已用 {state.data.elapsed_time_s} 秒</Text>}
       {state.data?.last_error && <Alert color="red">{state.data.last_error}</Alert>}
+      {diagnostic && Object.entries(state.data?.instrument_status ?? {}).filter(([k]) => k.startsWith('diagnostic'))
+        .map(([k,value]) => <Text key={k}>{value}</Text>)}
       {state.data?.warnings.map((message, i) => <Text key={i}>{message}</Text>)}
       {error && <Alert color="red" title="请求失败">{preparationError(error)}</Alert>}
       {!terminal && <Group>
@@ -136,7 +163,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         <Button disabled>暂停或恢复（设备支持情况未知）</Button>
         {id && matches && <Button disabled={stop.isPending} onClick={() => stop.mutate()}>停止本次执行</Button>}
       </Group>}
-      {id && <Button variant="light" onClick={() => { void detail.refetch(); if (matches) void state.refetch() }}>重新读取执行状态</Button>}
+      {id && <Button variant="light" onClick={() => { void detail.refetch(); if (matches) { void state.refetch(); void samples.refetch() } }}>重新读取执行状态</Button>}
       {samples.data && <ExecutionObservations samples={samples.data} />}
       {terminal && stopPending && <Alert color="orange" title="设备停止状态待复核">
         <Stack gap="xs">
@@ -144,7 +171,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
           <Button loading={stop.isPending} onClick={() => stop.mutate()}>重新停止并核对设备状态</Button>
         </Stack>
       </Alert>}
-      {terminal && <Group>
+      {terminal && !diagnostic && <Group>
         <Button onClick={() => setReport(true)}>查看报告</Button>
         <Button loading={archive.isPending} disabled={archive.isSuccess} onClick={() => archive.mutate()}>归档报告</Button>
       </Group>}

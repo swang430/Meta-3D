@@ -15,8 +15,8 @@ def _calibrated_ports():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("fault", [None, "power", "frequency", "wire", "output", "missing_setting", "changed_setting", "disconnect", "stop", "revoked_during_load", "revoked_during_attach"])
-async def test_device_control_sequence(fault):
+@pytest.mark.parametrize("fault,lte", [(f, False) for f in (None, "power", "frequency", "wire", "output", "missing_setting", "changed_setting", "disconnect", "stop", "revoked_during_load", "revoked_during_attach")] + [(None, True), ("route", True), ("wire", True)])
+async def test_device_control_sequence(fault, lte):
     from app.services.road_test.conducted_hardware import hardware_playback
 
     station = AsyncMock()
@@ -41,6 +41,17 @@ async def test_device_control_sequence(fault):
         "asset":{"instrument_path":"route.smu"}, "port_mapping":[dict(input_port=t, output_port=r)
         for t in range(1,5) for r in (1,2)]}
     calibration = setup["binding"]["real_preflight"]["calibration"]
+    if lte:
+        calibration["scope"] = {"center_frequency_hz":2565000000, "bandwidth_mhz":20,
+                                "f64_bandwidth_mhz":100, "lte_rs_epre_dbm":-80}
+        calibration["ports"] = calibration["ports"][:4]
+        setup["port_mapping"] = setup["port_mapping"][:4]
+        from tests.test_p1_73c_cmw_measure_integration import _frozen_route
+        setup["binding"]["real_preflight"]["lte_station"] = _frozen_route()
+        station.apply_internal_lte_2x2_route.return_value = SimpleNamespace(confirmed=fault != "route")
+        station.read_lte_conducted_working_point.return_value = (2565000000, 20, -80)
+        channel.read_conducted_group_working_points.return_value = [(2565,100)]
+        channel.get_channel_state.return_value.update(active_input_ports=[1,2], active_channels=4)
     if fault == "missing_setting":
         del calibration["ports"][-1]["emulator_output_setting_dbm"]
     attaching = asyncio.Event()
@@ -74,6 +85,13 @@ async def test_device_control_sequence(fault):
         channel.load_local_scenario.assert_not_awaited()
         return
     station.stop_signaling.assert_awaited_once()
+    if lte:
+        station.read_conducted_working_point.assert_not_awaited()
+        station.apply_internal_lte_2x2_route.assert_awaited_once_with(setup["binding"]["real_preflight"]["lte_station"])
+        if fault:
+            channel.start_emulation.assert_not_awaited()
+        else:
+            station.start_conducted_signaling.assert_awaited_once()
     channel.stop_emulation.assert_awaited_once()
     if fault == "stop":
         channel.close_conducted_project.assert_not_awaited()
@@ -358,12 +376,16 @@ async def test_working_point_reads_integrated_power_from_controlled_cell_only(ac
 
 @pytest.mark.asyncio
 async def test_stopped_emulator_does_not_read_retained_power():
-    from app.hal.propsim_f64 import RealPropsimF64Driver
+    from app.hal.propsim_f64 import RealPropsimF64Driver, F64PlaybackStopped
     driver = object.__new__(RealPropsimF64Driver)
     driver._scpi_lock = asyncio.Lock()
     driver._query_simulation_state = AsyncMock(return_value="STOPPED")
     driver._query_with_retry = AsyncMock()
     assert await driver.read_running_output_average_dbm(2) is None
+    with pytest.raises(F64PlaybackStopped):
+        await driver.read_running_output_average_dbm(2, distinguish_stopped=True)
+    driver._query_simulation_state.return_value = None
+    assert await driver.read_running_output_average_dbm(2, distinguish_stopped=True) is None
     driver._query_with_retry.assert_not_awaited()
 
 

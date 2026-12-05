@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/road-test/cmw-lte-network-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cmw Lte Network Sources
+         * @description 查看已完成、留有真实接入和独立下行吞吐窗口的 CMW500 LTE 用例执行。
+         */
+        get: operations["cmw_lte_network_sources_api_v1_road_test_cmw_lte_network_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/road-test/scenarios/{scenario_id}/digital-twin/prepare": {
         parameters: {
             query?: never;
@@ -327,7 +347,7 @@ export interface paths {
         put?: never;
         /**
          * Conducted Wiring
-         * @description 先预览八路端口，仅在操作员确认同一份预览后登记。
+         * @description 先预览各通路端口，仅在操作员确认同一份预览后登记。
          */
         post: operations["conducted_wiring_api_v1_road_test_conducted_wiring_post"];
         delete?: never;
@@ -853,6 +873,26 @@ export interface paths {
         get: operations["options_api_v1_road_test_conducted_options_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/configure-idle-cell": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Configure Idle Cell
+         * @description 单独按用例写入已停发的小区，不启动执行，不加载 F64 工程。
+         */
+        post: operations["configure_idle_cell_api_v1_road_test_conducted_configure_idle_cell_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4731,6 +4771,109 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CmwNetworkSource */
+        CmwNetworkSource: {
+            /**
+             * Execution Id
+             * Format: uuid
+             */
+            execution_id: string;
+            /**
+             * Test Case Id
+             * Format: uuid
+             */
+            test_case_id: string;
+            /** Test Case Name */
+            test_case_name: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            settings: components["schemas"]["CmwSourceSettings"];
+            /** Duplex Mode */
+            duplex_mode: string | null;
+            /** Mimo Layers */
+            mimo_layers: number | null;
+            /** Lte Dl Earfcn */
+            lte_dl_earfcn: number | null;
+            /** Lte Transmission Mode */
+            lte_transmission_mode: string | null;
+            /** Uldl Configuration */
+            uldl_configuration: number | null;
+            /** Special Subframe */
+            special_subframe: number | null;
+            /** Rmc Version */
+            rmc_version: number | null;
+        };
+        /** CmwSourceSettings */
+        CmwSourceSettings: {
+            /**
+             * Expected Network
+             * @constant
+             */
+            expected_network: "LTE";
+            /** Band */
+            band: string | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number | null;
+            /** Center Frequency Mhz */
+            center_frequency_mhz: number | null;
+            /** Lte Rs Epre Dbm */
+            lte_rs_epre_dbm: number | null;
+            /** Lte Window Subframes */
+            lte_window_subframes: number | null;
+        };
+        /** ConductedTrafficConfig */
+        ConductedTrafficConfig: {
+            /** Type */
+            type: components["schemas"]["TrafficType"] | "cmw_dl_throughput";
+            /**
+             * Direction
+             * @description Traffic direction
+             * @enum {string}
+             */
+            direction: "DL" | "UL" | "BOTH";
+            /**
+             * Data Rate Mbps
+             * @description Target data rate in Mbps
+             */
+            data_rate_mbps?: number | null;
+            /**
+             * Packet Size Bytes
+             * @description Packet size in bytes
+             */
+            packet_size_bytes?: number | null;
+            /**
+             * Inter Arrival Ms
+             * @description Inter-arrival time in ms
+             */
+            inter_arrival_ms?: number | null;
+        };
+        /**
+         * RoadTestSettings
+         * @description 本次测试的业务和指标目标，随执行保存。设备采样与正式判定另有依据。
+         */
+        RoadTestSettings: {
+            /** Center Frequency Mhz */
+            center_frequency_mhz?: number | null;
+            /** Lte Rs Epre Dbm */
+            lte_rs_epre_dbm?: number | null;
+            /** Lte Window Subframes */
+            lte_window_subframes?: number | null;
+            /** Band */
+            band?: string | null;
+            /** Bandwidth Mhz */
+            bandwidth_mhz?: number | null;
+            expected_network?: components["schemas"]["NetworkType"] | null;
+            /** Terminal Protocol */
+            terminal_protocol?: string | null;
+            /** Playback Seconds */
+            playback_seconds?: number | null;
+            traffic: components["schemas"]["TrafficConfig"];
+            /** Kpi Definitions */
+            kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
+        };
         /**
          * StepConfiguration
          * @description Test step configuration for scenario
@@ -5620,6 +5763,8 @@ export interface components {
          * @description Execution summary for list view
          */
         ExecutionSummary: {
+            /** Diagnostic Result */
+            diagnostic_result?: "partial" | null;
             /** Conducted */
             conducted?: {
                 [key: string]: unknown;
@@ -5648,6 +5793,8 @@ export interface components {
          * @description Test execution status
          */
         TestStatus: {
+            /** Diagnostic Result */
+            diagnostic_result?: "partial" | null;
             /**
              * Execution Id
              * @description Execution ID
@@ -5841,13 +5988,14 @@ export interface components {
             /** Assets */
             assets: components["schemas"]["ConductedOption"][];
         };
-        /**
-         * ConductedTestSettings
-         * @description 本次测试的业务和指标目标，随执行保存。设备采样与正式判定另有依据。
-         */
+        /** ConductedTestSettings */
         ConductedTestSettings: {
             /** Center Frequency Mhz */
             center_frequency_mhz?: number | null;
+            /** Lte Rs Epre Dbm */
+            lte_rs_epre_dbm?: number | null;
+            /** Lte Window Subframes */
+            lte_window_subframes?: number | null;
             /** Band */
             band?: string | null;
             /** Bandwidth Mhz */
@@ -5857,12 +6005,29 @@ export interface components {
             terminal_protocol?: string | null;
             /** Playback Seconds */
             playback_seconds?: number | null;
-            traffic: components["schemas"]["TrafficConfig"];
+            traffic: components["schemas"]["ConductedTrafficConfig"];
             /** Kpi Definitions */
             kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
+            /** Source Execution Id */
+            source_execution_id?: string | null;
+        };
+        /** IdleCellReadback */
+        IdleCellReadback: {
+            /** Center Frequency Hz */
+            center_frequency_hz: number;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number;
+            /** Lte Rs Epre Dbm */
+            lte_rs_epre_dbm: number;
+            /**
+             * Cell Off
+             * @constant
+             */
+            cell_off: true;
         };
         /** ConductedPreparation */
         ConductedPreparation: {
+            diagnostic?: components["schemas"]["DiagnosticRequest"] | null;
             scene_edits?: components["schemas"]["SceneEdits"] | null;
             /** Scenario Id */
             scenario_id: string;
@@ -5887,6 +6052,20 @@ export interface components {
             device_configuration_key?: string | null;
             /** Use Lab Wiring */
             use_lab_wiring?: true | null;
+            /** Diagnostic Mac Profile */
+            diagnostic_mac_profile?: {
+                [key: string]: unknown;
+            } | null;
+            network_source?: components["schemas"]["CmwNetworkSource"] | null;
+            /** Network Source Changes */
+            network_source_changes?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Idle Cell Configuration Available
+             * @default false
+             */
+            idle_cell_configuration_available: boolean;
             /** Pending Checks */
             pending_checks?: string[];
             /** Operating Frequency Mhz */
@@ -5916,6 +6095,23 @@ export interface components {
             ready: boolean;
             /** Reasons */
             reasons: string[];
+        };
+        /** DiagnosticRequest */
+        DiagnosticRequest: {
+            /**
+             * Four Cables Confirmed
+             * @default false
+             */
+            four_cables_confirmed: boolean;
+            /**
+             * Rf1C Confirmed
+             * @default false
+             */
+            rf1c_confirmed: boolean;
+            /** Power File */
+            power_file?: string | null;
+            /** Estimated Cable Losses Db */
+            estimated_cable_losses_db?: (number | null)[];
         };
         /**
          * ControlAction
@@ -6633,6 +6829,10 @@ export interface components {
          * @description 单次回读。三种时间各自记录，缺项保持空。
          */
         RunnerObservation: {
+            /** Window Id */
+            window_id?: string | null;
+            /** Statistical Basis Subframes */
+            statistical_basis_subframes?: number | null;
             /**
              * Metric
              * @enum {string}
@@ -6653,7 +6853,7 @@ export interface components {
              * Provenance
              * @enum {string}
              */
-            provenance: "server_measured" | "simulated" | "unverified";
+            provenance: "server_measured" | "diagnostic_measured" | "simulated" | "unverified";
             /** Sampled At */
             sampled_at: string;
             /** Time S */
@@ -6870,6 +7070,8 @@ export interface components {
          * @description Test execution instance
          */
         TestExecution: {
+            /** Diagnostic Result */
+            diagnostic_result?: "partial" | null;
             /**
              * Execution Id
              * @description Unique execution ID
@@ -11400,14 +11602,14 @@ export interface components {
             cable_type: components["schemas"]["CableType"];
             /**
              * Cable Length M
-             * @description Cable length in meters
+             * @description 线长（米）；未记录为空
              */
-            cable_length_m: number;
+            cable_length_m: number | null;
             /**
              * Loss Db
-             * @description Cable loss in dB
+             * @description 线损（dB）；未测为空，不能据此补偿
              */
-            loss_db: number;
+            loss_db: number | null;
             /**
              * Compensate Loss
              * @description Compensate cable loss
@@ -11995,7 +12197,7 @@ export interface components {
         /** Preparation */
         Preparation: {
             scene_edits?: components["schemas"]["SceneEdits"] | null;
-            test_settings?: components["schemas"]["ConductedTestSettings"] | null;
+            test_settings?: components["schemas"]["RoadTestSettings"] | null;
             /** Scenario Id */
             scenario_id: string;
             /** Lab Profile Id */
@@ -12337,7 +12539,7 @@ export interface components {
         /** Selection */
         app__api__road_test_ota__Selection: {
             scene_edits?: components["schemas"]["SceneEdits"] | null;
-            test_settings?: components["schemas"]["ConductedTestSettings"] | null;
+            test_settings?: components["schemas"]["RoadTestSettings"] | null;
             /** Scenario Id */
             scenario_id: string;
             /** Lab Profile Id */
@@ -12482,6 +12684,7 @@ export interface components {
         ScenarioSource: "standard" | "custom";
         /** Selection */
         app__api__road_test_conducted__Selection: {
+            diagnostic?: components["schemas"]["DiagnosticRequest"] | null;
             scene_edits?: components["schemas"]["SceneEdits"] | null;
             /** Scenario Id */
             scenario_id: string;
@@ -12822,6 +13025,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    cmw_lte_network_sources_api_v1_road_test_cmw_lte_network_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CmwNetworkSource"][];
+                };
+            };
+        };
+    };
     prepare_twin_api_v1_road_test_scenarios__scenario_id__digital_twin_prepare_post: {
         parameters: {
             query?: never;
@@ -14475,6 +14698,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConductedOptions"];
+                };
+            };
+        };
+    };
+    configure_idle_cell_api_v1_road_test_conducted_configure_idle_cell_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__api__road_test_conducted__Selection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdleCellReadback"];
+                };
+            };
+            /** @description 设备占用，或无法确认停发与配置回读。 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

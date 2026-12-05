@@ -48,8 +48,8 @@ function limitations(channel:Channel, mode:Mode) {
   if (mode === 'conducted' && channel.project?.mode === 'conducted' &&
       (channel.project.tx_ports.length !== 4 || channel.project.rx_ports.length !== 2))
     issues.push('该工程有 ' + channel.project.tx_ports.length + ' 个发射口和 ' + channel.project.rx_ports.length + ' 个接收口。当前下行传导执行需要四发两收，请更换工程。')
-  if (mode === 'conducted' && channel.kind === 'smu' && channel.mimo && channel.mimo.toLowerCase() !== '4x2')
-    issues.push('该设备工程登记为 ' + channel.mimo + '。当前下行传导执行需要四发两收，请更换工程。')
+  if (mode === 'conducted' && channel.kind === 'smu' && channel.mimo && !['2x2', '4x2'].includes(channel.mimo.toLowerCase()))
+    issues.push('该设备工程登记为 ' + channel.mimo + '。请选择两发两收或四发两收的下行传导工程。')
   if (mode==='conducted' && channel.kind==='smu' && channel.sha256 && !channel.mimo)
     issues.push('设备工程的端口规模待核对。请补齐工程配置并重新扫描。')
   return issues
@@ -133,7 +133,7 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
         }}>{id ? '改选' : '选择'}可准备的{modes[mode]}信道</Button>
       : channels.data.read_errors.length ? <Text>已读取的信道中没有可准备项。请展开“工程读取位置”查看读取失败的原因。</Text>
       : <Text>当前没有可准备的{modes[mode]}信道。请到信道工作台生成相应模式的信道工程，或在“厂商文件”扫描并同步已有设备工程。</Text>)}
-    {!choice.configurationKey && mode==='conducted' && selected?.kind==='smu' && selected.sha256 && selected.mimo?.toLowerCase()==='4x2' &&
+    {!choice.configurationKey && mode==='conducted' && selected?.kind==='smu' && selected.sha256 && ['2x2', '4x2'].includes(selected.mimo?.toLowerCase() ?? '') &&
       (scenarioId ? <ConductedWiring key={selected.id+selected.sha256+scenarioId} scenarioId={scenarioId} assetId={selected.id} sha256={selected.sha256}/>
         : <Text size="sm">接线登记待核对：请先选择本次测试场景。</Text>)}
     {selected && !issues.length && (project ? (scene ? (scene.mode === 'conducted' && !scenarioId ? <Text>请选择本次测试场景，再核对实验室接线。</Text> : <ProjectPreparation onPrepare={prepare} key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/>) : <>

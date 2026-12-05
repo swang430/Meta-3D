@@ -1,17 +1,21 @@
 """本次道路测试的设置，传导与空口使用同一口径。"""
 import json
 import math
+from uuid import UUID
+from typing import Literal
 from zipfile import BadZipFile, ZipFile
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.schemas.road_test.scenario import KPIDefinition, NetworkType, TrafficConfig
+from app.schemas.road_test.scenario import KPIDefinition, NetworkType, TrafficConfig, TrafficType
 
 
-class ConductedTestSettings(BaseModel):
+class RoadTestSettings(BaseModel):
     """本次测试的业务和指标目标，随执行保存。设备采样与正式判定另有依据。"""
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     center_frequency_mhz: float | None = Field(default=None, gt=0)
+    lte_rs_epre_dbm: float | None = None
+    lte_window_subframes: int | None = Field(default=None, strict=True, ge=100, le=400000)
     band: str | None = Field(default=None, min_length=1, max_length=32)
     bandwidth_mhz: float | None = Field(default=None, gt=0)
     expected_network: NetworkType | None = None
@@ -25,6 +29,21 @@ class ConductedTestSettings(BaseModel):
     @classmethod
     def trim_band(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+
+class ConductedTrafficConfig(TrafficConfig):
+    type: TrafficType | Literal["cmw_dl_throughput"]
+
+
+class ConductedTestSettings(RoadTestSettings):
+    source_execution_id: UUID | None = None
+    traffic: ConductedTrafficConfig
+
+
+def instrument_downlink_only(traffic):
+    """独立仪表窗口不使用文件传输目标或分组业务参数。"""
+    return (traffic.get("type") == "cmw_dl_throughput" and traffic.get("direction") == "DL"
+            and all(traffic.get(key) is None for key in ("data_rate_mbps", "packet_size_bytes", "inter_arrival_ms")))
 
 
 # 3GPP TS 38.104 V15.21.0 表 5.2-1，下行列。收录本系统登记的 FR1 频段。
@@ -143,6 +162,6 @@ def freeze_settings(ids, settings):
         ids.pop("test_settings", None)
         return
     # 旧执行只因新增可选配置为空，不能在启动复核时判成设置发生变化。
-    for field in ("center_frequency_mhz", "band", "bandwidth_mhz"):
-        if ids["test_settings"][field] is None:
-            del ids["test_settings"][field]
+    for field in ("source_execution_id", "center_frequency_mhz", "band", "bandwidth_mhz", "lte_rs_epre_dbm", "lte_window_subframes"):
+        if ids["test_settings"].get(field) is None:
+            ids["test_settings"].pop(field, None)

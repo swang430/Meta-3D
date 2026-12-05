@@ -74,5 +74,5 @@ def test_device_file_requires_matching_version_digest_and_internal_ports():
                        dict(port_mapping=[{**r, "input_port":5-r["tx"]} for r in mapping])):
             lab.extra_metadata={"vrt_conducted":[{**entry,**change}]}
             db.commit()
-            with pytest.raises(ValueError,match="八路端口分配"):
+            with pytest.raises(ValueError,match="逐路端口分配"):
                 api.verified_device_mapping(db,selection,mapping)

@@ -11,7 +11,7 @@ def test_calibration_source_and_list(client):
     assert forged.status_code == 422
 
 
-def _site_files(directory, *, settings=None):
+def _site_files(directory, *, settings=None, tx_count=4):
     """软件测试夹具，只写入每个测试自己的临时审核目录。"""
     import csv
     import hashlib
@@ -31,7 +31,7 @@ def _site_files(directory, *, settings=None):
                meter_certificate_expires_at="2100-01-01T00:00:00Z", required_margin_db=3, scope=scope,
                ports=[], readings_file="readings.csv")
     rows = []
-    for tx in range(1, 5):
+    for tx in range(1, tx_count + 1):
         for rx in range(1, 3):
             mapping = dict(tx=tx, rx=rx, input_port=tx, output_port=rx)
             def measurement(power):

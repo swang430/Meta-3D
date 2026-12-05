@@ -56,6 +56,7 @@ class TestCapabilities(BaseModel):
 
 class TestStatus(BaseModel):
     """Test execution status"""
+    diagnostic_result: Literal["partial"] | None = None
     execution_id: str = Field(description="Execution ID")
     status: ExecutionStatus = Field(description="Current status")
     progress_percent: float = Field(description="Progress percentage (0-100)")
@@ -119,12 +120,14 @@ class KPIMetrics(BaseModel):
 
 class RunnerObservation(BaseModel):
     """单次回读。三种时间各自记录，缺项保持空。"""
+    window_id: str | None = None
+    statistical_basis_subframes: int | None = None
     metric: Literal["connection_state", "dl_throughput_mbps", "ul_throughput_mbps", "playback_position_s"]
     value: str | float | bool | None
     unit: str
     source: str
     throughput_scope: Optional[Literal["pcell"]] = Field(None, description="仅在指定小区吞吐量回读有效时记录。")
-    provenance: Literal["server_measured", "simulated", "unverified"]
+    provenance: Literal["server_measured", "diagnostic_measured", "simulated", "unverified"]
     sampled_at: UTCDateTime
     time_s: float = Field(ge=0, allow_inf_nan=False)
     source_frame_time_s: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
@@ -165,6 +168,7 @@ class TestMetrics(BaseModel):
 
 class TestExecution(BaseModel):
     """Test execution instance"""
+    diagnostic_result: Literal["partial"] | None = None
     execution_id: str = Field(description="Unique execution ID")
     mode: TestMode = Field(description="Test mode")
     status: ExecutionStatus = Field(description="Current status")
@@ -217,6 +221,7 @@ class ExecutionControl(BaseModel):
 
 class ExecutionSummary(BaseModel):
     """Execution summary for list view"""
+    diagnostic_result: Literal["partial"] | None = None
     conducted: Optional[Dict[str, Any]] = None
     ota: Optional[Dict[str, Any]] = None
     execution_id: str

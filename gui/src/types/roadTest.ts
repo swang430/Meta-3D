@@ -775,6 +775,7 @@ export interface ScenarioSummary {
 // ===== Execution Types =====
 
 export interface TestExecution {
+  diagnostic_result?: 'partial' | null
   execution_id: string
   mode: TestMode
   status: ExecutionStatus
@@ -789,6 +790,7 @@ export interface TestExecution {
 }
 
 export interface ExecutionSummary {
+  diagnostic_result?: 'partial' | null
   ota?: OtaPreparation | null
   conducted?: Partial<ConductedPreparation> | null
   execution_id: string
@@ -802,6 +804,8 @@ export interface ExecutionSummary {
 }
 
 export interface TestStatus {
+  diagnostic_result?: 'partial' | null
+  instrument_status?: Record<string,string> | null
   conducted_stop_pending: boolean
   execution_id: string
   status: ExecutionStatus
@@ -1034,6 +1038,9 @@ export interface ConductedCalibrationCheck {
 export type SceneEdits = { revision: string; changes: Partial<RoadTestScenario> }
 
 export interface ConductedTestSettings {
+  source_execution_id?: string | null
+  lte_rs_epre_dbm?: number | null
+  lte_window_subframes?: number | null
   center_frequency_mhz?: number | null
   bandwidth_mhz?: number | null
   band?: string | null
@@ -1043,7 +1050,21 @@ export interface ConductedTestSettings {
   kpi_definitions?: KPIDefinition[] | null
   playback_seconds?: number | null
 }
+export interface CmwLteNetworkSource {
+  execution_id: string
+  test_case_id: string
+  test_case_name: string
+  duplex_mode?: string | null
+  mimo_layers?: number | null
+  lte_dl_earfcn?: number | null
+  lte_transmission_mode?: string | null
+  uldl_configuration?: number | null
+  special_subframe?: number | null
+  rmc_version?: number | null
+  settings: Pick<ConductedTestSettings, 'expected_network'|'band'|'center_frequency_mhz'|'bandwidth_mhz'|'lte_rs_epre_dbm'|'lte_window_subframes'>
+}
 export interface ConductedSelection {
+  diagnostic?: {four_cables_confirmed:boolean;rf1c_confirmed:boolean;power_file?:string|null;estimated_cable_losses_db:(number|null)[]} | null
   device_configuration_key?: string | null
   use_lab_wiring?: true | null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
@@ -1060,11 +1081,14 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  network_source?: CmwLteNetworkSource | null
+  network_source_changes?: Partial<Record<keyof CmwLteNetworkSource['settings'],{original:string|number|null;effective:string|number|null}>> | null
+  idle_cell_configuration_available?: boolean
   pending_checks?: string[]
   operating_frequency_mhz?: number | null
   playback?: { duration_s: number; full_duration_s: number; duration_source: string; source_duration_s?: number | null; project_name?: string; source_frames?: number; start_s?: number; package_sha256?: string; source_kind?: string; response_count?: number; rate_hz?: number; model_settings?: { delay_spread_ns:number; delay_spread_source:string; speed_kmh:number; duration_s:number; seed:number; standard:string; power_reference:string; ray_angles?: { reference:string; normalized_offsets:number[]; cluster_spreads_deg:Record<string,number> } } }
 
-  binding?: { receiver_power_plan?: {reference_frame:number;common_offset_db:number;predictions:{rx:number;physical_rx:number;output_port:number|null;frame:number;target_dut_dbm:number|null;f64_connector_target_dbm:number|null}[]}; execution_mode: 'simulated' | 'real' | null; real_preflight?: { calibration?: ConductedCalibrationCheck } | null } | null
+  binding?: { receiver_power_plan?: {reference_frame:number;common_offset_db:number;predictions:{rx:number;physical_rx:number;output_port:number|null;frame:number;target_dut_dbm:number|null;f64_connector_target_dbm:number|null}[]}; execution_mode: 'simulated' | 'real' | null; real_preflight?: { calibration?: ConductedCalibrationCheck; diagnostic_power?: {applicable:boolean; estimates?:{port:number;output_peak_dbm:number;measured_loss_db:number;estimated_rx_peak_dbm:number}[]} } | null } | null
   scenario_version: string
   scenario_sha256?: string
   scenario_snapshot?: { name: string; traffic?: ConductedTestSettings["traffic"]; network?: NetworkConfig; kpi_definitions?: KPIDefinition[] }
@@ -1080,7 +1104,9 @@ export interface RunnerObservation {
   value: string | number | boolean | null
   unit: string
   source: string
-  provenance: 'server_measured' | 'simulated' | 'unverified'
+  provenance: 'server_measured' | 'diagnostic_measured' | 'simulated' | 'unverified'
+  window_id?: string | null
+  statistical_basis_subframes?: number | null
   sampled_at: string
   source_frame_time_s: number | null
   device_playback_time_s: number | null

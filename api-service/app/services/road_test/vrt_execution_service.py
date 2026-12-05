@@ -61,6 +61,15 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)  # naive UTC for DB consistency
 
 
+def _diagnostic_result(row):
+    if (row.mode == "conducted" and row.status == "stopped"
+            and (row.vrt_conducted_setup or {}).get("diagnostic") is not None
+            and (row.vrt_runtime_status or {}).get("diagnostic_result") == "partial"
+            and (row.hardware_status or {}).get("conducted_stop_confirmed") is True):
+        return "partial"
+    return None
+
+
 # ──────────────────────────────────────────────────────────────────────────
 # Service
 # ──────────────────────────────────────────────────────────────────────────
@@ -262,6 +271,7 @@ class VrtExecutionService:
         expected_status: ExecutionStatus,
         log_message: str,
         progress_percent: Optional[float] = None,
+        partial_diagnostic: bool = False,
     ) -> Optional[TestExecutionORM]:
         """Atomically choose the sole terminal action/archive owner."""
         row = self.get(db, execution_id)
@@ -289,6 +299,8 @@ class VrtExecutionService:
             runtime["twin_running_since"] = None
             values["vrt_runtime_status"] = runtime
 
+        if partial_diagnostic:
+            values["vrt_runtime_status"] = {**(row.vrt_runtime_status or {}), "diagnostic_result":"partial"}
         updated = db.query(TestExecutionORM).filter(
             TestExecutionORM.id == row.id,
             TestExecutionORM.status == expected_status.value,
@@ -316,13 +328,16 @@ class VrtExecutionService:
         execution_id: str,
         *,
         expected_status: ExecutionStatus = ExecutionStatus.RUNNING,
+        partial_diagnostic: bool = False,
     ) -> Optional[TestExecutionORM]:
         return self._terminal_transition(
             db,
             execution_id,
             ExecutionStatus.STOPPED,
             expected_status=expected_status,
-            log_message="Execution stopped",
+            log_message=("最后一次功率核查跨过播放截止，已确认停播并安全停止；保留完整窗口，诊断部分完成。"
+                         if partial_diagnostic else "Execution stopped"),
+            partial_diagnostic=partial_diagnostic,
         )
 
     def complete(
@@ -501,11 +516,12 @@ class VrtExecutionService:
     def record_observation(
         self, db: Session, execution_id: str, *, metric: str, value, driver,
         time_s: float, source_frame_time_s=None, device_playback_time_s=None,
-        sampled_at=None, throughput_readback=None, current_throughput=False,
+        sampled_at=None, throughput_readback=None, current_throughput=False, measurement_window=None,
     ) -> RunnerObservation:
         """运行器在一次回读后调用。time_s 是执行经过时间，缺测传 None。"""
         from app.hal.propsim_f64 import RealPropsimF64Driver
-        from app.hal.uxm_base_station import RealUxmDriver
+        from app.hal.cmw500_base_station import RealCmw500Driver
+        from app.services.road_test.measurement_evidence import station_class, saved_protocol, diagnostic_measurement_setup
         from app.services.instrument_hal_service import get_hal_service, is_mock_driver
 
         row = (
@@ -521,10 +537,22 @@ class VrtExecutionService:
         if metric != "connection_state" and value is not None:
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
                 raise ValueError("吞吐量和播放位置必须是有限的非负数。")
-        expected_driver = RealPropsimF64Driver if metric == "playback_position_s" else RealUxmDriver
         scope = confirmed_throughput_scope(metric, value, throughput_readback, current=current_throughput)
         provenance = "unverified"
         setup = (row.vrt_ota_setup if row.mode == "ota" else row.vrt_conducted_setup) or {}
+        protocol = saved_protocol(setup)
+        expected_driver = RealPropsimF64Driver if metric == "playback_position_s" else station_class(protocol)
+        window_meta = {}
+        if type(driver) is RealCmw500Driver and metric.endswith("_throughput_mbps"):
+            w = measurement_window
+            if (metric != "dl_throughput_mbps" or current_throughput or w is None or w.trust is None
+                    or not w.trust.formally_confirmed or w.trust.simulated or w.metrics is not throughput_readback
+                    or not w.window_id or not w.completed_at or w.trust.request.statistical_basis_subframes is None
+                    or w.trust.request.statistical_basis_subframes != (setup.get("test_settings") or {}).get("lte_window_subframes")):
+                scope = None
+            else:
+                window_meta = dict(window_id=w.window_id, statistical_basis_subframes=w.trust.request.statistical_basis_subframes)
+                sampled_at = w.completed_at
         binding = setup.get("binding") or {}
         mock_only = (setup.get("asset") or {}).get("mock_only") is True or binding.get("mock_only") is True
         simulated_driver = is_mock_driver(driver)
@@ -534,16 +562,19 @@ class VrtExecutionService:
         if (mock_only or simulated_run or simulated_driver
                 or (metric.endswith("_throughput_mbps") and getattr(throughput_readback, "throughput_scope", None) == "simulated")):
             provenance = "simulated"
-        elif calibrated_setup(row.mode, setup) and type(driver) is expected_driver and value is not None:
+        elif type(driver) is expected_driver and value is not None:
             drivers = get_hal_service().drivers
             role = "channelEmulator" if metric == "playback_position_s" else "baseStation"
-            if (real_driver_pair(drivers) and drivers.get(role) is driver
+            if (real_driver_pair(drivers, protocol) and drivers.get(role) is driver
                     and (not metric.endswith("_throughput_mbps") or scope is not None)):
-                provenance = "server_measured"
+                if calibrated_setup(row.mode, setup):
+                    provenance = "server_measured"
+                elif diagnostic_measurement_setup(row.mode, setup) and (metric == "connection_state" or window_meta):
+                    provenance = "diagnostic_measured"
         observation = RunnerObservation(
-            metric=metric, value=value, unit=units[metric], time_s=time_s,
+            metric=metric, value=value, unit=units[metric], time_s=time_s, **window_meta,
             source=type(driver).__name__ if driver is not None else "无设备",
-            provenance=provenance, throughput_scope=scope if provenance == "server_measured" else None, sampled_at=sampled_at or _utcnow(),
+            provenance=provenance, throughput_scope=scope if provenance in ("server_measured", "diagnostic_measured") else None, sampled_at=sampled_at or _utcnow(),
             source_frame_time_s=source_frame_time_s, device_playback_time_s=device_playback_time_s,
         )
         db.add(VrtKpiSample(execution_id=row.id, time_s=time_s,
@@ -623,6 +654,7 @@ class VrtExecutionService:
         if orm.mode == "conducted" and orm.vrt_conducted_setup is not None:
             config["conducted"] = orm.vrt_conducted_setup
         return TestExecutionSchema(
+            diagnostic_result=_diagnostic_result(orm),
             execution_id=str(orm.id),
             mode=TestMode(orm.mode) if orm.mode else TestMode.DIGITAL_TWIN,
             status=ExecutionStatus(orm.status),
@@ -652,7 +684,19 @@ class VrtExecutionService:
             end = orm.completed_at or _utcnow()
             elapsed = (end - orm.started_at).total_seconds()
         hw = orm.hardware_status or {}
+        status_text = hw.get("instrument_status")
+        if ((getattr(orm, "vrt_conducted_setup", None) or {}).get("diagnostic") is not None
+                and hw.get("latest_input_queried_at")):
+            status_text = dict(status_text or {})
+            for p in ("1","2"):
+                v = (hw.get("latest_input_dbm") or {}).get(p)
+                s = (hw.get("output_setting_readback_dbm") or {}).get(p)
+                status_text[f"diagnosticInput{p}"] = f"F64 IN{p} 最近功率：" + (
+                    f"{v:g} dBm（采样时间未确认）" if v is not None else "未取得")
+                status_text[f"diagnosticOutput{p}"] = f"F64 OUT{p} 平均功率设定回读：" + (
+                    f"{s:g} dBm（不是输出实测峰值）" if s is not None else "未取得")
         return TestStatus(
+            diagnostic_result=_diagnostic_result(orm),
             execution_id=str(orm.id),
             status=ExecutionStatus(orm.status),
             progress_percent=runtime.get("progress_percent", 0.0),
@@ -666,7 +710,7 @@ class VrtExecutionService:
             current_position=runtime.get("current_position"),
             conducted_stop_pending=orm.mode == TestMode.CONDUCTED.value and "conducted_shutdown_ports" in hw,
             instruments_connected=hw.get("instruments_connected"),
-            instrument_status=hw.get("instrument_status"),
+            instrument_status=status_text,
             last_error=orm.error_message,
             warnings=list(orm.execution_warnings or []),
         )
@@ -726,6 +770,7 @@ class VrtExecutionService:
     def to_summary(orm: TestExecutionORM, scenario_name: str) -> ExecutionSummary:
         runtime = orm.vrt_runtime_status or {}
         return ExecutionSummary(
+            diagnostic_result=_diagnostic_result(orm),
             conducted=orm.vrt_conducted_setup if orm.mode == "conducted" else None,
             ota=orm.vrt_ota_setup if orm.mode == "ota" else None,
             execution_id=str(orm.id),

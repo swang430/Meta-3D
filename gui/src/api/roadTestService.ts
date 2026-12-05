@@ -11,6 +11,7 @@ import type {
   ConductedSelection,
   ConductedCalibrationRecord,
   ConductedPreparation,
+  CmwLteNetworkSource,
   RunnerObservation,
   TwinTimeline,
   RoadTestScenario,
@@ -214,6 +215,10 @@ export async function fetchConductedCalibrations() {
   return (await apiClient.get<ConductedCalibrationRecord[]>(`${BASE_URL}/conducted/calibrations`)).data
 }
 
+export async function fetchCmwLteNetworkSources() {
+  return (await apiClient.get<CmwLteNetworkSource[]>(`${BASE_URL}/cmw-lte-network-sources`)).data
+}
+
 export async function fetchConductedCalibration(id: string) {
   return (await apiClient.get<ConductedCalibrationRecord & { evidence_b64: string; readings_b64: string }>(
     `${BASE_URL}/conducted/calibrations/${encodeURIComponent(id)}`)).data
@@ -229,6 +234,11 @@ export async function prepareConducted(selection: ConductedSelection) {
 
 export async function saveConducted(selection: ConductedSelection) {
   return (await apiClient.post<TestExecution>(`${BASE_URL}/conducted/executions`, selection)).data
+}
+
+export async function configureIdleConductedCell(selection: ConductedSelection) {
+  return (await apiClient.post<{center_frequency_hz:number;bandwidth_mhz:number;lte_rs_epre_dbm:number;cell_off:true}>(
+    `${BASE_URL}/conducted/configure-idle-cell`, selection)).data
 }
 
 export async function fetchExecutionObservations(id: string) {

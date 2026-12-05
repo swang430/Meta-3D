@@ -3202,6 +3202,35 @@ class RealCmw500Driver(BaseStationDriver):
             logger.error(f"[CMW500] set_downlink_power failed: {e}")
             return False
 
+    @property
+    def conducted_cell(self):
+        return f"LTE:SIGN{self._sign_channel}:PCC"
+
+    async def read_lte_conducted_working_point(self):
+        """现场 B41：实时查询 PCC 频段、下行信道号、带宽和 RS-EPRE，不读上次配置缓存。
+
+        复用 set_cell_config 的同一套查询；CMW LTE UE User Manual 1173.9628.02-41，
+        §2.6.12.1 p.680（PCC 带宽），p.656（RS EPRE）；命令出处见 CMW500_LTE_COMMANDS。
+        第三项是参考信号设置，绝不是 UXM 整带宽功率。
+        """
+        from app.hal.lte_earfcn import lte_dl_earfcn_to_frequency_mhz
+        def read(cmd):
+            return self._query(self._fmt(cmd) + "?").strip().upper()
+        if (read(CmwScpiCommands.CELL_BAND) not in ("OB41", "B41")
+                or read(CmwScpiCommands.CELL_DUPLEX) != "TDD"
+                or read(CmwScpiCommands.MIMO_MODE) != "TWO"):
+            return None
+        frequency = lte_dl_earfcn_to_frequency_mhz("B41", int(read(CmwScpiCommands.CELL_DL_FREQ)))
+        bandwidth = {token: mhz for mhz, token in self.bandwidth_token_by_mhz.items()}.get(read(CmwScpiCommands.CELL_DL_BW))
+        reference = await self.read_configured_downlink_power_dbm()
+        return (round(frequency * 1e6), bandwidth, reference) if bandwidth and reference is not None else None
+
+    async def start_conducted_signaling(self, cancelled):
+        if cancelled.is_set():
+            return False
+        receipt = await self.attach()
+        return not cancelled.is_set() and not receipt.simulated and receipt.formally_confirmed
+
     async def read_configured_downlink_power_dbm(self) -> Optional[float]:
         """Read the current configured LTE PCC RS-EPRE without changing state.
 

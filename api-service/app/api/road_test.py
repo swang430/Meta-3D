@@ -80,6 +80,14 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/road-test", tags=["Virtual Road Test"])
 
+from app.services.road_test.cmw_network_source import CmwNetworkSource, sources
+
+
+@router.get("/cmw-lte-network-sources", response_model=list[CmwNetworkSource])
+def cmw_lte_network_sources(db: Session = Depends(get_db)):
+    """查看已完成、留有真实接入和独立下行吞吐窗口的 CMW500 LTE 用例执行。"""
+    return sources(db)
+
 
 # ──────────────────────────────────────────────────────────────────────────
 # Custom scenarios are persisted as TestCase rows with test_type='VirtualRoadTest'.
@@ -528,7 +536,7 @@ async def validate_topology(topology_id: str, db: Session = Depends(get_db)):
 
     # Check connection validity
     for conn in topology.connections:
-        if conn.cable_length_m > 10:
+        if conn.cable_length_m is not None and conn.cable_length_m > 10:
             warnings.append(f"Long cable ({conn.cable_length_m}m) may introduce significant loss")
 
     # Persist validation outcome back to the topology row
@@ -542,7 +550,8 @@ async def validate_topology(topology_id: str, db: Session = Depends(get_db)):
         warnings=warnings,
         details={
             "total_connections": len(topology.connections),
-            "total_loss_db": sum(conn.loss_db for conn in topology.connections),
+            "total_loss_db": (sum(conn.loss_db for conn in topology.connections)
+                              if all(conn.loss_db is not None for conn in topology.connections) else None),
         },
     )
 
@@ -909,6 +918,8 @@ async def archive_execution_report(execution_id: str, db: Session = Depends(get_
     row = vrt_execution_service.get(db, execution_id)
     if row is None:
         raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
+    if (row.vrt_conducted_setup or {}).get("diagnostic") is not None:
+        raise HTTPException(409, "真机诊断不归档为正式报告；原始读数保留在执行记录中。")
     if row.status not in {
         ExecutionStatus.COMPLETED.value,
         ExecutionStatus.STOPPED.value,
@@ -1148,6 +1159,9 @@ async def _generate_execution_report(execution_id: str, db: Session) -> Executio
         row = vrt_execution_service.get(db, execution_id)
         if row is None:
             raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
+
+        if (row.vrt_conducted_setup or {}).get("diagnostic") is not None:
+            raise HTTPException(409, "本次为真机传导诊断，仅保留执行和读数，不出具正式报告。")
 
         execution = vrt_execution_service.to_test_execution(row)
 
@@ -1543,7 +1557,7 @@ async def get_capabilities():
 
     drivers = get_hal_service().drivers
     simulated = all(is_mock_driver(drivers.get(key)) for key in ("baseStation", "channelEmulator"))
-    real = real_driver_pair(drivers)
+    real = real_driver_pair(drivers) or real_driver_pair(drivers, "LTE")
     return {
         "digital_twin": {
             "available": True,
@@ -1557,7 +1571,7 @@ async def get_capabilities():
             "real_available": real,
             "requires_preparation": True,
             "max_bandwidth_mhz": None,
-            "max_mimo_order": "4x2",
+            "max_mimo_order": "2x2" if real_driver_pair(drivers, "LTE") else "4x2",
             "requires_topology": True
         },
         "ota": {

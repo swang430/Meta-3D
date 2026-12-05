@@ -2,18 +2,42 @@
 import math
 
 from app.hal.base_station import ThroughputMetrics
+from app.hal.cmw500_base_station import RealCmw500Driver
 from app.hal.propsim_f64 import RealPropsimF64Driver
 from app.hal.uxm_base_station import RealUxmDriver
 from app.schemas.road_test.execution import KPISummary
 
 
-def real_driver_pair(drivers):
-    return (type(drivers.get("baseStation")) is RealUxmDriver
+def station_class(protocol):
+    return {"LTE": RealCmw500Driver, "5G_NR": RealUxmDriver}.get(protocol)
+
+
+def saved_protocol(setup):
+    from .run_settings import network_overrides
+    setup = setup or {}
+    preset = (setup.get("scenario_snapshot") or {}).get("network") or {}
+    return network_overrides(setup.get("test_settings") or {}, preset).get("type", preset.get("type", "5G_NR"))
+
+
+def diagnostic_measurement_setup(mode, setup):
+    if not isinstance(setup, dict):
+        return False
+    settings = setup.get("test_settings") or {}
+    binding = (setup or {}).get("binding") or {}
+    return (mode == "conducted" and setup.get("ready") is True and setup.get("diagnostic") is not None
+            and binding.get("execution_mode") == "real" and not binding.get("mock_only")
+            and not (setup.get("asset") or {}).get("mock_only") and saved_protocol(setup) == "LTE"
+            and ((binding.get("real_preflight") or {}).get("diagnostic_power") or {}).get("applicable") is True
+            and (settings.get("traffic") or {}).get("type") == "cmw_dl_throughput")
+
+
+def real_driver_pair(drivers, protocol="5G_NR"):
+    return (type(drivers.get("baseStation")) is station_class(protocol)
             and type(drivers.get("channelEmulator")) is RealPropsimF64Driver)
 
 
 def calibrated_setup(mode, setup):
-    if mode != "conducted" or not isinstance(setup, dict) or setup.get("ready") is not True:
+    if mode != "conducted" or not isinstance(setup, dict) or setup.get("ready") is not True or setup.get("diagnostic") is not None:
         return False
     binding = setup.get("binding")
     asset = setup.get("asset")
@@ -44,13 +68,17 @@ def measured_item(item):
     if item.get("provenance") != "server_measured":
         return False
     if metric == "connection_state":
-        return item.get("source") == RealUxmDriver.__name__ and isinstance(value, bool)
+        return item.get("source") in (RealUxmDriver.__name__, RealCmw500Driver.__name__) and isinstance(value, bool)
     if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
         return False
     if metric == "playback_position_s":
         return item.get("unit") == "s" and item.get("source") == RealPropsimF64Driver.__name__
     return (metric in ("dl_throughput_mbps", "ul_throughput_mbps") and item.get("unit") == "Mbps"
-            and item.get("source") == RealUxmDriver.__name__ and item.get("throughput_scope") == ThroughputMetrics.SCOPE_PCELL)
+            and (item.get("source") == RealUxmDriver.__name__ or
+                 (metric == "dl_throughput_mbps" and item.get("source") == RealCmw500Driver.__name__
+                  and isinstance(item.get("window_id"), str) and bool(item["window_id"])
+                  and type(item.get("statistical_basis_subframes")) is int and item["statistical_basis_subframes"] > 0))
+            and item.get("throughput_scope") == ThroughputMetrics.SCOPE_PCELL)
 
 
 def throughput_summary(observations):
