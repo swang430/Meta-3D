@@ -33,7 +33,7 @@ export function ConductedWiring({scenarioId,assetId,sha256,labId}:Props) {
   const busy=wiring.isPending || validate.isPending
   function clear() { wiring.reset(); validate.reset() }
   return <Stack gap="xs">
-    <Button variant="subtle" onClick={()=>setExpanded(!expanded)}>{expanded?'收起接线登记':'核对并登记传导接线'}</Button>
+    <Button variant="subtle" onClick={()=>setExpanded(!expanded)}>{expanded?'收起接线登记':labId?'核对并登记传导接线':'正式测试：登记此工程的传导接线'}</Button>
     {expanded && <>
       {!labId && <Select label="登记接线的实验室" value={lab} disabled={busy} data={(options.data?.labs||[]).map(v=>({value:v.id,label:v.name}))} onChange={v=>{setLab(v);clear()}}/>}
       <Select label="登记用接线方案" value={topology} disabled={busy} data={(options.data?.topologies||[]).map(v=>({value:v.id,label:v.name+' · '+v.id.slice(0,8)}))} onChange={v=>{setTopology(v);clear()}}/>
@@ -43,7 +43,7 @@ export function ConductedWiring({scenarioId,assetId,sha256,labId}:Props) {
       {wiring.data && <>
         <Table><Table.Thead><Table.Tr>{['基站发射口','仿真器输入','仿真器输出','车载接收口'].map(k=><Table.Th key={k}>{k}</Table.Th>)}</Table.Tr></Table.Thead>
         <Table.Tbody>{wiring.data.port_mapping.map(r=><Table.Tr key={r.tx+'-'+r.rx}>{[r.tx,r.input_port,r.output_port,r.rx].map((v,i)=><Table.Td key={i}>{v}</Table.Td>)}</Table.Tr>)}</Table.Tbody></Table>
-        <Text>共 {wiring.data.port_mapping.length} 条通路。{labId ? "请核对这套实验室接线。换场景或工程时可以复用。" : "请逐路核对所选设备工程的端口分配。现场接线和校准在真机启动前另行核对。"}</Text>
+        <Text>共 {wiring.data.port_mapping.length} 条通路。{labId ? "请核对这套实验室接线。换场景或工程时可以复用。" : "这是正式测试的接线登记。传导诊断直接使用所选射频拓扑，不需要为每次测试登记接线。"}</Text>
         {wiring.data.registered ? <Text>{labId ? "实验室接线已保存。" : "该场景、工程文件和接线方案的登记已保存。"}</Text> :
           <Button disabled={busy} onClick={()=>wiring.mutate(wiring.data!.preview)}>{labId ? "确认并保存实验室接线" : "确认接线与工程一致并登记"}</Button>}
       </>}

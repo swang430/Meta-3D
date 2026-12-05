@@ -51,6 +51,9 @@ def main():
                 card = page.locator(".mantine-Card-root").filter(has_text="Highway High Speed")
                 card.get_by_role("button",name="准备测试",exact=True).click()
                 page.get_by_role("button",name="传导测试",exact=True).click()
+                select(page,page,"测试信道",re.compile("未登记的正式四发两收工程"))
+                page.get_by_text("正式测试：登记此工程的传导接线",exact=True).click(timeout=6000)
+                expect(page.get_by_role("textbox",name="登记用接线方案")).to_be_visible()
                 select(page,page,"测试信道",re.compile("回归传导模拟清单"))
                 page.get_by_role("button",name="用此信道准备测试").click()
                 dialog = page.get_by_role("dialog",name="传导测试准备与执行")
@@ -97,6 +100,8 @@ if __name__=="__main__":
         from app.services.instrument_hal_service import get_hal_service, is_mock_driver
 
         def seed_isolated(db):
+            from app.models.channel_asset import ChannelAsset
+            from tests.test_smu_project_inventory import _OLD_SCD
             assert os.environ["USE_MOCK_INSTRUMENTS"]=="true"
             assert run_bootstrap_on_startup(SessionLocal)
             categories=db.query(InstrumentCategory).all()
@@ -105,6 +110,12 @@ if __name__=="__main__":
                 category.driver_mode="mock"
             db.commit()
             seed_source(db)
+            db.add(ChannelAsset(name="未登记的正式四发两收工程",source_type="vendor_file",
+                allowed_targets=["vendor_file"],associated_file_path="formal.smu",center_frequency_hz=3600000000,
+                payload={"scd_config":dict(_OLD_SCD,mimo="4x2"),"smu_project_truth":{
+                    "schema_version":1,"primary_group":0,"sha256":"ab"*32,"size_bytes":17,
+                    "instrument_path":"formal.smu","center_frequencies_hz":{"0":3600000000}}}))
+            db.commit()
 
         previous_lifespan=app.router.lifespan_context
         @asynccontextmanager
