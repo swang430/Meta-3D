@@ -1,4 +1,5 @@
 import { RoadRunSummary } from './RoadRunSummary'
+import { CmwSourceSummary } from './CmwLteNetworkImport'
 import { Stack, Table, Text } from '@mantine/core'
 import { CalibrationDetails } from './ConductedCalibration'
 import type { ConductedPreparation } from '../../types/roadTest'
@@ -13,6 +14,7 @@ export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation })
     <Text>场景版本 {snapshot.scenario_version || '未知'} · 实验室 {snapshot.lab_name || '尚未选择'}</Text>
     {snapshot.playback && <Text>{snapshot.playback.source_kind!=='standard_cdl_conducted' && '源轨迹时长 '+(snapshot.playback.source_duration_s == null ? '未核验' : snapshot.playback.source_duration_s+' 秒')+' · '}本次播放从起点开始，共 {snapshot.playback.duration_s} 秒（整段依据为{snapshot.playback.duration_source}）。</Text>}
     <RoadRunSummary snapshot={snapshot} />
+    <CmwSourceSummary snapshot={snapshot} />
     {snapshot.scenario_sha256 && <Text size="sm" style={{ overflowWrap: 'anywhere' }}>场景内容摘要（SHA-256） {snapshot.scenario_sha256}</Text>}
     {snapshot.asset && <Text style={{ overflowWrap: 'anywhere' }}>{snapshot.asset.mock_only ? '八路模拟输入清单' : '工程'} {snapshot.asset.name} {snapshot.asset.instrument_path}<br/>文件摘要（SHA-256） {snapshot.asset.sha256}</Text>}
     {Array.isArray(snapshot.port_mapping) && snapshot.port_mapping.length > 0 && <Table><Table.Thead><Table.Tr>

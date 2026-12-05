@@ -17,6 +17,7 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
     {value:'bler',label:'误块率',unit:'%'}, {value:'rsrp',label:'参考信号接收功率',unit:'dBm'},
     {value:'sinr',label:'信号与干扰加噪声比',unit:'dB'}, {value:'handover_success_rate',label:'切换成功率',unit:'%'}]
   const selected = metrics.find(item=>item.value === metric)
+  const cmw = settings?.traffic.type === 'cmw_dl_throughput'
   const update = onChange
   return <Stack gap="xs">
     <Checkbox label="调整本次网络、终端、业务和指标" checked={!!settings} onChange={e => {
@@ -42,15 +43,17 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
       </>}
       <TextInput label="终端协议配置（仅记录）" maxLength={120} placeholder={preset?.network?.terminal_protocol} value={settings.terminal_protocol ?? ''}
         onChange={e=>update({...settings,terminal_protocol:e.currentTarget.value || null})}/>
+      {cmw ? <Text>本次测量：CMW500 仪表下行吞吐（Mbps）；不发起 FTP 文件传输。取消本次设置可恢复场景业务。</Text> : <>
       <Select label="业务类型" value={settings.traffic.type}
         data={trafficOptions}
         onChange={type=>type && update({...settings, traffic:{...settings.traffic,type}})}/>
       <NumberInput label="业务目标速率（Mbps）" min={0} value={settings.traffic.data_rate_mbps ?? ''}
         onChange={v=>update({...settings,traffic:{...settings.traffic,data_rate_mbps:typeof v === 'number'?v:null}})}/>
+      </>}
       {(settings.kpi_definitions ?? []).map((item,index)=><NumberInput key={index}
         label={`指标 ${item.kpi_type} 的目标（${item.unit}）`} value={item.target_value}
         onChange={v=>typeof v === 'number' && update({...settings,kpi_definitions:settings.kpi_definitions?.map((k,i)=>i===index?{...k,target_value:v}:k)})}/>)}
-      <Group align="end">
+      {!cmw && <Group align="end">
         <Select label="新增指标" clearable data={metrics.filter(item=>!settings.kpi_definitions?.some(k=>k.kpi_type===item.value))}
           value={metric} onChange={v=>{setMetric(v);setTarget('')}}/>
         {selected && <NumberInput label={'目标值（'+selected.unit+'）'} value={target} onChange={setTarget}/>}
@@ -59,7 +62,7 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
           update({...settings,kpi_definitions:[...(settings.kpi_definitions ?? []),{kpi_type:selected.value,target_value:target,unit:selected.unit}]})
           setMetric(null);setTarget('')
         }}>添加指标</Button>
-      </Group>
+      </Group>}
       {(mockOnly || settings.playback_seconds != null) && <NumberInput label="从起点开始模拟播放的秒数（留空播完整段）" min={0}
         error={settings.playback_seconds != null && settings.playback_seconds <= 0 ? '播放秒数必须大于零。' : undefined}
         value={settings.playback_seconds ?? ''} onChange={v=>update({...settings,playback_seconds:typeof v==='number'?v:null})}/>}

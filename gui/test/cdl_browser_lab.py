@@ -7,7 +7,7 @@ from pathlib import Path
 import uvicorn
 
 
-def main():
+def main(seed_history=None):
     directory = Path(sys.argv[1]).resolve()
     database = directory / "lab.sqlite"
     if database.exists() or os.environ["DATABASE_URL"] != "sqlite:///" + str(database):
@@ -26,6 +26,8 @@ def main():
     init_db()
     channel_engine_client.HARDWARE_ARTIFACTS_DIR = str(directory / "waveforms")
     with SessionLocal() as db:
+        if seed_history is not None:
+            seed_history(db)
         chamber = ChamberConfiguration(name="模拟暗室", chamber_type="type_c", chamber_radius_m=4,
             num_probes=8, num_polarizations=1, probe_distribution="ring", quiet_zone_diameter_m=2,
             ce_num_ota_ports=8, freq_min_mhz=3000, freq_max_mhz=4000)

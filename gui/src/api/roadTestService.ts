@@ -11,6 +11,7 @@ import type {
   ConductedSelection,
   ConductedCalibrationRecord,
   ConductedPreparation,
+  CmwLteNetworkSource,
   RunnerObservation,
   TwinTimeline,
   RoadTestScenario,
@@ -212,6 +213,10 @@ export async function fetchConductedOptions() {
 
 export async function fetchConductedCalibrations() {
   return (await apiClient.get<ConductedCalibrationRecord[]>(`${BASE_URL}/conducted/calibrations`)).data
+}
+
+export async function fetchCmwLteNetworkSources() {
+  return (await apiClient.get<CmwLteNetworkSource[]>(`${BASE_URL}/cmw-lte-network-sources`)).data
 }
 
 export async function fetchConductedCalibration(id: string) {

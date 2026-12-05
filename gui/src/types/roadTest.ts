@@ -1035,6 +1035,7 @@ export interface ConductedCalibrationCheck {
 export type SceneEdits = { revision: string; changes: Partial<RoadTestScenario> }
 
 export interface ConductedTestSettings {
+  source_execution_id?: string | null
   lte_rs_epre_dbm?: number | null
   lte_window_subframes?: number | null
   center_frequency_mhz?: number | null
@@ -1045,6 +1046,19 @@ export interface ConductedTestSettings {
   traffic: { type: string; direction: 'DL' | 'UL' | 'BOTH'; data_rate_mbps?: number | null }
   kpi_definitions?: KPIDefinition[] | null
   playback_seconds?: number | null
+}
+export interface CmwLteNetworkSource {
+  execution_id: string
+  test_case_id: string
+  test_case_name: string
+  duplex_mode?: string | null
+  mimo_layers?: number | null
+  lte_dl_earfcn?: number | null
+  lte_transmission_mode?: string | null
+  uldl_configuration?: number | null
+  special_subframe?: number | null
+  rmc_version?: number | null
+  settings: Pick<ConductedTestSettings, 'expected_network'|'band'|'center_frequency_mhz'|'bandwidth_mhz'|'lte_rs_epre_dbm'|'lte_window_subframes'>
 }
 export interface ConductedSelection {
   diagnostic?: {four_cables_confirmed:boolean;rf1c_confirmed:boolean;power_file?:string|null;estimated_cable_losses_db:(number|null)[]} | null
@@ -1064,6 +1078,8 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  network_source?: CmwLteNetworkSource | null
+  network_source_changes?: Partial<Record<keyof CmwLteNetworkSource['settings'],{original:string|number|null;effective:string|number|null}>> | null
   idle_cell_configuration_available?: boolean
   pending_checks?: string[]
   operating_frequency_mhz?: number | null
@@ -1085,7 +1101,9 @@ export interface RunnerObservation {
   value: string | number | boolean | null
   unit: string
   source: string
-  provenance: 'server_measured' | 'simulated' | 'unverified'
+  provenance: 'server_measured' | 'diagnostic_measured' | 'simulated' | 'unverified'
+  window_id?: string | null
+  statistical_basis_subframes?: number | null
   sampled_at: string
   source_frame_time_s: number | null
   device_playback_time_s: number | null

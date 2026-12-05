@@ -9,6 +9,7 @@ import {
 } from '../../api/roadTestService'
 import { TrialSceneSettings } from './ScenarioEditorDialog'
 import { ConductedBusinessSettings } from './ConductedBusinessSettings'
+import { CmwLteNetworkImport } from './CmwLteNetworkImport'
 import { ConductedCalibration } from './ConductedCalibration'
 import { ConductedNoisePreview } from './ConductedNoisePreview'
 import { ConductedSetup } from './ConductedSetup'
@@ -101,6 +102,8 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         setSelection(previous=>({...previous,scene_edits}))
       }}/>}
       <Text fw={600}>本次网络、终端和业务</Text>
+      {!id && <CmwLteNetworkImport settings={selection.test_settings}
+        onApply={test_settings=>setSelection(prev=>({...prev,test_settings,diagnostic:null}))}/>}
       {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
       <Text fw={600}>启动检查 · 设备、工程和校准</Text>
@@ -112,7 +115,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         disabled={!!id || save.isPending || !!selection.device_configuration_key || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => setSelection(previous => ({ ...previous, [field]: value, diagnostic:null, ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
-      {!id && mode === "real" && snapshot?.scenario_snapshot?.network?.type === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
+      {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
           {four_cables_confirmed:false,rf1c_confirmed:false,estimated_cable_losses_db:[null,null,null,null]}:null})}/>}
       {diagnostic && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
