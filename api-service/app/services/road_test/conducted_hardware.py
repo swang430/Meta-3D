@@ -83,7 +83,7 @@ def _output_limits(calibration):
     return limits
 
 
-async def _verify_output_settings(channel, calibration, ports, initial=None):
+async def _verify_output_settings(channel, calibration, ports, initial=None, check_time=None):
     if calibration.get("method") == "direct_peak_bounds":
         limits = _output_limits(calibration)
         if set(ports) != set(limits):
@@ -91,6 +91,8 @@ async def _verify_output_settings(channel, calibration, ports, initial=None):
         current = {}
         reference = {p["output_port"]:p.get("verified_measurement_setting_dbm") for p in calibration["ports"]}
         for port in sorted(limits):
+            if check_time:
+                check_time()
             setting = await channel.read_conducted_output_setting(port)
             if type(setting) not in (int, float) or not math.isfinite(setting) or setting > limits[port]:
                 raise RuntimeError(f"输出口 {port} 设置无有效回读或超过登记的输出峰值。")
@@ -112,6 +114,8 @@ async def _verify_output_settings(channel, calibration, ports, initial=None):
     if set(settings) != set(ports):
         raise RuntimeError("输出功率设置的校准记录与物理接线不一致。")
     for port in sorted(settings):
+        if check_time:
+            check_time()
         configured = await channel.read_conducted_output_setting(port)
         if configured != settings[port]:
             raise RuntimeError(f"输出口 {port} 的平均功率设置无法确认或与校准时不一致。")
@@ -183,6 +187,10 @@ async def _write_idle_b41(station, scope, mac_profile, station_binding):
 async def recent_diagnostic_inputs(channel):
     # get_metrics 使用 User Reference §20.4.4.36 的最近结果。采样时间未知，绝不作保护峰值。
     metrics = (await channel.get_metrics()).metrics
+    if isinstance(metrics, dict) and metrics.get("simulation_state") not in (None, "RUNNING"):
+        # 综合监测逐口读取，没有单独的状态采样时刻；不能用之后的截止时间
+        # 把这里已经观察到的停播解释为在截止时才发生。
+        raise RuntimeError("运行功率监测已读到工程不在播放，无法确认停播时刻。")
     actual = (isinstance(metrics, dict) and metrics.get("simulation_state") == "RUNNING"
               and metrics.get("topology_source") == "readback" and
               sorted(metrics.get("active_input_ports") or []) == [1, 2])
@@ -194,9 +202,11 @@ async def recent_diagnostic_inputs(channel):
     return result
 
 
-async def check_running_power(station, channel, calibration, initial=None):
+async def check_running_power(station, channel, calibration, initial=None, *, check_time=None):
     """最近的输出平均值超过校准时的峰值即中止；低于它不能重新证明峰值安全。"""
     scope = calibration["scope"]
+    if check_time:
+        check_time()
     await _verify_station_point(station, scope)
     # User Reference §20.4.4.6：同一输入口的平均电平 dBm 和峰均比 dB。
     # 两者相加为这次测量窗口内的峰值估计，仍按现场校准的不确定度预留余量。
@@ -212,6 +222,8 @@ async def check_running_power(station, channel, calibration, initial=None):
         raise RuntimeError("校准记录未覆盖本次工程的全部物理输入口。")
     peaks = {}
     for port, limit in input_limits.items():
+        if check_time:
+            check_time()
         measurement = await channel.measure_input(port, measurement_time_s=0.5)
         if measurement is None:
             raise RuntimeError(f"输入口 {port} 的运行电平无法测量。")
@@ -225,12 +237,15 @@ async def check_running_power(station, channel, calibration, initial=None):
     if calibration.get("method") == "direct_peak_bounds":
         if initial is None:
             raise RuntimeError("启动前未冻结两路输出设定回读。")
-        extra["output_setting_readback_dbm"] = await _verify_output_settings(channel, calibration, limits, initial)
+        extra["output_setting_readback_dbm"] = await _verify_output_settings(channel, calibration, limits, initial, check_time)
     else:
-        await _verify_output_settings(channel, calibration, limits)
+        await _verify_output_settings(channel, calibration, limits, check_time=check_time)
     readings = {}
     for port, limit in limits.items():
-        value = await channel.read_running_output_average_dbm(port)
+        if check_time:
+            check_time()
+        value = (await channel.read_running_output_average_dbm(port, distinguish_stopped=True) if check_time
+                 else await channel.read_running_output_average_dbm(port))
         if value is None or not math.isfinite(value) or value > limit:
             raise RuntimeError(f"输出口 {port} 的运行平均功率缺测或超过现场校准的输出电平。")
         readings[str(port)] = value

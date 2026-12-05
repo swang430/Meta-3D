@@ -56,6 +56,7 @@ class TestCapabilities(BaseModel):
 
 class TestStatus(BaseModel):
     """Test execution status"""
+    diagnostic_result: Literal["partial"] | None = None
     execution_id: str = Field(description="Execution ID")
     status: ExecutionStatus = Field(description="Current status")
     progress_percent: float = Field(description="Progress percentage (0-100)")
@@ -167,6 +168,7 @@ class TestMetrics(BaseModel):
 
 class TestExecution(BaseModel):
     """Test execution instance"""
+    diagnostic_result: Literal["partial"] | None = None
     execution_id: str = Field(description="Unique execution ID")
     mode: TestMode = Field(description="Test mode")
     status: ExecutionStatus = Field(description="Current status")
@@ -219,6 +221,7 @@ class ExecutionControl(BaseModel):
 
 class ExecutionSummary(BaseModel):
     """Execution summary for list view"""
+    diagnostic_result: Literal["partial"] | None = None
     conducted: Optional[Dict[str, Any]] = None
     ota: Optional[Dict[str, Any]] = None
     execution_id: str

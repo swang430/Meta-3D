@@ -376,12 +376,16 @@ async def test_working_point_reads_integrated_power_from_controlled_cell_only(ac
 
 @pytest.mark.asyncio
 async def test_stopped_emulator_does_not_read_retained_power():
-    from app.hal.propsim_f64 import RealPropsimF64Driver
+    from app.hal.propsim_f64 import RealPropsimF64Driver, F64PlaybackStopped
     driver = object.__new__(RealPropsimF64Driver)
     driver._scpi_lock = asyncio.Lock()
     driver._query_simulation_state = AsyncMock(return_value="STOPPED")
     driver._query_with_retry = AsyncMock()
     assert await driver.read_running_output_average_dbm(2) is None
+    with pytest.raises(F64PlaybackStopped):
+        await driver.read_running_output_average_dbm(2, distinguish_stopped=True)
+    driver._query_simulation_state.return_value = None
+    assert await driver.read_running_output_average_dbm(2, distinguish_stopped=True) is None
     driver._query_with_retry.assert_not_awaited()
 
 

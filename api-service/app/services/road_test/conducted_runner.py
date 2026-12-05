@@ -20,6 +20,8 @@ from app.services.road_test.conducted_diagnostic import diagnostic_power, check_
 from app.services.road_test.run_settings import instrument_downlink_only
 
 from app.hal.base_station import BaseStationMeasurementWindowRequest, CellState
+from app.hal.propsim_f64 import F64PlaybackStopped
+from app.models.road_test import VrtKpiSample
 from app.services.road_test.measurement_evidence import calibrated_setup, diagnostic_measurement_setup, real_driver_pair, saved_protocol, station_class
 from app.services.road_test.conducted_hardware import PlaybackStopRequested, hardware_playback, check_running_power, recent_diagnostic_inputs, _shutdown
 from app.services.smu_project_inventory import verify_channel_asset_smu_project_bytes
@@ -46,6 +48,20 @@ _active: dict[str, Playback] = {}
 
 class PlaybackDeadlineReached(RuntimeError):
     """道路播放期限已到；未完成的统计窗口不能进入结果。"""
+
+
+def _has_saved_diagnostic_window(db, row, seen):
+    sample = VrtKpiSample.observation
+    if not seen:
+        return False
+    window = db.query(sample["window_id"].as_string()).filter(
+        VrtKpiSample.execution_id == row.id,
+        sample["provenance"].as_string() == "diagnostic_measured",
+        sample["metric"].as_string() == "dl_throughput_mbps",
+        sample["throughput_scope"].as_string() == "pcell",
+        sample["value"].as_float().is_not(None),
+    ).order_by(VrtKpiSample.time_s.desc()).first()
+    return window is not None and window[0] in seen
 
 
 def _mock_only(hal):
@@ -312,6 +328,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
         with Session(bind) as db:
             try:
                 async with AsyncExitStack() as resources:
+                    partial = False
                     lte_run = physical and saved_protocol(snapshot) == "LTE"
                     if lte_run:
                         traffic = (snapshot.get("test_settings") or {}).get("traffic") or {}
@@ -384,6 +401,9 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                         if physical and snapshot.get("diagnostic") is not None:
                             initial_settings, start = initial_settings
                         seen_windows = set()
+                        def check_power_time():
+                            if clock.time() >= start + duration:
+                                raise PlaybackDeadlineReached("运行功率核查跨过播放截止。")
                         while not run.stop.is_set():
                             if lte_run and clock.time() >= start + duration:
                                 break
@@ -396,18 +416,32 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                         "latest_input_dbm":latest, "latest_input_sample_time_known":False,
                                         "latest_input_queried_at":datetime.now(timezone.utc).isoformat()}
                                     db.commit()  # 之后的峰值检查即使停机，也保留观察，不能用它替代检查。
-                                if lte_run and clock.time() >= start + duration:
+                                args = (initial_settings,) if diagnostic and diagnostic.get("method") == "direct_peak_bounds" else ()
+                                try:
+                                    power = await check_running_power(station, channel, calibration, *args,
+                                        **({"check_time":check_power_time} if lte_run else {}))
+                                    if lte_run:
+                                        check_power_time()
+                                except (PlaybackDeadlineReached, F64PlaybackStopped) as boundary:
+                                    if not lte_run or clock.time() < start + duration:
+                                        raise
+                                    if run.stop.is_set():
+                                        break
+                                    # 只认明确 STOPPED。缺测、超限、通信错误从不走此分支。
+                                    if (not isinstance(boundary, F64PlaybackStopped)
+                                            and await channel.read_playback_state() != "STOPPED"):
+                                        raise RuntimeError("功率核查跨过截止，但未确认信道工程已停播。") from boundary
+                                    if not _has_saved_diagnostic_window(db, row, seen_windows):
+                                        raise RuntimeError("功率核查跨过截止，没有已保存的有效独立诊断窗口。") from boundary
+                                    partial = True
                                     break
-                                power = (await check_running_power(station, channel, calibration, initial_settings)
-                                         if diagnostic and diagnostic.get("method") == "direct_peak_bounds"
-                                         else await check_running_power(station, channel, calibration))
                                 row.hardware_status = {**row.hardware_status, **power,
                                                        "output_average_read_at": datetime.now(timezone.utc).isoformat()}
                                 db.commit()
                                 if lte_run and clock.time() >= start + duration:
                                     break
                                 playing = await channel.read_playback_state() == "RUNNING"
-                                if lte_run and clock.time() >= start + duration:
+                                if lte_run and clock.time() >= start + duration and playing:
                                     break
                             else:
                                 playing = (await channel.get_channel_state()).get("running") is True
@@ -449,9 +483,12 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                             raise RuntimeError("播放结束，没有完成任何独立 LTE 吞吐窗口。")
                     except PlaybackStopRequested:
                         pass  # 设备清理在离开上下文时完成，随后保存停止状态。
-                finish = executions.stop if run.stop.is_set() else executions.complete
+                partial = partial and not run.stop.is_set()
+                if partial and row.hardware_status.get("conducted_stop_confirmed") is not True:
+                    raise RuntimeError("未确认设备安全停止，不能记录为部分完成。")
+                finish = executions.stop if run.stop.is_set() or partial else executions.complete
                 expected = ExecutionStatus.RUNNING if run.ready.done() else ExecutionStatus.INITIALIZING
-                if finish(db, key, expected_status=expected) is None:
+                if finish(db, key, expected_status=expected, **({"partial_diagnostic":True} if partial else {})) is None:
                     raise RuntimeError("停止后执行记录已改变。")
             except (Exception, asyncio.CancelledError) as exc:
                 db.rollback()

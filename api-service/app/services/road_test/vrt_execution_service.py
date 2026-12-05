@@ -61,6 +61,15 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)  # naive UTC for DB consistency
 
 
+def _diagnostic_result(row):
+    if (row.mode == "conducted" and row.status == "stopped"
+            and (row.vrt_conducted_setup or {}).get("diagnostic") is not None
+            and (row.vrt_runtime_status or {}).get("diagnostic_result") == "partial"
+            and (row.hardware_status or {}).get("conducted_stop_confirmed") is True):
+        return "partial"
+    return None
+
+
 # ──────────────────────────────────────────────────────────────────────────
 # Service
 # ──────────────────────────────────────────────────────────────────────────
@@ -262,6 +271,7 @@ class VrtExecutionService:
         expected_status: ExecutionStatus,
         log_message: str,
         progress_percent: Optional[float] = None,
+        partial_diagnostic: bool = False,
     ) -> Optional[TestExecutionORM]:
         """Atomically choose the sole terminal action/archive owner."""
         row = self.get(db, execution_id)
@@ -289,6 +299,8 @@ class VrtExecutionService:
             runtime["twin_running_since"] = None
             values["vrt_runtime_status"] = runtime
 
+        if partial_diagnostic:
+            values["vrt_runtime_status"] = {**(row.vrt_runtime_status or {}), "diagnostic_result":"partial"}
         updated = db.query(TestExecutionORM).filter(
             TestExecutionORM.id == row.id,
             TestExecutionORM.status == expected_status.value,
@@ -316,13 +328,16 @@ class VrtExecutionService:
         execution_id: str,
         *,
         expected_status: ExecutionStatus = ExecutionStatus.RUNNING,
+        partial_diagnostic: bool = False,
     ) -> Optional[TestExecutionORM]:
         return self._terminal_transition(
             db,
             execution_id,
             ExecutionStatus.STOPPED,
             expected_status=expected_status,
-            log_message="Execution stopped",
+            log_message=("最后一次功率核查跨过播放截止，已确认停播并安全停止；保留完整窗口，诊断部分完成。"
+                         if partial_diagnostic else "Execution stopped"),
+            partial_diagnostic=partial_diagnostic,
         )
 
     def complete(
@@ -639,6 +654,7 @@ class VrtExecutionService:
         if orm.mode == "conducted" and orm.vrt_conducted_setup is not None:
             config["conducted"] = orm.vrt_conducted_setup
         return TestExecutionSchema(
+            diagnostic_result=_diagnostic_result(orm),
             execution_id=str(orm.id),
             mode=TestMode(orm.mode) if orm.mode else TestMode.DIGITAL_TWIN,
             status=ExecutionStatus(orm.status),
@@ -680,6 +696,7 @@ class VrtExecutionService:
                 status_text[f"diagnosticOutput{p}"] = f"F64 OUT{p} 平均功率设定回读：" + (
                     f"{s:g} dBm（不是输出实测峰值）" if s is not None else "未取得")
         return TestStatus(
+            diagnostic_result=_diagnostic_result(orm),
             execution_id=str(orm.id),
             status=ExecutionStatus(orm.status),
             progress_percent=runtime.get("progress_percent", 0.0),
@@ -753,6 +770,7 @@ class VrtExecutionService:
     def to_summary(orm: TestExecutionORM, scenario_name: str) -> ExecutionSummary:
         runtime = orm.vrt_runtime_status or {}
         return ExecutionSummary(
+            diagnostic_result=_diagnostic_result(orm),
             conducted=orm.vrt_conducted_setup if orm.mode == "conducted" else None,
             ota=orm.vrt_ota_setup if orm.mode == "ota" else None,
             execution_id=str(orm.id),
