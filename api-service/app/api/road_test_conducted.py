@@ -511,11 +511,17 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     edit_record = {}
     scenario = apply_scene_edits(scenario, selection.scene_edits, edit_record)
     requested_network = effective_network(scenario, selection.test_settings)
+    selected_binding = None
     if (selection.diagnostic is None and lab and selection.channel_reference and selection.channel_reference.kind == "smu"
             and requested_network.type == "LTE" and requested_network.band.upper() == "B41"
             and all(is_mock_driver(get_hal_service().drivers.get(k)) for k in ("baseStation", "channelEmulator"))):
-        # 已选模拟仪器和 B41 场景，不再让操作员勾一次诊断。下方仍核验所选实验室的绑定。
-        selection = selection.model_copy(update={"diagnostic": DiagnosticRequest()})
+        # 只按所选实验室自动进入模拟；不能因为全局装载了模拟驱动而改变正式请求。
+        try:
+            selected_binding = resolve_channel_emulator_binding(db, get_hal_service(), lab)
+        except ValueError as exc:
+            raise HTTPException(409, f"实验室的信道仿真器绑定未就绪：{exc}") from exc
+        if selected_binding.execution_mode == "simulated":
+            selection = selection.model_copy(update={"diagnostic": DiagnosticRequest()})
     reasons = []
     execution_blockers = []
     device_carrier_hz = None
@@ -725,7 +731,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         binding = {"execution_mode": "simulated", "mock_only": True}
     elif summary and lab and lab.is_active:
         try:
-            bound = resolve_channel_emulator_binding(db, get_hal_service(), lab)
+            bound = selected_binding or resolve_channel_emulator_binding(db, get_hal_service(), lab)
         except ValueError as exc:
             reasons.append(f"实验室的信道仿真器绑定未就绪：{exc}")
         else:
