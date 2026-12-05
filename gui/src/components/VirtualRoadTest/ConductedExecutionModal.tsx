@@ -78,7 +78,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const stop = useMutation({ mutationFn: () => controlExecution(id, 'stop'), onSettled: refreshExecution })
   const mode = snapshot?.binding?.execution_mode
   const calibration = snapshot?.binding?.real_preflight?.calibration
-  const diagnostic = id ? snapshot?.diagnostic : selection.diagnostic
+  const diagnostic = id || mode === 'simulated' ? snapshot?.diagnostic : selection.diagnostic
   const simulatedProject = mode === 'simulated' && snapshot?.binding?.simulated_device_project === true
   const canStart = snapshot?.ready === true && !!snapshot.asset && (
     (mode === 'real' && !snapshot.asset.mock_only && calibration?.applicable === true
@@ -106,8 +106,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       }}/>}
       <Text fw={600}>本次网络、终端和业务</Text>
       {!id && <CmwLteNetworkImport settings={selection.test_settings}
-        onApply={test_settings=>setSelection(prev=>({...prev,test_settings,diagnostic:
-          mode === 'simulated' && prev.channel_reference?.kind === 'smu' && test_settings.band === 'B41' ? {} : null}))}/>}
+        onApply={test_settings=>setSelection(prev=>({...prev,test_settings,diagnostic:null}))}/>}
       {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
       <Text fw={600}>本次实验室、信道工程和射频拓扑</Text>
@@ -121,7 +120,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         onChange={value => setSelection(previous => ({ ...previous, [field]: value,
           ...(field==='topology_id'&&previous.diagnostic ? {device_configuration_key:null,use_lab_wiring:null} : {diagnostic:null}),
           ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
-      {!id && (mode === "real" || (mode === "simulated" && selection.channel_reference?.kind === 'smu')) && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label={mode === 'real' ? "真机传导诊断（仅 LTE B41 两发两收，不出正式结论）" : "模拟 LTE B41 两发两收传导诊断"}
+      {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
           {}:null})}/>}
       {diagnostic && mode === 'real' && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>

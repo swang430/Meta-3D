@@ -44,7 +44,7 @@ F64_STATE_QUERY = "DIAG:SIMU:STATE?"
 
 
 def f64_load_project_command(path: str) -> str:
-    """PROPSIM User Reference §20.4 (CALC:FILT:FILE)，仅拼装已选文件的装载命令。"""
+    """PROPSIM User Reference §20.4.3.1, Open emulation: CALCulate:FILTer:FILE <filename>."""
     return f"CALC:FILT:FILE {path}"
 
 

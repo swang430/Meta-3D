@@ -213,6 +213,7 @@ async def _mock_playback(snapshot, staged_directory, station, channel, run):
         # 不能作为通信天线数。OTA 保留工程加载后的通信配置。
         if snapshot["asset"].get("kind") == "asc_manifest" and not await channel.set_mimo_config(4, 2):
             raise RuntimeError("模拟驱动拒绝传导通信配置。")
+        playback_origin = asyncio.get_running_loop().time()
         if not await channel.start_emulation():
             raise RuntimeError("模拟驱动拒绝启动播放。")
         if smu:
@@ -220,7 +221,7 @@ async def _mock_playback(snapshot, staged_directory, station, channel, run):
                 raise PlaybackStopRequested("模拟小区开启前收到停止请求。")
             if not await station.start_signaling() or (await station.get_ue_info()).get("connected") is not True:
                 raise RuntimeError("模拟基站未确认接入。")
-        yield
+        yield playback_origin if smu else None
     finally:
         await _stop_devices(channel, station)
 
@@ -449,6 +450,8 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                         start = clock.time()
                         if physical and snapshot.get("diagnostic") is not None:
                             initial_settings, start = initial_settings
+                        elif simulated_project:
+                            start = initial_settings
                         seen_windows = set()
                         def check_power_time():
                             if clock.time() >= start + duration:

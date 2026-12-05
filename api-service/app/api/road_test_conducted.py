@@ -504,6 +504,14 @@ def diagnostic_project_entries(db, selection, scenario_sha256, scenario_version)
 def resolve(db: Session, selection: Selection, *, playback_files=None):
     from app.services.road_test.prepared_device import device_for_test, select_registered_device
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
+    scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
+    if not scenario:
+        raise HTTPException(404, "所选场景不存在。")
+    if (selection.diagnostic is None and lab and selection.channel_reference and selection.channel_reference.kind == "smu"
+            and scenario.network.type == "LTE" and scenario.network.band.upper() == "B41"
+            and all(is_mock_driver(get_hal_service().drivers.get(k)) for k in ("baseStation", "channelEmulator"))):
+        # 已选模拟仪器和 B41 场景，不再让操作员勾一次诊断。下方仍核验所选实验室的绑定。
+        selection = selection.model_copy(update={"diagnostic": DiagnosticRequest()})
     reasons = []
     execution_blockers = []
     device_carrier_hz = None
@@ -528,9 +536,6 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         ids.pop("receiver_power")
     if selection.calibration_id is None:
         ids.pop("calibration_id")
-    scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
-    if not scenario:
-        raise HTTPException(404, "所选场景不存在。")
     scenario = apply_scene_edits(scenario, selection.scene_edits, ids)
     scenario_snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
     scenario_sha256 = scenario_digest(scenario_snapshot)
@@ -727,15 +732,20 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                 try:
                     station = resolve_base_station_binding(db, hal, lab)
                     if (station.execution_mode != "simulated" or station.status != "configured"
+                            or getattr(bound.manifest, "adapter_id", None) != "propsim_f64"
                             or getattr(station.manifest, "adapter_id", None) != "cmw500"
                             or getattr(hal.drivers.get("baseStation"), "adapter_id", None) != "cmw500"
                             or not all(is_mock_driver(hal.drivers.get(k)) for k in ("baseStation", "channelEmulator"))):
-                        raise ValueError("本实验室须使用模拟 CMW500 和模拟信道仿真器。")
+                        raise ValueError("本实验室须使用模拟 CMW500 和模拟 PROPSIM F64。")
+                    if topology:
+                        reasons.extend(check_device(db, topology.base_station, station, "基站", frequency))
+                        reasons.extend(check_device(db, topology.channel_emulator, bound, "信道仿真器", frequency))
                     binding["base_station_binding_digest"] = station.binding_digest
                     binding["simulated_device_project"] = True
                 except ValueError as exc:
                     reasons.append(f"模拟绑定未就绪：{exc}")
-                _, errors = _project_working_point(asset, network, frequency, device_carrier_hz, selection.diagnostic)
+                working_point, errors = _project_working_point(asset, network, frequency, device_carrier_hz, selection.diagnostic)
+                binding["project_working_point"] = working_point
                 reasons.extend(errors)
                 if not settings or settings.lte_rs_epre_dbm is None or settings.lte_window_subframes is None:
                     reasons.append("请带入本次参考信号功率和每个测量窗口的子帧数。")

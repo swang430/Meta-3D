@@ -1996,6 +1996,7 @@ class MockBaseStation(BaseStationDriver):
                 adapter_manifest.measurement.cardinality
             )
         self._remote_session_token: str | None = None
+        self._requested_lte_cell: dict[str, Any] = {}
         self._cell_running = False
         self._cell_state = CellState.OFF
         self._frequency_mhz = 3500.0
@@ -2262,6 +2263,7 @@ class MockBaseStation(BaseStationDriver):
                 "bandwidth_mhz": self._bandwidth_mhz,
                 "scs_khz": self._scs_khz,
                 "tx_power_dbm": round(tx_power, 2),
+                **({"simulated_lte_request": dict(self._requested_lte_cell)} if self._requested_lte_cell else {}),
                 "mimo_layers": self._mimo_layers,
                 "connected_ues": (
                     random.randint(0, 1) if self._cell_running else 0
@@ -2272,6 +2274,7 @@ class MockBaseStation(BaseStationDriver):
     async def reset(self) -> bool:
         if self._cell_running:
             await self.stop_signaling()
+        self._requested_lte_cell.clear()
         self._frequency_mhz = 3500.0
         self._bandwidth_mhz = 100.0
         self._scs_khz = 30
@@ -2282,6 +2285,13 @@ class MockBaseStation(BaseStationDriver):
     async def set_cell_config(self, config: Dict[str, Any]) -> bool:
         if "frequency_mhz" in config:
             self._frequency_mhz = config["frequency_mhz"]
+        if self.adapter_id == "cmw500":
+            # 仅保留模拟设置请求；参考信号电平不是总输出功率或设备回读。
+            self._requested_lte_cell = {k: config[k] for k in (
+                "band", "duplex", "earfcn", "bandwidth_mhz", "mimo_layers", "lte_transmission_mode"
+            ) if k in config}
+            if "dl_power_dbm" in config:
+                self._requested_lte_cell["requested_rs_epre_dbm"] = config["dl_power_dbm"]
         if "bandwidth_mhz" in config:
             self._bandwidth_mhz = config["bandwidth_mhz"]
         if "scs_khz" in config:

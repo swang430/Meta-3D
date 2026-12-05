@@ -13,6 +13,7 @@ from tests.vrt_cmw_history_fixture import seed_source
 def selected(client, sample_topology_data, monkeypatch):
     from app.api import road_test_conducted as api
     from app.hal.cmw500_base_station import RealCmw500Driver
+    from app.hal.propsim_f64 import RealPropsimF64Driver
     from app.hal.base_station import MockBaseStation
     from app.models.channel_asset import ChannelAsset
     from app.models.lab_profile import LabProfile
@@ -21,6 +22,7 @@ def selected(client, sample_topology_data, monkeypatch):
     scene["network"].update(type="LTE", band="B41", bandwidth_mhz=20, duplex_mode="TDD", scs_khz=None)
     scene["step_configuration"] = None
     scene = client.post(root + "/scenarios", json=scene).json()
+    sample_topology_data["base_station"].update(model="CMW500", frequency_range_ghz=[2.4,2.7])
     topology = client.post(root + "/topologies", json=sample_topology_data).json()["id"]
     model, conn, digest = uuid4(), uuid4(), "c"*64
     path = r"D:\offline\b41.smu"
@@ -41,20 +43,24 @@ def selected(client, sample_topology_data, monkeypatch):
             test_settings={"center_frequency_mhz":2565,"lte_rs_epre_dbm":-50,"lte_window_subframes":1000,
             "source_execution_id":str(seed_source(db).id),"traffic":{"type":"cmw_dl_throughput","direction":"DL"}})
     bound = SimpleNamespace(execution_mode="simulated",status="configured",binding_digest="a"*64,
+                            manifest=RealPropsimF64Driver.adapter_manifest, expected_transport={"host":"192.168.1.101","port":5026},
                             instrument_model_id=str(model),instrument_connection_id=str(conn))
     monkeypatch.setattr(api,"resolve_channel_emulator_binding",lambda *_: bound)
     manifest = RealCmw500Driver.adapter_manifest
     station = MockBaseStation("cmw", {"model":manifest.model_name},adapter_manifest=manifest)
     monkeypatch.setitem(api.get_hal_service().drivers,"baseStation",station)
     monkeypatch.setattr(api,"resolve_base_station_binding",lambda *_: SimpleNamespace(
+        instrument_model_id=None, expected_transport={"host":"192.168.1.100","port":5025},
         execution_mode="simulated",binding_digest="b"*64,manifest=manifest,status="configured"))
     return selection
 
 
 def test_mock_keeps_original_project_and_selected_wiring(client, selected):
+    selected.pop("diagnostic")  # GUI 沿用实验室模式，不需要操作员再次确认。
     pre = client.post("/api/v1/road-test/conducted/prepare",json=selected).json()
     assert pre["ready"], pre["reasons"]
     assert pre["binding"]["execution_mode"] == "simulated"
+    assert pre["binding"]["project_working_point"] == {"center_frequency_hz":2565000000,"bandwidth_mhz":100}
     assert pre["asset"]["sha256"] == "c"*64 and not pre["asset"].get("mock_only")
     assert [(r["tx"],r["rx"]) for r in pre["port_mapping"]] == [(1,1),(1,2),(2,1),(2,2)]
     assert not pre["idle_cell_configuration_available"]
@@ -91,8 +97,33 @@ def test_changed_binding_rejected_before_start(client, selected, monkeypatch):
     assert result.status_code == 409, result.text
 
 
+def test_wrong_emulator_model_and_changed_project_bandwidth(client, selected, monkeypatch):
+    from uuid import UUID
+    from app.api import road_test_conducted as api
+    from app.models.channel_asset import ChannelAsset
+    root = "/api/v1/road-test"
+    row = client.post(root+"/conducted/executions",json=selected).json()
+    with _TestingSessionLocal() as db:
+        asset = db.get(ChannelAsset, UUID(selected["asset_id"]))
+        asset.payload = {**asset.payload,"scd_config":{**asset.payload["scd_config"],"bandwidth_mhz":40}}
+        db.commit()
+    result = client.post(root+"/executions/"+row["execution_id"]+"/control",json={"action":"start"})
+    assert result.status_code == 409
+    original = api.resolve_channel_emulator_binding
+    def wrong_model(*args):
+        bound = original(*args)
+        bound.manifest = SimpleNamespace(adapter_id="fs16")
+        return bound
+    monkeypatch.setattr(api, "resolve_channel_emulator_binding", wrong_model)
+    preview = client.post(root+"/conducted/prepare",json=selected).json()
+    assert not preview["ready"] and any("PROPSIM F64" in r for r in preview["reasons"])
+
+
 def test_mock_device_run_independent_windows_and_stop(client, selected):
     import time
+    import asyncio
+    from app.api import road_test_conducted as api
+    selected["test_settings"]["lte_rs_epre_dbm"] = -80
     root = "/api/v1/road-test"
     row = client.post(root+"/conducted/executions",json=selected).json()
     url = root+"/executions/"+row["execution_id"]
@@ -107,11 +138,15 @@ def test_mock_device_run_independent_windows_and_stop(client, selected):
             time.sleep(.2)
         assert len(samples)>=2 and len({s["window_id"] for s in samples})==len(samples)
         assert all(s["provenance"]=="simulated" and s["statistical_basis_subframes"]==1000 for s in samples)
+        station = api.get_hal_service().drivers["baseStation"]
+        assert asyncio.run(station.get_metrics()).metrics["simulated_lte_request"]["requested_rs_epre_dbm"] == -80
     finally:
         assert client.post(url+"/control",json={"action":"stop"}).is_success
     assert client.get(url).json()["status"]=="stopped"
     report = client.get(url+"/report")
     assert report.is_success, report.text
     assert report.json()["conducted_setup"]["asset"]["sha256"]=="c"*64
+    assert not report.json()["kpi_summary"]
     archived = client.post(url+"/archive-report")
     assert archived.is_success, archived.text
+    assert "模拟" in archived.json()["title"]
