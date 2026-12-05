@@ -61,6 +61,7 @@ from app.hal.channel_emulator import (
     ChannelEmulatorDriver,
     ChannelLoadMode,
     F64_GO_COMMAND,
+    f64_load_project_command,
     F64_STATE_QUERY,
 )
 from app.hal.channel_emulator_manifest import (
@@ -1708,7 +1709,7 @@ class RealPropsimF64Driver(ChannelEmulatorDriver):
                 # 错误队列，给本次加载建立紧邻且可归属的 baseline。
                 await self._drain_errors()
                 await self._write(
-                    f"CALC:FILT:FILE {file_path}", timeout=VISA_TIMEOUT_FILE_LOAD
+                    f64_load_project_command(file_path), timeout=VISA_TIMEOUT_FILE_LOAD
                 )
                 await self._query("*OPC?", timeout=VISA_TIMEOUT_FILE_LOAD)
                 load_err = await self._first_error()

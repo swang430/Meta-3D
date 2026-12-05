@@ -79,11 +79,12 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const mode = snapshot?.binding?.execution_mode
   const calibration = snapshot?.binding?.real_preflight?.calibration
   const diagnostic = id ? snapshot?.diagnostic : selection.diagnostic
+  const simulatedProject = mode === 'simulated' && snapshot?.binding?.simulated_device_project === true
   const canStart = snapshot?.ready === true && !!snapshot.asset && (
     (mode === 'real' && !snapshot.asset.mock_only && calibration?.applicable === true
       && !!snapshot.calibration_id && calibration.id === snapshot.calibration_id && !!calibration.evidence_sha256)
     || (mode === 'real' && diagnostic && !snapshot.asset.mock_only && !!snapshot.topology_id)
-    || (mode === 'simulated' && snapshot.asset.mock_only === true)
+    || (mode === 'simulated' && (snapshot.asset.mock_only === true || simulatedProject))
   )
   const controlling = start.isPending || stop.isPending
   const archive = useMutation({ mutationFn: () => archiveExecutionReport(id) })
@@ -105,7 +106,8 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       }}/>}
       <Text fw={600}>本次网络、终端和业务</Text>
       {!id && <CmwLteNetworkImport settings={selection.test_settings}
-        onApply={test_settings=>setSelection(prev=>({...prev,test_settings,diagnostic:null}))}/>}
+        onApply={test_settings=>setSelection(prev=>({...prev,test_settings,diagnostic:
+          mode === 'simulated' && prev.channel_reference?.kind === 'smu' && test_settings.band === 'B41' ? {} : null}))}/>}
       {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
       <Text fw={600}>本次实验室、信道工程和射频拓扑</Text>
@@ -119,10 +121,10 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         onChange={value => setSelection(previous => ({ ...previous, [field]: value,
           ...(field==='topology_id'&&previous.diagnostic ? {device_configuration_key:null,use_lab_wiring:null} : {diagnostic:null}),
           ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
-      {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
+      {!id && (mode === "real" || (mode === "simulated" && selection.channel_reference?.kind === 'smu')) && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label={mode === 'real' ? "真机传导诊断（仅 LTE B41 两发两收，不出正式结论）" : "模拟 LTE B41 两发两收传导诊断"}
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
           {}:null})}/>}
-      {diagnostic && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
+      {diagnostic && mode === 'real' && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
         {!id && <Text>使用选定传导拓扑的接线。本次诊断不核验端口功率，不代表接收端功率已验证。</Text>}
         {!id && <Button variant="light" disabled={!snapshot?.idle_cell_configuration_available || preview.isFetching || preview.isError || idle.isPending || save.isPending}
           loading={idle.isPending} onClick={()=>idle.mutate(selection)}>按用例配置基站（不发射）</Button>}
@@ -169,7 +171,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
           <Button loading={stop.isPending} onClick={() => stop.mutate()}>重新停止并核对设备状态</Button>
         </Stack>
       </Alert>}
-      {terminal && !diagnostic && <Group>
+      {terminal && (!diagnostic || simulatedProject) && <Group>
         <Button onClick={() => setReport(true)}>查看报告</Button>
         <Button loading={archive.isPending} disabled={archive.isSuccess} onClick={() => archive.mutate()}>归档报告</Button>
       </Group>}

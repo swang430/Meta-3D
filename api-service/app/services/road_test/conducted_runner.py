@@ -90,19 +90,21 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
     rates = None
     throughput = None
     window = None
-    if physical and connected and lte_basis is not None:
+    if connected and lte_basis is not None:
         request = BaseStationMeasurementWindowRequest(schema_version=1, scope="pcell",
             lifecycle="authoritative_closed", cardinality="single", requested_window_count=1,
             expected_window_count=1, window_index=0, statistical_basis_subframes=lte_basis)
         check_deadline()
         window = await station.measure_base_station_window(lte_basis / 1000, request=request)
         check_deadline()
-        if (window.trust is None or window.trust.simulated or window.trust.request != request or
-                not window.trust.formally_confirmed or not window.completed_at or not window.window_id or
-                not window.trust.exchange_ids or window.window_id in seen_windows or
-                seen_windows.intersection(window.trust.exchange_ids) or not window.metrics.is_valid("dl_throughput")):
+        if (window.trust is None or window.trust.request != request or not window.completed_at
+                or not window.window_id or window.window_id in seen_windows or
+                (physical and (window.trust.simulated or not window.trust.formally_confirmed or
+                 not window.trust.exchange_ids or seen_windows.intersection(window.trust.exchange_ids)
+                 or not window.metrics.is_valid("dl_throughput"))) or
+                (not physical and (not is_mock_driver(station) or not window.trust.simulated))):
             raise RuntimeError("LTE 吞吐窗口未独立完成、没有有效读数或回执重复。")
-        if playback_deadline is not None:
+        if physical and playback_deadline is not None:
             state = await channel.read_playback_state()
             check_deadline()
             if state != "RUNNING":
@@ -112,7 +114,7 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
             check_deadline()
         seen_windows.update((window.window_id, *window.trust.exchange_ids))
         rates, throughput = window.metrics, window.metrics.dl_throughput_mbps
-    elif not physical or connected:
+    elif (not physical and lte_basis is None) or connected:
         rates = await station.get_throughput_metrics()
         throughput = rates.dl_throughput_current_mbps if physical else rates.dl_throughput_mbps
     for metric, value, driver in (
@@ -181,21 +183,43 @@ async def _mock_playback(snapshot, staged_directory, station, channel, run):
     try:
         if run.stop.is_set():
             raise PlaybackStopRequested("加载前已收到停止请求。")
-        if not await channel.load_channel(ChannelLoadMode.EXTERNAL_WAVEFORM, snapshot["asset"]["sha256"],
+        smu = (snapshot.get("binding") or {}).get("simulated_device_project") is True
+        if smu:
+            from app.hal.base_station_mac_profile import require_frozen_mac_profile
+            from app.services.road_test.conducted_hardware import b41_cell_config
+            settings = snapshot["test_settings"]
+            profile = require_frozen_mac_profile(snapshot["diagnostic_mac_profile"], expected_kind="lte_rmc", expected_rat="lte")
+            config = b41_cell_config(dict(center_frequency_hz=snapshot["operating_frequency_mhz"]*1e6,
+                bandwidth_mhz=settings["bandwidth_mhz"] if settings.get("bandwidth_mhz") else snapshot["scenario_snapshot"]["network"]["bandwidth_mhz"],
+                lte_rs_epre_dbm=settings["lte_rs_epre_dbm"]))
+            config["lte_transmission_mode"] = profile.profile.transmission_mode
+            if not await station.set_cell_config(config):
+                raise RuntimeError("模拟基站拒绝本次 B41 工作点。")
+            receipt = (await station.configure_mac_throughput_test(profile)).receipt
+            if not receipt or not receipt.simulated or not receipt.operation_succeeded or receipt.profile_digest != profile.profile_digest:
+                raise RuntimeError("模拟基站未采用本次 LTE 调度参数。")
+            if not await channel.load_local_scenario(snapshot["asset"]["instrument_path"]) or not await channel.set_mimo_config(2, 2):
+                raise RuntimeError("模拟信道仿真器拒绝原两发两收设备工程。")
+        elif not await channel.load_channel(ChannelLoadMode.EXTERNAL_WAVEFORM, snapshot["asset"]["sha256"],
                                           snapshot["scenario_id"], {}, waveform_dir=staged_directory):
             raise RuntimeError("模拟驱动拒绝加载工程。")
         if run.stop.is_set():
             raise PlaybackStopRequested("加载过程中收到停止请求。")
-        if not await station.start_signaling() or (await station.get_ue_info()).get("connected") is not True:
+        if not smu and (not await station.start_signaling() or (await station.get_ue_info()).get("connected") is not True):
             raise RuntimeError("模拟基站未确认连接。")
         if run.stop.is_set():
             raise PlaybackStopRequested("启动播放前已收到停止请求。")
         # 传导准备已核验四发二收的八路组合；OTA 探头是暗室输出映射，
         # 不能作为通信天线数。OTA 保留工程加载后的通信配置。
-        if snapshot["asset"]["kind"] == "asc_manifest" and not await channel.set_mimo_config(4, 2):
+        if snapshot["asset"].get("kind") == "asc_manifest" and not await channel.set_mimo_config(4, 2):
             raise RuntimeError("模拟驱动拒绝传导通信配置。")
         if not await channel.start_emulation():
             raise RuntimeError("模拟驱动拒绝启动播放。")
+        if smu:
+            if run.stop.is_set():
+                raise PlaybackStopRequested("模拟小区开启前收到停止请求。")
+            if not await station.start_signaling() or (await station.get_ue_info()).get("connected") is not True:
+                raise RuntimeError("模拟基站未确认接入。")
         yield
     finally:
         await _stop_devices(channel, station)
@@ -228,6 +252,17 @@ def _preparation_matches(fresh, saved):
             return False
         fresh = {k: v for k, v in fresh.items() if k != "operating_frequency_mhz"}
     return fresh == saved
+
+
+def _mock_project_guard(db, snapshot, hal):
+    from app.api.road_test_conducted import Selection, resolve
+    if error := _mock_only(hal):
+        return error
+    db.expire_all()
+    selection = Selection.model_validate({k: snapshot.get(k) for k in Selection.model_fields})
+    if not _preparation_matches(resolve(db, selection), snapshot):
+        return "实验室绑定、传导拓扑或原工程已改变，请重新准备。"
+    return None
 
 
 def _real_guard(db, snapshot, hal):
@@ -331,6 +366,7 @@ async def _recover_stop(db, row):
 
 async def _run(bind, key, snapshot, directory, duration, run, token):
     physical = snapshot["binding"]["execution_mode"] == "real"
+    simulated_project = not physical and snapshot["binding"].get("simulated_device_project") is True
     try:
         with Session(bind) as db:
             try:
@@ -342,10 +378,12 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                         if not diagnostic_measurement_setup("conducted", snapshot) or not instrument_downlink_only(traffic):
                             raise RuntimeError("真实 LTE 传导仅支持明确选择的 B41 两发两收诊断和 CMW500 仪表下行吞吐量。")
                     staged_directory = None
-                    if not physical:
+                    if not physical and not simulated_project:
                         staged_directory = resources.enter_context(TemporaryDirectory(prefix="vrt-waveforms-"))
                         _stage_waveforms(directory, snapshot["asset"]["links"], staged_directory)
                     validate = (lambda hal: _real_guard(db, snapshot, hal)) if physical else _mock_only
+                    if simulated_project:
+                        validate = lambda hal: _mock_project_guard(db, snapshot, hal)
                     if lte_run:
                         # 与 CMW 诊断序列相同：先在同一 HAL 锁内只读核对。F64 的仅连接/归还
                         # 不停止或卸载工程；CMW 的归还会自动停发，只能在初态合格后取得。
@@ -416,7 +454,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                             if clock.time() >= start + duration:
                                 raise PlaybackDeadlineReached("运行功率核查跨过播放截止。")
                         while not run.stop.is_set():
-                            if lte_run and clock.time() >= start + duration:
+                            if (lte_run or simulated_project) and clock.time() >= start + duration:
                                 break
                             if physical and unmeasured_diagnostic:
                                 playing = await channel.read_playback_state() == "RUNNING"
@@ -469,23 +507,23 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                             executions.update_runtime_status(db, key, elapsed_time_s=elapsed,
                                                              progress_percent=min(100, 100 * elapsed / duration))
                             if "playback" not in snapshot or elapsed <= duration:
-                                if physical and saved_protocol(snapshot) == "LTE":
+                                if lte_run or simulated_project:
                                     if not run.ready.done():
                                         run.ready.set_result(None)
                                     complete = await _guard_lte_window(
-                                        _sample(db, key, station, channel, elapsed, physical=True,
+                                        _sample(db, key, station, channel, elapsed, physical=physical,
                                                 lte_basis=snapshot["test_settings"]["lte_window_subframes"],
                                                 seen_windows=seen_windows,
-                                                diagnostic_scope=calibration["scope"] if unmeasured_diagnostic else None,
+                                                diagnostic_scope=calibration["scope"] if physical and unmeasured_diagnostic else None,
                                                 playback_deadline=start + duration if snapshot.get("diagnostic") is not None else None),
-                                        run.stop, start + duration, verify_calibration)
+                                        run.stop, start + duration, verify_calibration if physical else lambda _: None)
                                     if not complete:
                                         break
                                 else:
                                     await _sample(db, key, station, channel, elapsed, physical=physical)
                             if not run.ready.done():
                                 run.ready.set_result(None)
-                            if lte_run:
+                            if lte_run or simulated_project:
                                 elapsed = clock.time() - start
                             if elapsed >= duration or run.stop.is_set():
                                 break
@@ -493,7 +531,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                 await asyncio.wait_for(run.stop.wait(), min(1, duration - elapsed))
                             except asyncio.TimeoutError:
                                 pass
-                        if physical and saved_protocol(snapshot) == "LTE" and not run.stop.is_set() and not seen_windows:
+                        if (lte_run or simulated_project) and not run.stop.is_set() and not seen_windows:
                             raise RuntimeError("播放结束，没有完成任何独立 LTE 吞吐窗口。")
                     except PlaybackStopRequested:
                         pass  # 设备清理在离开上下文时完成，随后保存停止状态。
@@ -511,7 +549,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                 if not run.ready.done():
                     run.ready.set_result(reason)
                 return reason
-            if not run.stop.is_set() and snapshot.get("diagnostic") is None:
+            if not run.stop.is_set() and (snapshot.get("diagnostic") is None or simulated_project):
                 from app.api.road_test import _archive_execution_report
                 await _archive_execution_report(key, db)
     finally:
@@ -592,7 +630,9 @@ async def control(db, row, action):
             raise HTTPException(409, "仍有真实传导执行未确认停止，请先对原执行重试停止。")
         if not _physical_setup_ready(fresh) or not real_driver_pair(get_hal_service().drivers, protocol):
             raise HTTPException(409, "本次执行的准备记录或已加载的基站、信道仿真器与所选测试不匹配。")
-    elif not (fresh["asset"].get("mock_only") is True and directory and fresh["binding"]["execution_mode"] == "simulated"):
+    elif not (fresh["binding"]["execution_mode"] == "simulated" and (
+        (fresh["asset"].get("mock_only") is True and directory)
+        or (row.mode == "conducted" and fresh["binding"].get("simulated_device_project") is True))):
         raise HTTPException(409, "此次模拟执行需要明确绑定已核对文件的模拟专用资产。")
     duration = (saved.get("playback") or {}).get("duration_s", saved["scenario_snapshot"]["route"]["duration_s"])
     if not math.isfinite(duration) or duration <= 0:

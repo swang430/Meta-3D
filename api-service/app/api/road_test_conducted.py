@@ -314,8 +314,7 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
 _PENDING_CALIBRATION = "逐端口传导校准待核对：请先完成逐路接线核对。"
 
 
-def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None, diagnostic=None, topology=None):
-    """核对真实设备所需的已登记证据；此处不取得控制权。"""
+def _project_working_point(asset, network, frequency_mhz, device_carrier_hz, diagnostic):
     scd = asset.payload["scd_config"]
     working_point = vendor_scd_frequency_identity(scd, allow_legacy_nr=True)
     center_hz = device_carrier_hz if device_carrier_hz is not None else working_point.center_frequency_hz
@@ -327,17 +326,28 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
     if frequency_mhz is not None and frequency_mhz * 1e6 != center_hz:
         reasons.append("场景指定的中心频率与工程工作点不一致。")
     lte = network.type == "LTE"
-    if not lte and scope is not None and scope.get("tx_power_dbm") is None:
-        reasons.append("需要唯一的基站小区功率工作点，物理端口功率另从现场读数核对。")
     if not lte and scd.get("mimo", "").lower() != "4x2":
         reasons.append("现有真实 NR 传导流程仅支持四发两收。")
     same_b41 = lte and network.band.upper() == "B41" and scd["band"].upper() in {"N41", "B41"}
+    if lte and (not same_b41 or scd.get("mimo", "").lower() != "2x2"):
+        reasons.append("此 LTE 传导流程需要 B41 的两发两收传导设备工程。")
     if scd["band"].casefold() != network.band.casefold() and not same_b41:
         reasons.append("工程登记的频段与场景不一致。")
     bandwidth_matches = (working_point.bandwidth_mhz >= network.bandwidth_mhz if lte
                          else working_point.bandwidth_mhz == network.bandwidth_mhz)
     if not bandwidth_matches:
         reasons.append("工程登记的带宽与场景不一致。")
+    return evidence, reasons
+
+
+def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=None, mapping=(), duration_s=0, frequency_mhz=None, scenario_snapshot=None, device_carrier_hz=None, test_settings=None, diagnostic=None, topology=None):
+    """核对真实设备所需的已登记证据；此处不取得控制权。"""
+    evidence, reasons = _project_working_point(asset, network, frequency_mhz, device_carrier_hz, diagnostic)
+    center_hz = evidence["center_frequency_hz"]
+    working_point = vendor_scd_frequency_identity(asset.payload["scd_config"], allow_legacy_nr=True)
+    lte = network.type == "LTE"
+    if not lte and scope is not None and scope.get("tx_power_dbm") is None:
+        reasons.append("需要唯一的基站小区功率工作点，物理端口功率另从现场读数核对。")
     try:
         station = resolve_base_station_binding(db, hal, lab)
     except ValueError as exc:
@@ -363,8 +373,6 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
         scope.pop("tx_power_dbm", None)
         scope.update(bandwidth_mhz=network.bandwidth_mhz, f64_bandwidth_mhz=working_point.bandwidth_mhz,
                      lte_rs_epre_dbm=test_settings.lte_rs_epre_dbm if test_settings else None)
-        if not same_b41 or scd.get("mimo", "").lower() != "2x2":
-            reasons.append("此 LTE 真实传导流程需要 B41 的两发两收传导设备工程。")
         if scope["lte_rs_epre_dbm"] is None or not test_settings or test_settings.lte_window_subframes is None:
             reasons.append("请明确填写 CMW500 下行参考信号功率和每次测量的子帧数。")
     calibration = (applicability(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
@@ -480,7 +488,9 @@ def diagnostic_project_entries(db, selection, scenario_sha256, scenario_version)
         if row.configuration_key not in keys or stored.get("mode") != "conducted":
             raise ValueError("该设备文件的构建回执与当前传导来源不一致。")
         result = BuildResult.model_validate(stored["result"])
-        verify_dependencies(db, asset, result.dependencies)
+        # 模拟只使用登记时冻结的工程身份，不访问仪器共享盘。
+        if not all(is_mock_driver(get_hal_service().drivers.get(k)) for k in ("baseStation", "channelEmulator")):
+            verify_dependencies(db, asset, result.dependencies)
     if {mode for mode, _ in facts} != {"conducted"}:
         raise ValueError("无法从该设备文件的来源唯一确认它是下行传导工程。")
     ref = selection.road_project
@@ -712,6 +722,23 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             binding = {"execution_mode": bound.execution_mode, "binding_digest": bound.binding_digest,
                        "instrument_connection_id": bound.instrument_connection_id,
                        "instrument_model_id": bound.instrument_model_id}
+            if bound.execution_mode == "simulated" and selection.diagnostic is not None:
+                hal = get_hal_service()
+                try:
+                    station = resolve_base_station_binding(db, hal, lab)
+                    if (station.execution_mode != "simulated" or station.status != "configured"
+                            or getattr(station.manifest, "adapter_id", None) != "cmw500"
+                            or getattr(hal.drivers.get("baseStation"), "adapter_id", None) != "cmw500"
+                            or not all(is_mock_driver(hal.drivers.get(k)) for k in ("baseStation", "channelEmulator"))):
+                        raise ValueError("本实验室须使用模拟 CMW500 和模拟信道仿真器。")
+                    binding["base_station_binding_digest"] = station.binding_digest
+                    binding["simulated_device_project"] = True
+                except ValueError as exc:
+                    reasons.append(f"模拟绑定未就绪：{exc}")
+                _, errors = _project_working_point(asset, network, frequency, device_carrier_hz, selection.diagnostic)
+                reasons.extend(errors)
+                if not settings or settings.lte_rs_epre_dbm is None or settings.lte_window_subframes is None:
+                    reasons.append("请带入本次参考信号功率和每个测量窗口的子帧数。")
             if bound.execution_mode == "real":
                 if selection.diagnostic is not None and topology:
                     reasons.extend(check_device(db, topology.channel_emulator, bound, "信道仿真器", frequency))
@@ -753,11 +780,11 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     ):
         reasons.append("所选接线的天线规模与两发两收诊断不一致。")
     if selection.diagnostic is not None and not (
-        binding and binding.get("execution_mode") == "real" and network and network.type == "LTE"
+        binding and (binding.get("execution_mode") == "real" or binding.get("simulated_device_project")) and network and network.type == "LTE"
         and network.band.upper() == "B41" and selection.channel_reference and selection.channel_reference.kind == "smu"
         and topology and _wiring_tx_count(topology) == 2 and not mock_registration
     ):
-        reasons.append("此诊断只支持真实 LTE B41 两发两收的已选传导设备工程。")
+        reasons.append("此诊断只支持 LTE B41 两发两收的已选传导设备工程，且两个仪器必须同时使用真机或模拟。")
     if selection.diagnostic is not None and topology and binding:
         binding["topology_sha256"] = _wiring_digest(topology)
     elif explicit_wiring and binding and matches:
@@ -782,7 +809,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                 reasons.append("仅模拟清单可从起点缩短播放时长，且不能超过整段时长。")
             playback.update(start_s=0, duration_s=full if requested is None else requested,
                             full_duration_s=full, duration_source=duration_source)
-    if binding and binding.get("execution_mode") == "simulated" and summary and not summary.get("mock_only"):
+    if binding and binding.get("execution_mode") == "simulated" and summary and not (summary.get("mock_only") or binding.get("simulated_device_project")):
         reasons.append("模拟绑定需要模拟专用播放清单，不能启动设备工程。")
     if selection.receiver_power is not None:
         from app.services.road_test.receiver_power_plan import registered_plan
@@ -810,7 +837,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     if pending:
         ids["pending_checks"] = pending
     if selection.diagnostic is not None:
-        ids["idle_cell_configuration_available"] = not reasons and not pending
+        ids["idle_cell_configuration_available"] = bool(binding and binding.get("execution_mode") == "real" and not reasons and not pending)
     elif binding and binding.get("execution_mode") == "real" and network.type == "LTE":
         execution_blockers.append("真实 LTE 传导不支持正式业务执行；请选择 LTE B41 两发两收传导诊断，并选择 CMW500 仪表下行吞吐量。")
     reasons.extend(execution_blockers)

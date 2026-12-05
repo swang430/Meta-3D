@@ -918,7 +918,8 @@ async def archive_execution_report(execution_id: str, db: Session = Depends(get_
     row = vrt_execution_service.get(db, execution_id)
     if row is None:
         raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
-    if (row.vrt_conducted_setup or {}).get("diagnostic") is not None:
+    from app.services.road_test.measurement_evidence import simulated_device_project
+    if (row.vrt_conducted_setup or {}).get("diagnostic") is not None and not simulated_device_project(row.vrt_conducted_setup):
         raise HTTPException(409, "真机诊断不归档为正式报告；原始读数保留在执行记录中。")
     if row.status not in {
         ExecutionStatus.COMPLETED.value,
@@ -1007,6 +1008,9 @@ async def _archive_execution_report(execution_id: str, db: Session):
         import uuid
         
         report_kind = "数字孪生模拟报告" if report_data.mode == TestMode.DIGITAL_TWIN else "虚拟路测报告"
+        from app.services.road_test.measurement_evidence import simulated_device_project
+        if simulated_device_project(content_data.get("conducted_setup")):
+            report_kind = "传导模拟报告（非实测）"
         report_title = f"{report_kind}: {report_data.scenario_name}"
         legacy_content_snapshot = None
         if existing_report is not None:
@@ -1160,7 +1164,8 @@ async def _generate_execution_report(execution_id: str, db: Session) -> Executio
         if row is None:
             raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
 
-        if (row.vrt_conducted_setup or {}).get("diagnostic") is not None:
+        from app.services.road_test.measurement_evidence import simulated_device_project
+        if (row.vrt_conducted_setup or {}).get("diagnostic") is not None and not simulated_device_project(row.vrt_conducted_setup):
             raise HTTPException(409, "本次为真机传导诊断，仅保留执行和读数，不出具正式报告。")
 
         execution = vrt_execution_service.to_test_execution(row)

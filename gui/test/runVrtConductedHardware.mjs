@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { verifyCalibrationRegistration, verifyConductedStart } from './vrtConductedHardware.browser.js'
-import { verifyCmwNetworkImport, verifyDiagnosticWindow, verifyPartialDiagnostic, verifyPartialHistory } from './vrtCmwNetworkImport.browser.js'
+import { verifyCmwNetworkImport, verifyDiagnosticWindow, verifyPartialDiagnostic, verifyPartialHistory, verifyMockDeviceReady } from './vrtCmwNetworkImport.browser.js'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -32,7 +32,7 @@ const bundle = await build({
 })
 const browser = await chromium.launch({ channel: process.env.CHROMIUM_CHANNEL })
 try {
-  for (const [check, hash] of [[verifyPartialDiagnostic, ''], [verifyPartialHistory,'#history'], [verifyCmwNetworkImport, '#new'], [verifyDiagnosticWindow, ''], [verifyConductedStopRecovery, ''], [verifyConductedStart, ''], [verifyCalibrationRegistration, '#new']]) {
+  for (const [check, hash] of [[verifyMockDeviceReady,''],[verifyPartialDiagnostic, ''], [verifyPartialHistory,'#history'], [verifyCmwNetworkImport, '#new'], [verifyDiagnosticWindow, ''], [verifyConductedStopRecovery, ''], [verifyConductedStart, ''], [verifyCalibrationRegistration, '#new']]) {
     const page = await browser.newPage()
     page.on('pageerror', error => console.error(error.message))
     await page.route('**/*', route => route.abort())

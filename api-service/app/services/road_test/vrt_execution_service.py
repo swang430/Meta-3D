@@ -556,6 +556,12 @@ class VrtExecutionService:
         binding = setup.get("binding") or {}
         mock_only = (setup.get("asset") or {}).get("mock_only") is True or binding.get("mock_only") is True
         simulated_driver = is_mock_driver(driver)
+        if (simulated_driver and binding.get("simulated_device_project") is True
+                and metric == "dl_throughput_mbps" and measurement_window is not None
+                and measurement_window.trust is not None and measurement_window.trust.simulated):
+            window_meta = dict(window_id=measurement_window.window_id,
+                               statistical_basis_subframes=measurement_window.trust.request.statistical_basis_subframes)
+            sampled_at = measurement_window.completed_at
         if mock_only and driver is not None and not simulated_driver:
             raise ValueError("模拟专用资产只接受模拟驱动的回读。")
         simulated_run = row.mode == TestMode.DIGITAL_TWIN.value or binding.get("execution_mode") == "simulated"

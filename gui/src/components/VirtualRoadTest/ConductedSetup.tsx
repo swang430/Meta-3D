@@ -10,6 +10,7 @@ export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation })
     <Text fw={600}>{snapshot.binding?.execution_mode === 'simulated' ? '传导测试（模拟硬件）'
       : snapshot.binding?.execution_mode === 'real' ? '传导测试（已绑定真实信道仿真器）' : '信道仿真器绑定待确认'}</Text>
     <Text>{snapshot.ready ? '准备检查已通过' : '准备检查尚未通过'}</Text>
+    {snapshot.binding?.execution_mode === 'simulated' && snapshot.binding.simulated_device_project && <Text>模拟仪器使用下列设备工程的登记信息和所选传导拓扑。不连接现场仪器，不播放实物波形；模拟窗口不计入实测指标。</Text>}
     {snapshot.binding?.execution_mode === 'simulated' && snapshot.asset?.mock_only && <Text>八路输入来自模拟清单，执行要求基站和信道仿真器均使用模拟驱动。模拟测量不计入正式测试结论。</Text>}
     <Text>场景版本 {snapshot.scenario_version || '未知'} · 实验室 {snapshot.lab_name || '尚未选择'}</Text>
     {snapshot.playback && <Text>{snapshot.playback.source_kind!=='standard_cdl_conducted' && '源轨迹时长 '+(snapshot.playback.source_duration_s == null ? '未核验' : snapshot.playback.source_duration_s+' 秒')+' · '}本次播放从起点开始，共 {snapshot.playback.duration_s} 秒（整段依据为{snapshot.playback.duration_source}）。</Text>}

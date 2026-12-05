@@ -12,6 +12,11 @@ def station_class(protocol):
     return {"LTE": RealCmw500Driver, "5G_NR": RealUxmDriver}.get(protocol)
 
 
+def simulated_device_project(setup):
+    binding = (setup or {}).get("binding") or {}
+    return binding.get("execution_mode") == "simulated" and binding.get("simulated_device_project") is True
+
+
 def saved_protocol(setup):
     from .run_settings import network_overrides
     setup = setup or {}
