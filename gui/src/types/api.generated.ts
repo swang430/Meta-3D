@@ -5763,6 +5763,8 @@ export interface components {
          * @description Execution summary for list view
          */
         ExecutionSummary: {
+            /** Diagnostic Result */
+            diagnostic_result?: "partial" | null;
             /** Conducted */
             conducted?: {
                 [key: string]: unknown;
@@ -5791,6 +5793,8 @@ export interface components {
          * @description Test execution status
          */
         TestStatus: {
+            /** Diagnostic Result */
+            diagnostic_result?: "partial" | null;
             /**
              * Execution Id
              * @description Execution ID
@@ -7066,6 +7070,8 @@ export interface components {
          * @description Test execution instance
          */
         TestExecution: {
+            /** Diagnostic Result */
+            diagnostic_result?: "partial" | null;
             /**
              * Execution Id
              * @description Unique execution ID
