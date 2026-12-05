@@ -775,6 +775,7 @@ export interface ScenarioSummary {
 // ===== Execution Types =====
 
 export interface TestExecution {
+  diagnostic_result?: 'partial' | null
   execution_id: string
   mode: TestMode
   status: ExecutionStatus
@@ -789,6 +790,7 @@ export interface TestExecution {
 }
 
 export interface ExecutionSummary {
+  diagnostic_result?: 'partial' | null
   ota?: OtaPreparation | null
   conducted?: Partial<ConductedPreparation> | null
   execution_id: string
@@ -802,6 +804,7 @@ export interface ExecutionSummary {
 }
 
 export interface TestStatus {
+  diagnostic_result?: 'partial' | null
   instrument_status?: Record<string,string> | null
   conducted_stop_pending: boolean
   execution_id: string

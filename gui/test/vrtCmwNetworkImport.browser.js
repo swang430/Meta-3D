@@ -1,5 +1,36 @@
 import assert from 'node:assert/strict'
 
+export async function verifyPartialDiagnostic(page, openModal) {
+  await page.route('**/api/**',async route=>{
+    const url=new URL(route.request().url()).pathname
+    let data={}
+    if (url.endsWith('/executions/sample')) data={mode:'conducted',status:'stopped',diagnostic_result:'partial',scenario_id:'scenario',
+      config:{conducted:{scenario_id:'scenario',diagnostic:{},ready:false,port_mapping:[],reasons:[]}}}
+    if (url.endsWith('/status')) data={status:'stopped',diagnostic_result:'partial',warnings:[]}
+    if (url.endsWith('/metrics')) data={observations:[{metric:'dl_throughput_mbps',value:12.375,unit:'Mbps',
+      provenance:'diagnostic_measured',sampled_at:'2026-01-01T00:00:00Z',window_id:'valid-window',statistical_basis_subframes:1000}]}
+    if (url.endsWith('/options')) data={labs:[],topologies:[],assets:[]}
+    await route.fulfill({json:data})
+  })
+  await openModal()
+  await page.getByText(/服务端状态 部分完成/).waitFor({timeout:3500})
+  await page.getByText(/已保留完整吞吐窗口/).waitFor()
+  await page.getByRole('row').filter({hasText:'12.375 Mbps'}).waitFor()
+  assert.equal(await page.getByRole('button',{name:'归档报告'}).count(),0)
+}
+
+export async function verifyPartialHistory(page,openModal) {
+  const row=(name,status,result)=>({execution_id:name,scenario_name:name,mode:'conducted',status,diagnostic_result:result,
+    conducted:{diagnostic:{},binding:{execution_mode:'real'}},progress_percent:75})
+  await page.route('**/api/**',route=>route.fulfill({json:[
+    row('部分诊断','stopped','partial'),row('手动停止','stopped',null),row('完整诊断','completed',null)]}))
+  await openModal()
+  await page.getByRole('row').filter({hasText:'部分诊断'}).getByText('部分完成',{exact:true}).waitFor({timeout:3500})
+  await page.getByRole('row').filter({hasText:'手动停止'}).getByText('已停止',{exact:true}).waitFor()
+  await page.getByRole('row').filter({hasText:'完整诊断'}).getByText('已完成',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('button',{name:'查看报告'}).count(),0)
+}
+
 export async function verifyDiagnosticWindow(page, openModal) {
   let finished=false
   await page.route('**/api/**',async route=>{

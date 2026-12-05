@@ -54,6 +54,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
     enabled: opened && matches, refetchInterval: opened && matches ? 2000 : false,
   })
   const status = state.data?.status
+  const partial = status === 'stopped' && state.data?.diagnostic_result === 'partial'
   const stopPending = matches && state.data?.conducted_stop_pending === true
   const terminal = status === 'failed' || status === 'completed' || status === 'stopped'
   // 终态单独取最后一次快照；尚未返回的运行中旧读数不能覆盖它。
@@ -148,7 +149,8 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       <ConductedNoisePreview />
       {snapshot && <ConductedSetup snapshot={snapshot} />}
       {!id && <Button disabled={!snapshot || preview.isPlaceholderData || preview.isError} loading={save.isPending} onClick={() => save.mutate()}>保存准备记录</Button>}
-      {id && <Text>执行编号 {id} · 服务端状态 {status ? labels[status] : '尚未取得'}</Text>}
+      {id && <Text>执行编号 {id} · 服务端状态 {partial ? '部分完成' : status ? labels[status] : '尚未取得'}</Text>}
+      {partial && <Alert color="orange">已保留完整吞吐窗口。最后一次功率核查跨过播放截止时间，已确认停机；本次诊断未完整完成，不作正式判定。</Alert>}
       {state.data && <Text>服务端进度 {state.data.progress_percent}% · 已用 {state.data.elapsed_time_s} 秒</Text>}
       {state.data?.last_error && <Alert color="red">{state.data.last_error}</Alert>}
       {diagnostic && Object.entries(state.data?.instrument_status ?? {}).filter(([k]) => k.startsWith('diagnostic'))

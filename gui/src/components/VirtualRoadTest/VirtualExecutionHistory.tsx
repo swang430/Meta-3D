@@ -154,7 +154,8 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
             {executions.map((exec) => {
               const statusConfig = STATUS_CONFIG[exec.status] || STATUS_CONFIG.idle
               const StatusIcon = statusConfig.icon
-              const isCompleted = exec.status === 'completed'
+              const partial = exec.mode === 'conducted' && exec.status === 'stopped' && exec.diagnostic_result === 'partial'
+              const reportAvailable = exec.status === 'completed' && !exec.conducted?.diagnostic
               const setup = exec.conducted ?? exec.ota
               const traffic = setup?.test_settings?.traffic ?? setup?.scenario_snapshot?.traffic
 
@@ -179,7 +180,7 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
                       color={statusConfig.color}
                       leftSection={<StatusIcon size={12} />}
                     >
-                      {statusConfig.label}
+                      {partial ? '部分完成' : statusConfig.label}
                     </Badge>
                   </Table.Td>
                   <Table.Td>
@@ -203,7 +204,7 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
                       {exec.mode === 'ota' && <Button size="xs" variant="light" onClick={() => setOta({ id: exec.execution_id, name: exec.scenario_name })}>查看执行</Button>}
                       {exec.mode === 'conducted' && <Button size="xs" variant="light" onClick={() =>
                         setConducted({ id: exec.execution_id, name: exec.scenario_name })}>查看执行</Button>}
-                      {isCompleted && (
+                      {reportAvailable && (
                         <Tooltip label="查看报告">
                           <ActionIcon
                             aria-label="查看报告"

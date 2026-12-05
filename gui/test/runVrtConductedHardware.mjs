@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { verifyCalibrationRegistration, verifyConductedStart } from './vrtConductedHardware.browser.js'
-import { verifyCmwNetworkImport, verifyDiagnosticWindow } from './vrtCmwNetworkImport.browser.js'
+import { verifyCmwNetworkImport, verifyDiagnosticWindow, verifyPartialDiagnostic, verifyPartialHistory } from './vrtCmwNetworkImport.browser.js'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
@@ -18,10 +18,12 @@ const bundle = await build({
       import { MantineProvider } from '@mantine/core'
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
       import { ConductedExecutionModal } from './src/components/VirtualRoadTest/ConductedExecutionModal'
+      import { VirtualExecutionHistory } from './src/components/VirtualRoadTest/VirtualExecutionHistory'
       createRoot(document.getElementById('root')).render(
         <MantineProvider><QueryClientProvider client={new QueryClient()}>
-          <ConductedExecutionModal opened onClose={() => {}} scenario={{ id: 'scenario', name: '测试' }}
-            initialId={location.hash === '#new' ? undefined : 'sample'} />
+          {location.hash === '#history' ? <VirtualExecutionHistory onDismiss={() => {}}/> :
+            <ConductedExecutionModal opened onClose={() => {}} scenario={{ id: 'scenario', name: '测试' }}
+              initialId={location.hash === '#new' ? undefined : 'sample'} />}
         </QueryClientProvider></MantineProvider>
       )
     `,
@@ -30,7 +32,7 @@ const bundle = await build({
 })
 const browser = await chromium.launch({ channel: process.env.CHROMIUM_CHANNEL })
 try {
-  for (const [check, hash] of [[verifyCmwNetworkImport, '#new'], [verifyDiagnosticWindow, ''], [verifyConductedStopRecovery, ''], [verifyConductedStart, ''], [verifyCalibrationRegistration, '#new']]) {
+  for (const [check, hash] of [[verifyPartialDiagnostic, ''], [verifyPartialHistory,'#history'], [verifyCmwNetworkImport, '#new'], [verifyDiagnosticWindow, ''], [verifyConductedStopRecovery, ''], [verifyConductedStart, ''], [verifyCalibrationRegistration, '#new']]) {
     const page = await browser.newPage()
     page.on('pageerror', error => console.error(error.message))
     await page.route('**/*', route => route.abort())
