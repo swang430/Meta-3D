@@ -64,8 +64,32 @@ async def test_cmw_operating_point_uses_live_pcc_and_two_antennas():
     driver._query = Mock(side_effect=reads.__getitem__)
     driver.read_configured_downlink_power_dbm = AsyncMock(return_value=-83.0)
     assert await driver.read_lte_conducted_working_point() == (2565000000,20,-83.0)
+    driver.read_configured_downlink_power_dbm = AsyncMock(side_effect=AssertionError("不得读取功率"))
+    assert await driver.read_lte_conducted_network_point() == (2565000000,20)
     reads[driver._fmt(CmwScpiCommands.MIMO_MODE)+"?"] = "ONE"
     assert await driver.read_lte_conducted_working_point() is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed", [(2566000000,20), (2565000000,10), None])
+async def test_changed_cmw_network_discards_completed_window(monkeypatch, changed):
+    from unittest.mock import AsyncMock, Mock
+    from app.hal.base_station import CellState
+    from app.services.road_test import conducted_runner as runner
+    from tests.test_p1_74_cmw_ebler_subframes import _WindowDriver, _no_sleep
+    driver = _WindowDriver(states=["OFF","RUN","RUN","RDY","OFF"])
+    driver.get_cell_state = AsyncMock(return_value=CellState.CONNECTED)
+    driver.read_lte_conducted_network_point = AsyncMock(side_effect=[(2565000000,20),changed])
+    channel = SimpleNamespace(read_playback_state=AsyncMock(return_value="RUNNING"))
+    record = Mock()
+    monkeypatch.setattr(runner.executions, "record_observation", record)
+    monkeypatch.setattr("app.hal.cmw500_base_station.asyncio.sleep", _no_sleep)
+    seen = set()
+    with pytest.raises(RuntimeError, match="载频、带宽或两发配置"):
+        await runner._sample(None,"run",driver,channel,1,physical=True,lte_basis=5000,seen_windows=seen,
+                             diagnostic_scope={"center_frequency_hz":2565000000,"bandwidth_mhz":20},
+                             playback_deadline=float("inf"))
+    assert not seen and not record.called
 
 
 @pytest.mark.asyncio

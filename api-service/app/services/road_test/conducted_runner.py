@@ -24,6 +24,7 @@ from app.hal.propsim_f64 import F64PlaybackStopped
 from app.models.road_test import VrtKpiSample
 from app.services.road_test.measurement_evidence import calibrated_setup, diagnostic_measurement_setup, real_driver_pair, saved_protocol, station_class
 from app.services.road_test.conducted_hardware import PlaybackStopRequested, hardware_playback, check_running_power, recent_diagnostic_inputs, _shutdown
+from app.services.road_test.conducted_hardware import verify_diagnostic_network
 from app.services.smu_project_inventory import verify_channel_asset_smu_project_bytes
 from app.models.channel_asset import ChannelAsset
 from app.hal.channel_emulator import ChannelLoadMode
@@ -71,11 +72,14 @@ def _mock_only(hal):
 
 
 async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_basis=None, seen_windows=None,
-                  playback_deadline=None):
+                  playback_deadline=None, diagnostic_scope=None):
     def check_deadline():
         if playback_deadline is not None and asyncio.get_running_loop().time() >= playback_deadline:
             raise PlaybackDeadlineReached("播放已到截止时间，不记录该吞吐读数。")
     check_deadline()
+    if diagnostic_scope is not None:
+        await verify_diagnostic_network(station, diagnostic_scope)
+        check_deadline()
     if physical:
         cell = await station.get_cell_state()
         if cell == CellState.ERROR:
@@ -103,6 +107,9 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
             check_deadline()
             if state != "RUNNING":
                 raise RuntimeError("窗口结束时播放已停止或无法确认，不记录该吞吐读数。")
+        if diagnostic_scope is not None:
+            await verify_diagnostic_network(station, diagnostic_scope)
+            check_deadline()
         seen_windows.update((window.window_id, *window.trust.exchange_ids))
         rates, throughput = window.metrics, window.metrics.dl_throughput_mbps
     elif not physical or connected:
@@ -469,6 +476,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                         _sample(db, key, station, channel, elapsed, physical=True,
                                                 lte_basis=snapshot["test_settings"]["lte_window_subframes"],
                                                 seen_windows=seen_windows,
+                                                diagnostic_scope=calibration["scope"] if unmeasured_diagnostic else None,
                                                 playback_deadline=start + duration if snapshot.get("diagnostic") is not None else None),
                                         run.stop, start + duration, verify_calibration)
                                     if not complete:
