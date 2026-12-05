@@ -163,11 +163,15 @@ async def configure_idle_b41(station, channel, scope, *, mac_profile=None, stati
         raise
 
 
-async def _write_idle_b41(station, scope, mac_profile, station_binding, network_only):
+def b41_cell_config(scope):
     mhz = scope["center_frequency_hz"] / 1e6
-    config = dict(band="B41", duplex="TDD", mimo_layers=2, frequency_mhz=mhz,
+    return dict(band="B41", duplex="TDD", mimo_layers=2, frequency_mhz=mhz,
                   earfcn=frequency_mhz_to_lte_dl_earfcn("B41", mhz),
                   bandwidth_mhz=scope["bandwidth_mhz"], dl_power_dbm=scope["lte_rs_epre_dbm"])
+
+
+async def _write_idle_b41(station, scope, mac_profile, station_binding, network_only):
+    config = b41_cell_config(scope)
     if mac_profile is not None:
         from app.hal.base_station_mac_profile import require_frozen_mac_profile
         mac = require_frozen_mac_profile(mac_profile, expected_kind="lte_rmc", expected_rat="lte")

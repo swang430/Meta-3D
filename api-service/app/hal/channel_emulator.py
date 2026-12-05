@@ -43,6 +43,11 @@ F64_GO_COMMAND = "DIAG:SIMU:GO"
 F64_STATE_QUERY = "DIAG:SIMU:STATE?"
 
 
+def f64_load_project_command(path: str) -> str:
+    """PROPSIM User Reference §20.4.3.1, Open emulation: CALCulate:FILTer:FILE <filename>."""
+    return f"CALC:FILT:FILE {path}"
+
+
 @dataclass(frozen=True)
 class CenterFrequencyRange:
     """厂商无关的中心频率允许闭区间，单位 MHz。"""
@@ -1163,6 +1168,17 @@ class MockChannelEmulator(ChannelEmulatorDriver):
         # 对齐真驱动契约 (P2-17, Codex #201 R3): 加载成功 = 可启动 —
         # connect 后仅 CONNECTED, 不置 READY 则 start_emulation 的
         # status 门恒拒, measure 链的显式启动在 mock 下假失败。
+        self._set_status(InstrumentStatus.READY)
+        return True
+
+    async def load_local_scenario(self, file_path: str) -> bool:
+        """模拟同一份设备文件的加载；不访问共享盘、不声称已读取波形。"""
+        if self._emulation_running or not file_path.lower().endswith(".smu") or any(
+            ord(c) < 32 or c in ';"' for c in file_path
+        ):
+            return False
+        self._simulate_scpi_write(f64_load_project_command(file_path))
+        self._scenario = file_path
         self._set_status(InstrumentStatus.READY)
         return True
 

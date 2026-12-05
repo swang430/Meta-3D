@@ -1435,6 +1435,8 @@ class PDFGenerator:
                 details.append(f"场景内容摘要（SHA-256）：{setup['scenario_sha256']}")
             if asset.get("mock_only") or binding.get("mock_only"):
                 details.append("本次绑定仅供模拟驱动使用。")
+            if binding.get("execution_mode") == "simulated" and binding.get("simulated_device_project") is True:
+                details.append("本次引用原设备工程进行模拟；未在仪器播放，吞吐为模拟值，不计入正式指标。")
             calibration = (binding.get("real_preflight") or {}).get("calibration") or {}
             if calibration.get("id"):
                 details.append(f"本次执行的传导校准记录：{calibration['id']}")

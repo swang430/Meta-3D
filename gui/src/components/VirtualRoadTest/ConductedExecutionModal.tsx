@@ -78,12 +78,13 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const stop = useMutation({ mutationFn: () => controlExecution(id, 'stop'), onSettled: refreshExecution })
   const mode = snapshot?.binding?.execution_mode
   const calibration = snapshot?.binding?.real_preflight?.calibration
-  const diagnostic = id ? snapshot?.diagnostic : selection.diagnostic
+  const diagnostic = id || mode === 'simulated' ? snapshot?.diagnostic : selection.diagnostic
+  const simulatedProject = mode === 'simulated' && snapshot?.binding?.simulated_device_project === true
   const canStart = snapshot?.ready === true && !!snapshot.asset && (
     (mode === 'real' && !snapshot.asset.mock_only && calibration?.applicable === true
       && !!snapshot.calibration_id && calibration.id === snapshot.calibration_id && !!calibration.evidence_sha256)
     || (mode === 'real' && diagnostic && !snapshot.asset.mock_only && !!snapshot.topology_id)
-    || (mode === 'simulated' && snapshot.asset.mock_only === true)
+    || (mode === 'simulated' && (snapshot.asset.mock_only === true || simulatedProject))
   )
   const controlling = start.isPending || stop.isPending
   const archive = useMutation({ mutationFn: () => archiveExecutionReport(id) })
@@ -122,7 +123,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
           {}:null})}/>}
-      {diagnostic && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
+      {diagnostic && mode === 'real' && <Alert title="真机诊断 · 不生成正式报告" color="orange"><Stack>
         {!id && <Text>使用选定传导拓扑的接线。本次诊断不核验端口功率，不代表接收端功率已验证。</Text>}
         {!id && <Button variant="light" disabled={!snapshot?.idle_cell_configuration_available || preview.isFetching || preview.isError || idle.isPending || save.isPending}
           loading={idle.isPending} onClick={()=>idle.mutate(selection)}>按用例配置基站（不发射）</Button>}
@@ -169,7 +170,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
           <Button loading={stop.isPending} onClick={() => stop.mutate()}>重新停止并核对设备状态</Button>
         </Stack>
       </Alert>}
-      {terminal && !diagnostic && <Group>
+      {terminal && (!diagnostic || simulatedProject) && <Group>
         <Button onClick={() => setReport(true)}>查看报告</Button>
         <Button loading={archive.isPending} disabled={archive.isSuccess} onClick={() => archive.mutate()}>归档报告</Button>
       </Group>}

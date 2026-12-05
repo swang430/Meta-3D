@@ -1,5 +1,21 @@
 import assert from 'node:assert/strict'
 
+export async function verifyMockDeviceReady(page, openModal) {
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url()).pathname
+    const data = url.endsWith('/executions/sample') ? {mode:'conducted',scenario_id:'scenario',config:{conducted:{
+      scenario_id:'scenario',scenario_snapshot:{name:'高速道路 LTE B41',network:{type:'LTE',band:'B41',bandwidth_mhz:20}},
+      diagnostic:{}, topology_id:'direct',asset:{name:'原工程',instrument_path:'B41.smu',sha256:'c'.repeat(64)},
+      binding:{execution_mode:'simulated',simulated_device_project:true},ready:true,reasons:[],port_mapping:[]}}} :
+      url.endsWith('/status') ? {status:'idle',warnings:[]} : url.endsWith('/metrics') ? {observations:[]} : {labs:[],assets:[],topologies:[]}
+    await route.fulfill({json:data})
+  })
+  await openModal()
+  await page.getByText(/服务端状态 等待启动/).waitFor()
+  assert.equal(await page.getByRole('button',{name:'启动传导测试'}).isEnabled(),true)
+  assert.equal(await page.getByRole('button',{name:/按用例配置基站/}).count(),0)
+}
+
 export async function verifyPartialDiagnostic(page, openModal) {
   await page.route('**/api/**',async route=>{
     const url=new URL(route.request().url()).pathname

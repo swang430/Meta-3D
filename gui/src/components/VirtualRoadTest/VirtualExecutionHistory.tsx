@@ -155,7 +155,8 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
               const statusConfig = STATUS_CONFIG[exec.status] || STATUS_CONFIG.idle
               const StatusIcon = statusConfig.icon
               const partial = exec.mode === 'conducted' && exec.status === 'stopped' && exec.diagnostic_result === 'partial'
-              const reportAvailable = exec.status === 'completed' && !exec.conducted?.diagnostic
+              const simulatedProject = exec.conducted?.binding?.execution_mode === 'simulated' && exec.conducted.binding.simulated_device_project === true
+              const reportAvailable = exec.status === 'completed' && (!exec.conducted?.diagnostic || simulatedProject)
               const setup = exec.conducted ?? exec.ota
               const traffic = setup?.test_settings?.traffic ?? setup?.scenario_snapshot?.traffic
 

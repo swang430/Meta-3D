@@ -83,11 +83,16 @@ def network_overrides(settings, preset):
     return overrides
 
 
-def resolve_network(selection, scenario, reasons):
-    settings = selection.test_settings
+def effective_network(scenario, settings):
     network = scenario.network
     if settings:
         network = network.model_copy(update=network_overrides(settings.model_dump(), network.model_dump()))
+    return network
+
+
+def resolve_network(selection, scenario, reasons):
+    settings = selection.test_settings
+    network = effective_network(scenario, settings)
     requested = settings.center_frequency_mhz if settings else None
     legacy = scenario.step_configuration.network_config if scenario.step_configuration else None
     if requested is None:
