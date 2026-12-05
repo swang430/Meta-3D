@@ -79,3 +79,24 @@ async def exercise(db, setup, monkeypatch):
         station.connect.assert_awaited_once()
         channel.stop_emulation.assert_awaited_once()
         channel.close_conducted_project.assert_awaited_once()
+    # 停止请求在本次最后一次 CLOSED 回读期间到达，仍未接管 F64。
+    attempt = runner.Playback(asyncio.get_running_loop().create_future())
+    reads = 0
+    async def stop_at_last_read():
+        nonlocal reads
+        reads += 1
+        if reads == 4:
+            attempt.stop.set()
+        return "CLOSED"
+    channel.read_playback_state.side_effect = stop_at_last_read
+    station.get_cell_state.side_effect = [CellState.OFF]*4
+    cancelled = runner.executions.create(db,mode=TestMode.CONDUCTED,scenario_id=setup["scenario_id"],conducted_setup=setup)
+    cancelled.status = "initializing"; db.commit()
+    await runner._run(db.get_bind(),str(cancelled.id),setup,None,setup["playback"]["duration_s"],attempt,"offline")
+    db.refresh(cancelled)
+    assert reads == 4 and cancelled.status == "stopped"
+    channel.load_local_scenario.assert_awaited_once()  # 仅之前成功的运行加载过
+    channel.stop_emulation.assert_awaited_once()
+    channel.close_conducted_project.assert_awaited_once()
+    assert station.stop_signaling.await_count == station.ensure_safe_idle.await_count == 2
+    assert "未操作" in cancelled.hardware_status["instrument_status"]["channelEmulator"]

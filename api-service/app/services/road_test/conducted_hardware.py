@@ -277,6 +277,8 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
     if record_ports and owns_channel:
         record_ports([])
     try:
+        if diagnostic_config:
+            check_stop()
         if lte:
             if len(inputs) != 2 or len(outputs) != 2 or len(paths) != 4:
                 raise RuntimeError("当前接线不完整，不能启动两发两收 LTE 工程。")
@@ -287,6 +289,7 @@ async def hardware_playback(setup, station, channel, stop, verify_project, verif
         if not owns_channel:
             if await channel.read_playback_state() != "CLOSED":
                 raise RuntimeError("信道仿真器已有工程或状态未知，未接管。")
+            check_stop()
             if record_ports:
                 record_ports([])
             owns_channel = True
