@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
-import { Alert, Box, Stack, Tabs, Text } from '@mantine/core'
+import { useState, type ReactNode } from 'react'
+import { Alert, Box, SegmentedControl, Stack, Tabs, Text } from '@mantine/core'
+import { ConductedTopologyLibrary } from './ConductedTopologyLibrary'
 import { LabOverview } from './LabOverview'
 
 export type LabWorkspaceView = 'labWorkspace' | 'equipment' | 'probeManager' | 'topologyEditor'
@@ -9,6 +10,7 @@ export function LabWorkspace({ view, onNavigate, children }: {
   onNavigate: (view: LabWorkspaceView) => void
   children: ReactNode
 }) {
+  const [rfMode,setRfMode]=useState('chamber')
   return (
     <Stack gap="md" style={{ minWidth: 0 }}>
       <Text size="sm" c="dimmed">使用顶部所选LabProfile；总览是当前配置与运行快照，不是历史执行冻结证据。</Text>
@@ -28,7 +30,12 @@ export function LabWorkspace({ view, onNavigate, children }: {
         仪器资源为全局配置，并非所选LabProfile已同步绑定。保存后分类HAL激活；同步到LabProfile仍需单独操作。
       </Alert>}
       <Box style={{ minWidth: 0 }}>
-        {view === 'labWorkspace' ? <LabOverview /> : children}
+        {view === 'topologyEditor' && <SegmentedControl mb="md" aria-label="射频拓扑类型" value={rfMode} onChange={setRfMode}
+          data={[{value:'chamber',label:'暗室与开关接线'},{value:'conducted',label:'传导直连接线'}]}/>}
+        {view === 'labWorkspace' ? <LabOverview /> : view==='topologyEditor' ? <>
+          <div hidden={rfMode==='conducted'}>{children}</div>
+          {rfMode==='conducted'&&<ConductedTopologyLibrary/>}
+        </> : children}
       </Box>
     </Stack>
   )
