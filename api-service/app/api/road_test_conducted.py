@@ -222,7 +222,7 @@ def _topology_ports(topology):
     rows, error = _mapping([dict(tx=tx, rx=rx, input_port=i, output_port=o)
                             for tx,i in sorted(inputs) for o,rx in sorted(outputs, key=lambda output:output[1])], topology)
     if error:
-        raise HTTPException(409, error + " 请核对接线方案中的四条输入电缆和两条输出电缆。")
+        raise HTTPException(409, error + " 请核对所选接线方案中每根电缆两端的设备和端口。")
     return rows
 
 
@@ -574,6 +574,10 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     # 诊断稍后用当前电缆重新核对每条路径，不依赖过去点击验证后留下的标志。
     topology_ready = bool(topology and (selection.diagnostic is not None or
                                        (topology.is_validated and not topology.validation_errors)))
+    if selection.diagnostic is not None and topology:
+        for slot, label in (("base_station", "基站"), ("channel_emulator", "信道仿真器"), ("dut", "接收设备")):
+            if getattr(topology, slot).device_type != slot:
+                reasons.append(f"所选拓扑的{label}位置与其中声明的设备类型不一致。")
     if not topology:
         reasons.append("请选择与设备工程匹配的下行传导接线方案。")
     elif topology.base_station.tx_ports < _wiring_tx_count(topology) or topology.dut.antenna_ports < 2:

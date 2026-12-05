@@ -315,6 +315,9 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     assert result["ready"], result["reasons"]
     assert result["topology_id"] == selected
     for device, update, problem in (
+            ("base_station", {"device_type":"channel_emulator","frequency_range_ghz":None}, "设备类型"),
+            ("channel_emulator", {"device_type":"base_station"}, "设备类型"),
+            ("dut", {"device_type":"channel_emulator"}, "设备类型"),
             ("base_station", {"model":"CMX500"}, "型号"),
             ("channel_emulator", {"model":"PROPSIM FS16"}, "型号"),
             ("channel_emulator", {"ip_address":"192.0.2.99"}, "地址"),

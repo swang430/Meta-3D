@@ -3,6 +3,7 @@ import math
 from uuid import UUID
 
 from app.models.instrument import InstrumentModel
+from app.schemas.road_test.topology import BaseStationDevice
 
 
 def check_device(db, device, bound, label, frequency_mhz):
@@ -35,11 +36,11 @@ def check_device(db, device, bound, label, frequency_mhz):
 
     # 拓扑目前仅基站有频率范围。拓扑和当前绑定型号同时声明时两者都须成立。
     ranges = []
-    if device.device_type == "base_station" and device.frequency_range_ghz is not None:
+    if isinstance(device, BaseStationDevice) and device.frequency_range_ghz is not None:
         ranges.append(device.frequency_range_ghz)
     if model and isinstance(model.capabilities, dict) and "frequency_range_ghz" in model.capabilities:
         ranges.append(model.capabilities["frequency_range_ghz"])
-    if not ranges and device.device_type == "base_station":
+    if not ranges and isinstance(device, BaseStationDevice):
         reasons.append("所选拓扑和实际绑定的基站型号均未提供频率范围，无法确认覆盖测试载频。")
     for limits in ranges:
         if (not isinstance(limits, (list, tuple)) or len(limits) != 2
