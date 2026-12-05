@@ -17,9 +17,10 @@ from sqlalchemy.orm import Session
 from app.models.test_plan import TestExecution
 from app.models.vrt_port_calibration import VrtPortCalibration
 from app.services.road_test.conducted_diagnostic import diagnostic_power, check_still_valid
+from app.services.road_test.run_settings import instrument_downlink_only
 
 from app.hal.base_station import BaseStationMeasurementWindowRequest, CellState
-from app.services.road_test.measurement_evidence import calibrated_setup, real_driver_pair, saved_protocol, station_class
+from app.services.road_test.measurement_evidence import calibrated_setup, diagnostic_measurement_setup, real_driver_pair, saved_protocol, station_class
 from app.services.road_test.conducted_hardware import PlaybackStopRequested, hardware_playback, check_running_power, recent_diagnostic_inputs, _shutdown
 from app.services.smu_project_inventory import verify_channel_asset_smu_project_bytes
 from app.models.channel_asset import ChannelAsset
@@ -43,6 +44,10 @@ class Playback:
 _active: dict[str, Playback] = {}
 
 
+class PlaybackDeadlineReached(RuntimeError):
+    """道路播放期限已到；未完成的统计窗口不能进入结果。"""
+
+
 def _mock_only(hal):
     if not all(is_mock_driver(hal.drivers.get(key)) for key in ("baseStation", "channelEmulator")):
         return "真实设备启动前仍需核对绑定仪器的载频、带宽、功率和适用校准。"
@@ -51,6 +56,10 @@ def _mock_only(hal):
 
 async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_basis=None, seen_windows=None,
                   playback_deadline=None):
+    def check_deadline():
+        if playback_deadline is not None and asyncio.get_running_loop().time() >= playback_deadline:
+            raise PlaybackDeadlineReached("播放已到截止时间，不记录该吞吐读数。")
+    check_deadline()
     if physical:
         cell = await station.get_cell_state()
         if cell == CellState.ERROR:
@@ -65,15 +74,19 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
         request = BaseStationMeasurementWindowRequest(schema_version=1, scope="pcell",
             lifecycle="authoritative_closed", cardinality="single", requested_window_count=1,
             expected_window_count=1, window_index=0, statistical_basis_subframes=lte_basis)
+        check_deadline()
         window = await station.measure_base_station_window(lte_basis / 1000, request=request)
+        check_deadline()
         if (window.trust is None or window.trust.simulated or window.trust.request != request or
                 not window.trust.formally_confirmed or not window.completed_at or not window.window_id or
                 not window.trust.exchange_ids or window.window_id in seen_windows or
                 seen_windows.intersection(window.trust.exchange_ids) or not window.metrics.is_valid("dl_throughput")):
             raise RuntimeError("LTE 吞吐窗口未独立完成、没有有效读数或回执重复。")
-        if playback_deadline is not None and (
-                await channel.read_playback_state() != "RUNNING" or asyncio.get_running_loop().time() >= playback_deadline):
-            raise RuntimeError("窗口结束时播放已停止、无法确认或超过截止时间，不记录该吞吐读数。")
+        if playback_deadline is not None:
+            state = await channel.read_playback_state()
+            check_deadline()
+            if state != "RUNNING":
+                raise RuntimeError("窗口结束时播放已停止或无法确认，不记录该吞吐读数。")
         seen_windows.update((window.window_id, *window.trust.exchange_ids))
         rates, throughput = window.metrics, window.metrics.dl_throughput_mbps
     elif not physical or connected:
@@ -103,7 +116,10 @@ async def _guard_lte_window(sample, stop, deadline, verify):
             await asyncio.wait((stopping, measuring), timeout=min(1, remaining),
                                return_when=asyncio.FIRST_COMPLETED)
             if measuring.done():
-                await measuring
+                try:
+                    await measuring
+                except PlaybackDeadlineReached:
+                    return False
                 return True
         raise PlaybackStopRequested("测量期间收到停止请求。")
     finally:
@@ -296,12 +312,17 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
         with Session(bind) as db:
             try:
                 async with AsyncExitStack() as resources:
+                    lte_run = physical and saved_protocol(snapshot) == "LTE"
+                    if lte_run:
+                        traffic = (snapshot.get("test_settings") or {}).get("traffic") or {}
+                        if not diagnostic_measurement_setup("conducted", snapshot) or not instrument_downlink_only(traffic):
+                            raise RuntimeError("真实 LTE 传导仅支持明确选择的 B41 两发两收诊断和 CMW500 仪表下行吞吐量。")
                     staged_directory = None
                     if not physical:
                         staged_directory = resources.enter_context(TemporaryDirectory(prefix="vrt-waveforms-"))
                         _stage_waveforms(directory, snapshot["asset"]["links"], staged_directory)
                     validate = (lambda hal: _real_guard(db, snapshot, hal)) if physical else _mock_only
-                    if physical and snapshot.get("diagnostic") is not None and saved_protocol(snapshot) == "LTE":
+                    if lte_run:
                         # 与 CMW 诊断序列相同：先在同一 HAL 锁内只读核对。F64 的仅连接/归还
                         # 不停止或卸载工程；CMW 的归还会自动停发，只能在初态合格后取得。
                         await resources.enter_async_context(hal_mutation_guard())
@@ -364,6 +385,8 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                             initial_settings, start = initial_settings
                         seen_windows = set()
                         while not run.stop.is_set():
+                            if lte_run and clock.time() >= start + duration:
+                                break
                             if physical:
                                 verify_calibration(max(0, duration - (clock.time() - start)))
                                 if diagnostic and diagnostic.get("method") == "direct_peak_bounds":
@@ -373,13 +396,19 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                         "latest_input_dbm":latest, "latest_input_sample_time_known":False,
                                         "latest_input_queried_at":datetime.now(timezone.utc).isoformat()}
                                     db.commit()  # 之后的峰值检查即使停机，也保留观察，不能用它替代检查。
+                                if lte_run and clock.time() >= start + duration:
+                                    break
                                 power = (await check_running_power(station, channel, calibration, initial_settings)
                                          if diagnostic and diagnostic.get("method") == "direct_peak_bounds"
                                          else await check_running_power(station, channel, calibration))
                                 row.hardware_status = {**row.hardware_status, **power,
                                                        "output_average_read_at": datetime.now(timezone.utc).isoformat()}
                                 db.commit()
+                                if lte_run and clock.time() >= start + duration:
+                                    break
                                 playing = await channel.read_playback_state() == "RUNNING"
+                                if lte_run and clock.time() >= start + duration:
+                                    break
                             else:
                                 playing = (await channel.get_channel_state()).get("running") is True
                             if not playing:
@@ -408,6 +437,8 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                     await _sample(db, key, station, channel, elapsed, physical=physical)
                             if not run.ready.done():
                                 run.ready.set_result(None)
+                            if lte_run:
+                                elapsed = clock.time() - start
                             if elapsed >= duration or run.stop.is_set():
                                 break
                             try:

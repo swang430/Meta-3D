@@ -167,6 +167,8 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     idle_request = {**selection, "test_settings":diagnostic_settings, "diagnostic": {"four_cables_confirmed":True,"rf1c_confirmed":True}}
     before = client.post(root + "/conducted/prepare", json=idle_request).json()
     assert before["idle_cell_configuration_available"] and not before["ready"]
+    config_only = client.post(root + "/conducted/prepare", json={**selection, "diagnostic":idle_request["diagnostic"]}).json()
+    assert config_only["idle_cell_configuration_available"] and not config_only["ready"]
     idle_run = client.post(root + "/conducted/executions", json=idle_request).json()
     assert client.post(root + "/executions/" + idle_run["execution_id"] + "/control", json={"action":"start"}).status_code == 409
     assert client.post(root + "/conducted/configure-idle-cell", json=selection).status_code == 409
@@ -194,6 +196,15 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
         mp.setattr(leases, "instrument_test_lease", lease)
         mp.setattr(measurement_evidence, "real_driver_pair", lambda d,p: d is devices.drivers and p=="LTE")
         mp.setattr(api, "get_hal_service", lambda:devices)
+        from app.services.road_test import conducted_runner as runner
+        def verify_pending_before_write(*args):
+            # 独立会话等价于重启后从数据库发现未完成的停发配置。
+            with _TestingSessionLocal() as db:
+                pending, = runner._unsettled(db)
+                assert pending.hardware_status["controlled_cell"] == "PCC"
+                assert pending.hardware_status["conducted_station_only"]
+            return SimpleNamespace(confirmed=True)
+        station.apply_internal_lte_2x2_route.side_effect = verify_pending_before_write
         receipt = client.post(root + "/conducted/configure-idle-cell", json=idle_request)
         assert receipt.status_code == 200, receipt.text
         assert receipt.json()==dict(center_frequency_hz=2565000000,bandwidth_mhz=20,lte_rs_epre_dbm=-80,cell_off=True)
@@ -223,6 +234,25 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
             assert not runner._unsettled(db)
             recovered = runner.executions.get(db,recovery_key)
             assert "未操作" in recovered.hardware_status["instrument_status"]["channelEmulator"]
+        # 模拟首写时进程消失：没有 closed/unconfirmed 回调，只凭持久记录重建排他和停止复核。
+        from app.services import execution_exclusion_guard as guard
+        async def lost_process(*_, record_station, **kwargs):
+            record_station("pending", "PCC")
+            raise OSError("模拟进程丢失")
+        mp.setattr("app.services.road_test.conducted_hardware.configure_idle_b41", lost_process)
+        reply = client.post(root + "/conducted/configure-idle-cell", json=idle_request)
+        assert reply.status_code == 409
+        with _TestingSessionLocal() as db:
+            lost, = runner._unsettled(db)
+            lost_key = str(lost.id)
+            guard.restore_conducted_stops([])
+            runner.recover_conducted_runs(db)
+            assert guard.try_acquire_unsafe_diagnostic("其他设备操作") is None
+        reply = client.post(root + "/executions/" + lost_key + "/control", json={"action":"stop"})
+        assert reply.is_success, reply.text
+        with _TestingSessionLocal() as db:
+            assert not runner._unsettled(db)
+            assert "未操作" in runner.executions.get(db,lost_key).hardware_status["instrument_status"]["channelEmulator"]
     monkeypatch.setenv("VRT_CALIBRATION_APPROVED_DIR", str(tmp_path))
     doc, _ = _site_files(tmp_path, tx_count=2)
     doc.update(scope=scope, schema_version="vrt_lte_2x2_port_calibration_v1")
@@ -237,7 +267,19 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
     saved = client.post(root + "/conducted/executions", json={**selection, "calibration_id":cal.json()["id"]})
     assert saved.is_success, saved.text
     snapshot = saved.json()["config"]["conducted"]
-    assert snapshot["ready"], snapshot["reasons"]
+    assert not snapshot["ready"] and any("诊断" in reason for reason in snapshot["reasons"])
+    assert snapshot["binding"]["real_preflight"]["calibration"]["applicable"]
+    blocked = client.post(root + "/executions/" + saved.json()["execution_id"] + "/control",json={"action":"start"})
+    assert blocked.status_code == 409 and "诊断" in blocked.text
+    # 之前曾保存为可启动的正式快照：只读不改写，启动必须重新核对。
+    with _TestingSessionLocal() as db:
+        old = runner.executions.get(db, saved.json()["execution_id"])
+        old.vrt_conducted_setup = {**old.vrt_conducted_setup, "ready":True, "reasons":[]}
+        db.commit()
+    blocked = client.post(root + "/executions/" + saved.json()["execution_id"] + "/control",json={"action":"start"})
+    assert blocked.status_code == 409 and "诊断" in blocked.text
+    with _TestingSessionLocal() as db:
+        assert runner.executions.get(db, saved.json()["execution_id"]).vrt_conducted_setup["ready"]
     assert snapshot["asset"]["sha256"] == digest and snapshot["scenario_snapshot"]["network"]["type"] == "LTE"
     assert snapshot["binding"]["real_preflight"]["lte_station"]["resolution"]["profile"] == profile.model_dump(mode="json")
 

@@ -49,18 +49,25 @@ async def exercise(db, setup, monkeypatch):
     monkeypatch.setattr(runner,"verify_channel_asset_smu_project_bytes",lambda *_: setup["asset"]["sha256"])
     run = runner.Playback(asyncio.get_running_loop().create_future())
     record = runner.executions.record_observation
-    def record_then_stop(*args,**kwargs):
+    loop = asyncio.get_running_loop()
+    time_before_window = loop.time
+    def record_then_expire(*args,**kwargs):
         item = record(*args,**kwargs)
         if item.window_id or (item.metric == "dl_throughput_mbps" and item.value is not None):
-            asyncio.get_running_loop().call_soon(run.stop.set)
+            monkeypatch.setattr(loop, "time", lambda: time_before_window() + setup["playback"]["duration_s"])
         return item
-    monkeypatch.setattr(runner.executions,"record_observation",record_then_stop)
+    monkeypatch.setattr(runner.executions,"record_observation",record_then_expire)
+    waited = AsyncMock(wraps=asyncio.wait_for)
+    monkeypatch.setattr(runner.asyncio, "wait_for", waited)
     row = runner.executions.create(db,mode=TestMode.CONDUCTED,scenario_id=setup["scenario_id"],conducted_setup=setup)
     row.status = "initializing"; db.commit()
     await runner._run(db.get_bind(),str(row.id),setup,None,setup["playback"]["duration_s"],run,"offline")
     db.refresh(row)
     assert lease_controls == [(True,False),(True,True)]
-    assert row.status == "stopped", row.error_message
+    assert row.status == "completed", row.error_message
+    waited.assert_not_awaited()
+    assert channel.read_playback_state.await_count == 7
+    monkeypatch.setattr(loop, "time", time_before_window)
     assert row.hardware_status["conducted_stop_confirmed"] and not row.validation_pass
     samples = [s.observation for s in runner.executions.query_kpi_samples(db,str(row.id))]
     item, = [s for s in samples if s["metric"] == "dl_throughput_mbps"]
@@ -68,6 +75,14 @@ async def exercise(db, setup, monkeypatch):
     assert station.set_cell_config.await_args.args[0]["lte_transmission_mode"] == "TM3"
     assert channel.set_conducted_output_enabled.await_args_list == [call(1,True),call(2,True),call(1,False),call(2,False)]
     channel.close_conducted_project.assert_awaited_once()
+    # 即使将旧正式快照或错误业务目标直接交给运行器，也不得取得可自动停发的设备租约。
+    for overrides in ({"diagnostic":None},{"test_settings":{**setup["test_settings"],"traffic":{"type":"FTP","direction":"DL"}}}):
+        unsafe = {**setup, **overrides}
+        blocked = runner.executions.create(db,mode=TestMode.CONDUCTED,scenario_id=setup["scenario_id"],conducted_setup=unsafe)
+        blocked.status = "initializing"; db.commit()
+        attempt = runner.Playback(loop.create_future())
+        error = await runner._run(db.get_bind(),str(blocked.id),unsafe,None,setup["playback"]["duration_s"],attempt,"offline")
+        assert "诊断" in error and len(lease_controls) == 2
     for occupied in ("STOPPED","RUNNING"):
         channel.read_playback_state.side_effect = [occupied]
         blocked = runner.executions.create(db,mode=TestMode.CONDUCTED,scenario_id=setup["scenario_id"],conducted_setup=setup)

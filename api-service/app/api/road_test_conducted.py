@@ -20,7 +20,7 @@ from app.services.road_test.scenario_reference import matching_registrations, sc
 from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
     ConductedTestSettings, check_asset_frequency, check_downlink_band, freeze_settings,
-    manifest_frequency, resolve_network,
+    instrument_downlink_only, manifest_frequency, resolve_network,
 )
 from app.services.road_test.road_project import TestChannelReference, RoadProjectReference, manifest_clock, project_playback, registrations_for_project
 from app.services.road_test.sinr_plan import Waveforms, Window, budget, render_waveforms
@@ -472,6 +472,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
     reasons = []
     power_blockers = []
+    execution_blockers = []
     device_carrier_hz = None
     try:
         selection = select_registered_device(db, selection, lab, "conducted")
@@ -505,10 +506,9 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     instrument_goal = settings is not None and settings.traffic.type == "cmw_dl_throughput"
     if selection.diagnostic is not None:
         if not settings or not settings.source_execution_id:
-            reasons.append("请选择已跑通的 CMW500 LTE 来源执行，以核对本次传输模式及上下行帧结构。")
-        if not instrument_goal or settings.traffic.direction != "DL" or any(
-                getattr(settings.traffic, k) is not None for k in ("data_rate_mbps", "packet_size_bytes", "inter_arrival_ms")):
-            reasons.append("本诊断只测 CMW500 独立窗口的下行吞吐量，不测 FTP 或其他应用业务；请修改本次测量目标。")
+            execution_blockers.append("请选择已跑通的 CMW500 LTE 来源执行，以核对本次传输模式及上下行帧结构。")
+        if not instrument_downlink_only((ids.get("test_settings") or {}).get("traffic") or {}):
+            execution_blockers.append("本诊断只测 CMW500 独立窗口的下行吞吐量，不测 FTP 或其他应用业务；请修改本次测量目标。")
     elif instrument_goal or (settings and settings.source_execution_id):
         reasons.append("CMW500 来源和仪表下行吞吐目标只适用于 LTE B41 两发两收传导诊断。")
     if settings and settings.source_execution_id:
@@ -771,6 +771,9 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
         ids["pending_checks"] = pending
     if selection.diagnostic is not None:
         ids["idle_cell_configuration_available"] = not reasons and not pending
+    elif binding and binding.get("execution_mode") == "real" and network.type == "LTE":
+        execution_blockers.append("真实 LTE 传导不支持正式业务执行；请选择 LTE B41 两发两收传导诊断，并选择 CMW500 仪表下行吞吐量。")
+    reasons.extend(execution_blockers)
     reasons.extend(power_blockers)
     return {**ids, "scenario_version": scenario.version, "scenario_sha256": scenario_sha256,
             "scenario_snapshot": scenario_snapshot, "lab_name": lab.name if lab else None,
@@ -864,17 +867,26 @@ async def configure_idle_cell(selection: Selection, db: Session = Depends(get_db
                                          enable_monitoring=False, validate_before_remote=validate):
             drivers = get_hal_service().drivers
             scope = snapshot["binding"]["real_preflight"]["calibration"]["scope"]
-            def retain_unconfirmed(state, cell):
-                if state == "unconfirmed":
-                    from app.services.road_test.conducted_runner import _record_shutdown
+            from app.services.road_test.conducted_runner import _record_shutdown
+            from app.schemas.road_test import ExecutionStatus
+            row = None
+            def record_station(state, cell):
+                nonlocal row
+                if state == "pending":
                     row = vrt_execution_service.create(db, mode=TestMode.CONDUCTED, scenario_id=selection.scenario_id,
-                        topology_id=snapshot["topology_id"], conducted_setup=snapshot)
+                        topology_id=snapshot["topology_id"], conducted_setup={**snapshot, "ready": False,
+                        "reasons": ["仅用于单独配置停发小区后的复核，不可启动播放。"]}, notes="单独配置停发小区，未启动播放")
                     _record_shutdown(db, row, [], cell, station_only=True)
+                    vrt_execution_service.stop(db, str(row.id), expected_status=ExecutionStatus.IDLE)
+                elif state == "closed":
+                    _record_shutdown(db, row, None)
+                elif state == "unconfirmed":
                     vrt_execution_service.fail(db, str(row.id), "停发配置失败，小区关闭未确认；未操作信道仿真器。")
                     raise RuntimeError(f"小区关闭未确认，请在执行 {row.id} 复核停止；未操作信道仿真器。")
             hz, bw, power = await configure_idle_b41(drivers["baseStation"], drivers["channelEmulator"], scope,
                 mac_profile=snapshot.get("diagnostic_mac_profile"),
-                station_binding=snapshot["binding"]["real_preflight"].get("lte_station"), record_station=retain_unconfirmed)
+                station_binding=snapshot["binding"]["real_preflight"].get("lte_station"), record_station=record_station)
+            _record_shutdown(db, row, None)  # 配置与小区关闭均已回读。
             return dict(center_frequency_hz=hz, bandwidth_mhz=bw, lte_rs_epre_dbm=power, cell_off=True)
     except (RuntimeError, ValueError, OSError) as exc:
         raise HTTPException(409, f"停发配置未确认：{exc}") from exc

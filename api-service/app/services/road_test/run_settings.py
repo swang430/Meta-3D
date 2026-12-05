@@ -40,6 +40,12 @@ class ConductedTestSettings(RoadTestSettings):
     traffic: ConductedTrafficConfig
 
 
+def instrument_downlink_only(traffic):
+    """独立仪表窗口不使用文件传输目标或分组业务参数。"""
+    return (traffic.get("type") == "cmw_dl_throughput" and traffic.get("direction") == "DL"
+            and all(traffic.get(key) is None for key in ("data_rate_mbps", "packet_size_bytes", "inter_arrival_ms")))
+
+
 # 3GPP TS 38.104 V15.21.0 表 5.2-1，下行列。收录本系统登记的 FR1 频段。
 # 频段名称已知也不能用上行范围或单个仪器基线频点代替下行范围。
 NR_DOWNLINK = {

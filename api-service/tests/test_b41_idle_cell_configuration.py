@@ -11,7 +11,10 @@ from app.services.road_test import conducted_hardware as hardware
 async def test_idle_configuration_applies_case_then_verifies_without_rf(fault):
     point = (2565000000, 20, -50)
     scope = dict(zip(("center_frequency_hz", "bandwidth_mhz", "lte_rs_epre_dbm"), point))
-    station = Mock(spec=["get_cell_state","set_cell_config","read_lte_conducted_working_point"])
+    station = Mock(spec=["conducted_cell","stop_signaling","ensure_safe_idle","get_cell_state","set_cell_config","read_lte_conducted_working_point"])
+    station.conducted_cell = "PCC"
+    station.stop_signaling = AsyncMock(return_value=True)
+    station.ensure_safe_idle = AsyncMock(return_value=True)
     station.get_cell_state = AsyncMock(side_effect=[
         CellState.CONNECTED if fault=="busy" else CellState.OFF,
         CellState.CONNECTED if fault=="unexpected_state" else CellState.OFF])
@@ -42,11 +45,14 @@ async def test_start_applies_frozen_working_point_before_route_or_rf():
              "port_mapping":[{"input_port":t,"output_port":r} for t in (1,2) for r in (1,2)],
              "binding":{"real_preflight":{"diagnostic_power":{"scope":scope,"applicable":True}}}}
     # 设备拒绝本次设定。后面没有路由/发射方法，若继续控制就会使测试失败。
-    station = Mock(spec=["conducted_cell","get_cell_state","set_cell_config"])
+    station = Mock(spec=["conducted_cell","get_cell_state","set_cell_config","stop_signaling","ensure_safe_idle"])
+    station.conducted_cell = "PCC"
+    station.stop_signaling = AsyncMock(return_value=True)
+    station.ensure_safe_idle = AsyncMock(return_value=True)
     station.get_cell_state = AsyncMock(return_value=CellState.OFF)
     station.set_cell_config = AsyncMock(return_value=False)
     channel = Mock(spec=["read_playback_state"])
-    channel.read_playback_state = AsyncMock(return_value="STOPPED")
+    channel.read_playback_state = AsyncMock(return_value="CLOSED")
     with pytest.raises(RuntimeError, match="未确认用例的小区配置"):
         async with hardware.hardware_playback(setup,station,channel,asyncio.Event(),lambda:None,lambda:None):
             pytest.fail("配置被拒绝后不可启动播放")

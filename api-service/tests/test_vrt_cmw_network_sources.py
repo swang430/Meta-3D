@@ -76,6 +76,8 @@ async def test_crossing_playback_end_does_not_publish_cmw_reading(monkeypatch, e
         await runner._sample(None, "run", driver, channel, 0.1, physical=True, lte_basis=5000, seen_windows=seen,
                              playback_deadline=asyncio.get_running_loop().time()+(-1 if expired else 30))
     assert not seen and not record.called
+    if expired:
+        channel.read_playback_state.assert_not_awaited()
 
 
 def test_lists_verified_snapshot_and_rejects_simulated_history():
