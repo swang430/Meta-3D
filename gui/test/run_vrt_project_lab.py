@@ -26,29 +26,40 @@ def exercise(page, url, scenes, links):
         select(page, page, "本次测试场景", re.compile(scenario))
         select(page, page, "实验室", "传导接线复用验收")
     choose(scenes[0], "Highway High Speed")
-    expect(page.get_by_text("本实验室尚无已确认", exact=False)).to_be_visible()
-    page.get_by_role("button", name="核对并登记传导接线").click()
-    select(page, page, "登记用接线方案", re.compile("缺两个发射口"))
-    page.get_by_role("button", name="验证接线方案").click()
-    page.get_by_role("button", name="预览八路端口").click()
+    expect(page.get_by_text("本实验室尚无已登记", exact=False)).to_be_visible()
+    page.get_by_role("tab", name="实验室配置", exact=True).click()
+    select(page, page, "当前 LabProfile", re.compile("传导接线复用验收"))
+    page.get_by_role("tab", name="射频拓扑", exact=True).click()
+    page.locator("label").get_by_text("传导直连接线", exact=True).click()
+    def adopt(name):
+        select(page, page, "传导射频拓扑", re.compile(name))
+        page.get_by_role("button", name="保存为本实验室当前接线").click()
+    adopt("缺两个发射口")
     expect(page.get_by_role("alert").filter(has_text="基站发射口 3、4")).to_be_visible()
-    for name in ("完整接线甲","完整接线乙"):
-        select(page, page, "登记用接线方案", re.compile(name))
-        page.get_by_role("button", name="验证接线方案").click()
-        page.get_by_role("button", name="预览八路端口").click()
-        page.get_by_role("button", name="确认并保存实验室接线").click()
-        expect(page.get_by_text("实验室接线已保存。",exact=True)).to_be_visible()
+    for name in ("完整接线甲", "完整接线乙"):
+        adopt(name)
+        expect(page.get_by_role("textbox", name="同端口更换的电缆")).to_be_visible()
+    select(page, page, "同端口更换的电缆", re.compile("Test UE 2$"))
+    page.get_by_label("新电缆标识").fill("RX2-替换线")
+    page.get_by_role("button", name="登记换线并查看复校范围").click()
+    paths = "1→2、2→2、3→2、4→2"
+    expect(page.get_by_text(re.compile("RX2-替换线.*"+paths))).to_be_visible()
+    page.get_by_role("tab", name="测试管理", exact=True).click()
+    page.get_by_role("tab", name="虚拟路测").click()
+    if not page.get_by_role("textbox",name="测试信道",exact=True).is_visible():
+        page.get_by_role("button", name="选择测试信道", exact=True).click()
     choose(scenes[1], "Urban Canyon")
     configure = page.get_by_role("button", name="配置本次传导测试", exact=True)
-    expect(configure).to_have_count(2)
+    expect(configure).to_have_count(1)
     page.locator("label").get_by_text("真机播放", exact=True).click()
     expect(page.get_by_text("尚无可追溯到此版本", exact=False)).to_be_visible()
     expect(configure).to_have_count(0)
     page.locator("label").get_by_text("模拟播放", exact=True).click()
     choose(scenes[1], "Highway High Speed")
-    expect(configure).to_have_count(2)
+    expect(configure).to_have_count(1)
     configure.first.click()
     dialog = page.get_by_role("dialog", name="传导测试准备与执行")
+    expect(dialog.get_by_text(re.compile(paths))).to_be_visible()
     dialog.get_by_label("调整本次网络、终端、业务和指标").check()
     # 工程载频取自原包；本次网络采用相符的频段。
     dialog.get_by_label("本次频段").fill("n41")
@@ -99,7 +110,7 @@ def main():
         assert len(links) == 8
         env={**os.environ,"USE_MOCK_INSTRUMENTS":"true","BOOTSTRAP_ON_STARTUP":"true","DATABASE_URL":"sqlite:///"+str(root/"lab.sqlite"),
              "META3D_CHANNEL_DATA_DIR":str(root/"channels"),"LOG_DIR":str(root/"logs"),"PYTHONPATH":str(API)}
-        api=local_service(stack,root,"模拟实验室",env,[str(API/".venv/bin/python"),str(GUI/"test/vrt_project_lab_fixture.py"),tmp],API,"/api/openapi.json")
+        api=local_service(stack,root,"模拟实验室",env,[os.environ.get("API_PYTHON", str(API / ".venv/bin/python")),str(GUI/"test/vrt_project_lab_fixture.py"),tmp],API,"/api/openapi.json")
         url=local_service(stack,root,"测试界面",{**env,"PC06A1_API_TARGET":api,"VRT_VITE_CACHE":str(root/"vite")},
                           [str(GUI/"node_modules/.bin/vite"),"--config","test/pc06a1Vite.config.mjs","--configLoader","runner","--port"],GUI,"/")
         with sync_playwright() as runner:

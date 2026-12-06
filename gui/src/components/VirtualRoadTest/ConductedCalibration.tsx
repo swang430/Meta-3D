@@ -44,7 +44,7 @@ export function ConductedCalibration({ value, onSelect, disabled }: {
       <Text component="a" href={`data:text/csv;base64,${selected.readings_b64}`}
         download={'仪器原始读数-' + selected.id + '.csv'}>下载仪器原始读数</Text>
     </Stack>}
-    <TextInput label="实验室已审核目录中的报告文件名" placeholder="报告编号.json" value={file}
+    <TextInput description="局部复校报告可引用原报告摘要，只提交重测路径的原始读数。" label="实验室已审核目录中的报告文件名" placeholder="报告编号.json" value={file}
       onChange={event => setFile(event.currentTarget.value)} disabled={disabled || register.isPending} />
     <Button variant="light" disabled={!validName || disabled} loading={register.isPending}
       onClick={() => file && register.mutate(file)}>登记逐端口校准</Button>
@@ -65,7 +65,7 @@ export function CalibrationDetails({ check }: { check: ConductedCalibrationCheck
     {!!check.ports.length && <Table.ScrollContainer minWidth={660}><Table><Table.Thead><Table.Tr>
       {['发射 → 接收端口', '测量位置', '上游物理输出（dBm）', '电缆损耗（dB）', '实测峰值（dBm）', '不确定度（dB）', '输入上限（dBm）', '安全余量（dB）'].map(label => <Table.Th key={label}>{label}</Table.Th>)}
     </Table.Tr></Table.Thead><Table.Tbody>{check.ports.flatMap(p => (['emulator_input', 'dut_input'] as const).map(k =>
-      <Table.Tr key={p.tx + '-' + p.rx + k}><Table.Td>{p.tx} → {p.rx}</Table.Td>
+      <Table.Tr key={p.tx + '-' + p.rx + k}><Table.Td>{p.tx} → {p.rx}{p.report_sha256 && <Text size="xs">报告 {p.report_number} · {p.measured_at} · {p.report_sha256}</Text>}</Table.Td>
         <Table.Td>{k === 'emulator_input' ? '仿真器输入 ' + p.input_port : '车载设备输入 ' + p.rx}</Table.Td>
         <Table.Td>{k === 'emulator_input' ? p.base_station_output_dbm : p.emulator_output_dbm}</Table.Td>
         <Table.Td>{k === 'emulator_input' ? p.tx_cable_loss_db : p.rx_cable_loss_db}</Table.Td>

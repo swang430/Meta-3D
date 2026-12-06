@@ -22,8 +22,9 @@ def main():
         for name in ("缺两个发射口","完整接线甲","完整接线乙"):
             data=sample_topology_data.__wrapped__()
             data["name"]=name
+            data["topology_type"] = "MIMO_4x2"
+            data["base_station"]["tx_ports"] = data["channel_emulator"]["input_ports"] = 4
             if name.startswith("完整"):
-                data["base_station"]["tx_ports"]=data["channel_emulator"]["input_ports"]=4
                 for i in (3,4):
                     data["connections"].append(dict(data["connections"][0], connection_id=f"bs-{i}",source_port=i,target_port=i))
             network_topology_service.create(db,TopologyCreate.model_validate(data))

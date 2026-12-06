@@ -162,7 +162,16 @@ def device_for_test(db, selection, lab, mode, scenario):
         and configuration_key(lab.id, mode, e) == key
     ]
     digest = scenario_digest(scenario)
+    registered = entries
     entries = matching_registrations(entries, scenario, digest)
+    if not entries and mode == "conducted" and not saved and not selection.road_project:
+        # 独立设备工程的端口证明可跨场景；场景专属测量与功率证据不随之复制。
+        for r in registered:
+            if r.get("device_ports_registered") is True and not r.get("road_project_version"):
+                fields = ("topology_id", "asset_id", "direction", "sha256", "port_mapping", "topology_sha256")
+                entry = {field:r[field] for field in fields}
+                entries = [dict(**entry, scenario_sha256=digest, scenario_version=scenario["version"])]
+                break
     if "result" in saved:
         result = BuildResult.model_validate(saved["result"])
         if not isinstance(saved.get("entry"), dict):

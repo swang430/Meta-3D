@@ -204,7 +204,7 @@ export async function fetchCapabilities(): Promise<SystemCapabilities> {
   return response.data
 }
 
-type ResourceOption = { id: string; name: string; mock_only?: boolean }
+type ResourceOption = { current_topology_id?: string | null; id: string; name: string; mock_only?: boolean }
 
 export async function fetchConductedOptions() {
   return (await apiClient.get<Record<'labs' | 'topologies' | 'assets', ResourceOption[]>>(

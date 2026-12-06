@@ -91,6 +91,7 @@ class MeasuredPath(StrictModel):
 class CalibrationEvidence(StrictModel):
     schema_version: Literal["vrt_conducted_port_calibration_v1", "vrt_conducted_port_calibration_v2", "vrt_lte_2x2_port_calibration_v1"]
     reference_scenario: dict | None = None
+    base_report_sha256: Digest | None = None
     issuer: Text
     readings_file: Text
     readings_sha256: Digest
@@ -105,7 +106,7 @@ class CalibrationEvidence(StrictModel):
     valid_until: AwareDatetime
     required_margin_db: Positive
     scope: CalibrationScope | LteCalibrationScope
-    ports: list[MeasuredPath] = Field(min_length=4, max_length=8)
+    ports: list[MeasuredPath] = Field(min_length=1, max_length=8)
 
     @model_validator(mode="after")
     def complete(self):
@@ -120,9 +121,12 @@ class CalibrationEvidence(StrictModel):
         if lte != isinstance(self.scope, LteCalibrationScope):
             raise ValueError("校准记录的基站功率参考必须与设备和制式一致")
         tx_count = 2 if lte else 4
-        if len(self.ports) != tx_count * 2 or {(p.tx, p.rx) for p in self.ports} != {
-                (t, r) for t in range(1, tx_count + 1) for r in (1, 2)}:
-            raise ValueError("校准记录须覆盖全部发收组合，每条恰好一次")
+        pairs = {(p.tx, p.rx) for p in self.ports}
+        expected = {(t, r) for t in range(1, tx_count + 1) for r in (1, 2)}
+        if len(pairs) != len(self.ports) or not pairs <= expected:
+            raise ValueError("校准中的发收组合重复或超出设备范围")
+        if pairs != expected and not self.base_report_sha256:
+            raise ValueError("局部复校须引用原先已登记的完整校准依据")
         for p in self.ports:
             expected = reference_planes(self.scope, p)
             if any(getattr(p, key) != value for key, value in expected.items()):
@@ -206,7 +210,7 @@ def read_report(filename):
     return evidence, data, readings, raw
 
 
-def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_snapshot=None):
+def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_snapshot=None, _retained=None, _ancestors=()):
     result = {"id": str(calibration_id) if calibration_id else None, "scope": scope,
               "applicable": False, "reasons": [], "ports": []}
     reasons = result["reasons"]
@@ -237,6 +241,13 @@ def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_
         reasons.append("传导校准有效期未覆盖整段播放。")
     expected = evidence.scope.model_dump(mode="json")
     actual = dict(scope)
+    from app.models.lab_profile import LabProfile
+    from .conducted_maintenance import recalibration_reasons, retained_wiring_matches
+    lab_id = scope.get("lab_profile_id")
+    lab = db.get(LabProfile, evidence.scope.lab_profile_id) if lab_id == str(evidence.scope.lab_profile_id) else None
+    if (_retained and lab and actual.get("topology_id") != expected["topology_id"]
+            and retained_wiring_matches(db, lab, expected, actual, mapping, _retained)):
+        actual.update(topology_id=expected["topology_id"], topology_sha256=expected["topology_sha256"])
     if evidence.reference_scenario is not None and same_operating_conditions(
             evidence.reference_scenario, expected["scenario_sha256"], scenario_snapshot):
         if scenario_digest(scenario_snapshot) == actual.get("scenario_sha256"):
@@ -255,12 +266,39 @@ def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_
             reasons.append("旧校准原件与当前场景摘要不符，需重新登记经审核的校准依据。")
         else:
             reasons.append(f"校准原件与本次执行的{labels.get(key, '场景工作条件')}不一致。")
+    all_pairs = {(p["tx"], p["rx"]) for p in mapping}
+    required = all_pairs if _retained is None else _retained
     measured = {(p.tx, p.rx, p.input_port, p.output_port) for p in evidence.ports}
-    if not mapping:
-        reasons.append("尚未取得端口映射，无法核对现场接线。")
-    elif measured != {tuple(p[k] for k in ("tx", "rx", "input_port", "output_port")) for p in mapping}:
+    expected_ports = {tuple(p[k] for k in ("tx", "rx", "input_port", "output_port")) for p in mapping}
+    if _retained is not None:
+        measured = {p for p in measured if p[:2] in required}
+        expected_ports = {p for p in expected_ports if p[:2] in required}
+    if not mapping or not measured <= expected_ports or (not evidence.base_report_sha256 and measured != expected_ports):
         reasons.append("传导校准的物理端口映射与本次接线不一致。")
+    own = {(p.tx, p.rx) for p in evidence.ports} & required
+    remaining = required - own
+    if remaining and evidence.base_report_sha256:
+        previous = db.query(VrtPortCalibration).filter_by(evidence_sha256=evidence.base_report_sha256).first()
+        if previous is None or previous.id in (*_ancestors, row.id) or len(_ancestors) >= 32:
+            reasons.append("局部复校缺少可追溯的原校准报告。")
+        else:
+            prior = applicability(db, previous.id, scope, mapping, duration_s=duration_s,
+                                  scenario_snapshot=scenario_snapshot, _retained=remaining,
+                                  _ancestors=(*_ancestors, row.id))
+            if not prior["applicable"]:
+                reasons.extend(prior["reasons"])
+            elif prior["required_margin_db"] != evidence.required_margin_db or datetime.fromisoformat(prior["measured_at"]) > evidence.measured_at:
+                reasons.append("复校与原报告的安全余量或测量先后不符。")
+            else:
+                result["ports"].extend(prior["ports"])
+                result["valid_until"] = min(evidence.valid_until, datetime.fromisoformat(prior["valid_until"])).isoformat()
+                result["source_report_ids"] = [str(previous.id), *prior.get("source_report_ids", [])]
+    if lab and all(scope.get(k) for k in ("base_station_id", "channel_emulator_id", "dut_id")):
+        used_mapping = [p for p in mapping if (p["tx"], p["rx"]) in own]
+        reasons.extend(recalibration_reasons(lab, scope, used_mapping, evidence.measured_at))
     for p in evidence.ports:
+        if (p.tx, p.rx) not in own:
+            continue
         item = {**p.model_dump(), **raw[p.tx, p.rx, p.input_port, p.output_port]}
         for key in ("emulator_input", "dut_input"):
             reading = getattr(p, key)
@@ -268,6 +306,39 @@ def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_
             item[key + "_margin_db"] = margin
             if margin < evidence.required_margin_db:
                 reasons.append(f"发射端口 {p.tx} 至接收端口 {p.rx} 的{ '仿真器' if key == 'emulator_input' else '被测设备'}输入功率安全余量不足。")
+        if evidence.base_report_sha256 or _retained is not None:
+            item.update(report_sha256=digest, report_number=evidence.report_number, issuer=evidence.issuer,
+                        measured_at=evidence.measured_at.isoformat())
         result["ports"].append(item)
+    if evidence.base_report_sha256:
+        result["ports"].sort(key=lambda p: (p["tx"], p["rx"]))
+        if {(p["tx"], p["rx"]) for p in result["ports"]} != required:
+            reasons.append("复校原件未能覆盖本次须核对的全部发收路径。")
+        for output in {p["output_port"] for p in result["ports"]}:
+            if len({p["emulator_output_setting_dbm"] for p in result["ports"] if p["output_port"] == output}) != 1:
+                reasons.append(f"输出口 {output} 的工作点在复校与原报告中不一致。")
     result["applicable"] = not reasons
+    return result
+
+
+def select_applicable(db, calibration_id, scope, mapping, **kwargs):
+    """自动带入唯一适用的报告，明确选择的报告始终单独核对。"""
+    if calibration_id:
+        return applicability(db, calibration_id, scope, mapping, **kwargs)
+    candidates = []
+    for row in db.query(VrtPortCalibration).filter(VrtPortCalibration.revoked_at.is_(None)):
+        try:
+            archived = CalibrationEvidence.model_validate_json(base64.b64decode(row.evidence_b64))
+        except (TypeError, ValueError):
+            continue
+        if str(archived.scope.lab_profile_id) == scope.get("lab_profile_id") and str(archived.scope.topology_id) == scope.get("topology_id"):
+            candidates.append(applicability(db, row.id, scope, mapping, **kwargs))
+    suitable = [candidate for candidate in candidates if candidate["applicable"]]
+    if len(suitable) == 1:
+        return suitable[0]
+    result = applicability(db, None, scope, mapping, **kwargs)
+    if suitable:
+        result["reasons"] = ["有多份适用的现场校准报告，请选择本次采用的报告。"]
+    elif candidates:
+        result["reasons"] = list(dict.fromkeys(r for candidate in candidates for r in candidate["reasons"]))
     return result

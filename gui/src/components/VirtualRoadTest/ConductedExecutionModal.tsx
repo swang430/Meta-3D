@@ -44,6 +44,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   })
   const [report, setReport] = useState(false)
   const options = useQuery({ queryKey: ['vrt-options'], queryFn: fetchConductedOptions, enabled: opened })
+  const registeredTopology = options.data?.labs.find(item=>item.id===selection.lab_profile_id)?.current_topology_id
   const detail = useQuery({ queryKey: ['vrt-detail', id], queryFn: () => fetchExecutionDetail(id), enabled: opened && !!id })
   const missing = isAxiosError(detail.error) && detail.error.response?.status === 404
   const matches = !missing && detail.data?.mode === 'conducted' && (initialId === id || detail.data.scenario_id === selection.scenario_id)
@@ -89,10 +90,12 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const controlling = start.isPending || stop.isPending
   const archive = useMutation({ mutationFn: () => archiveExecutionReport(id) })
   function retry() {
+    const current = options.data?.labs.find(lab => lab.id === snapshot?.lab_profile_id)?.current_topology_id
+    const changed = current && current !== snapshot?.topology_id
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
       diagnostic:snapshot.diagnostic ? {} : null,
-      topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
+      topology_id: current || snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: changed ? null : snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key: changed ? null : snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset(); idle.reset()
@@ -114,10 +117,11 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         <Text>本次测试信道：{id ? snapshot?.asset?.name || channelName : channelName}</Text>
         {!id && <Button variant="subtle" disabled={save.isPending} onClick={onClose}>更换测试信道</Button>}
       </Group>}
-      {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
-        disabled={!!id || save.isPending || (!!selection.device_configuration_key && !(diagnostic && field==='topology_id')) || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
+      {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field] || (field === "topology_id" ? registeredTopology : null)}
+        disabled={!!id || save.isPending || (field === "topology_id" && !!registeredTopology) || (!!selection.device_configuration_key && !(diagnostic && field==='topology_id')) || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => setSelection(previous => ({ ...previous, [field]: value,
+          ...(field === "lab_profile_id" ? {topology_id:options.data?.labs.find(item=>item.id===value)?.current_topology_id || null, calibration_id:null} : {}),
           ...(field==='topology_id'&&previous.diagnostic ? {device_configuration_key:null,use_lab_wiring:null} : {diagnostic:null}),
           ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
       {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
@@ -130,7 +134,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         {!id && idle.variables === selection && idle.error && <Text c="red">{preparationError(idle.error)}</Text>}
         {!id && idle.variables === selection && idle.data && <Text>基站已回读：{idle.data.center_frequency_hz/1e6} MHz，{idle.data.bandwidth_mhz} MHz，参考信号功率 {idle.data.lte_rs_epre_dbm} dBm；小区关闭。此回读不代表允许发射。</Text>}
       </Stack></Alert>}
-      {!id && mode === "real" && !diagnostic && <ConductedCalibration value={selection.calibration_id || null} disabled={save.isPending}
+      {!id && mode === "real" && !diagnostic && <ConductedCalibration value={selection.calibration_id || snapshot?.calibration_id || null} disabled={save.isPending}
         onSelect={calibration_id => setSelection(previous => ({ ...previous, calibration_id }))} />}
       {!id && !diagnostic && <Checkbox label="按接收插口功率准备" checked={!!selection.receiver_power}
         onChange={e => { const enabled = e.currentTarget.checked; setSelection(prev => ({...prev, receiver_power: enabled ? {reference_frame:0, targets_dbm:{}} : null})) }} />}

@@ -433,9 +433,10 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                     return
                                 check_still_valid(diagnostic, required_seconds)
                                 return
-                            current = db.get(VrtPortCalibration, UUID(calibration["id"]), populate_existing=True)
-                            if current is None or current.revoked_at is not None:
-                                raise RuntimeError("本次校准已撤销或无法核对，停止设备。")
+                            for record_id in [calibration["id"], *calibration.get("source_report_ids", [])]:
+                                current = db.get(VrtPortCalibration, UUID(record_id), populate_existing=True)
+                                if current is None or current.revoked_at is not None:
+                                    raise RuntimeError("本次采用的校准原件已撤销或无法核对，停止设备。")
                             remaining = datetime.fromisoformat(calibration["valid_until"]) - datetime.now(timezone.utc)
                             if remaining.total_seconds() <= required_seconds:
                                 raise RuntimeError("本次校准的有效期无法覆盖剩余播放时间，停止设备。")

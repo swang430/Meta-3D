@@ -189,3 +189,56 @@ def test_signed_reference_allows_threshold_edit_and_rechecks_physical_scope(clie
             assert not check(current, **change)["applicable"]
         assert not check(dict(current, route={**current["route"],"duration_s":0.3}))["applicable"]
     assert client.get(ROOT+"/"+response.json()["id"]).json()["evidence_b64"] == recorded
+
+
+def test_only_matching_calibration_selected_and_replaced_output_requires_four_paths(client, monkeypatch, tmp_path):
+    from uuid import UUID
+
+    from app.models.lab_profile import LabProfile
+    from app.services.road_test.port_calibration import select_applicable
+    from tests.test_road_test_executions import _TestingSessionLocal
+
+    monkeypatch.setenv("VRT_CALIBRATION_APPROVED_DIR", str(tmp_path))
+    document, mapping = _site_files(tmp_path)
+    scope = document["scope"]
+    registered = client.post(ROOT, json={"report_file": "report.json"})
+    assert registered.status_code == 201
+    with _TestingSessionLocal() as db:
+        lab = LabProfile(id=UUID(scope["lab_profile_id"]), name="校准适用范围回归")
+        db.add(lab)
+        db.commit()
+        selected = select_applicable(db, None, scope, mapping)
+        assert selected["applicable"] and selected["id"] == registered.json()["id"]
+        edge = dict(start="CE", end="DUT", source_port=2, target_port=2)
+        lab.extra_metadata = {"conducted_cable_changes": [
+            {**edge, "changed_at": "2025-01-02T00:00:00+00:00"}]}
+        db.commit()
+        expired = select_applicable(db, None, scope, mapping)
+        assert not expired["applicable"]
+        assert expired["reasons"] == ["已登记换线，须复校的发射→接收路径：1→2、2→2、3→2、4→2。"]
+
+        # 只交付接收口 2 四路的新读数，接收口 1 保留原始有效证据。
+        import csv
+        import hashlib
+        import json
+        partial = dict(document, base_report_sha256=registered.json()["evidence_sha256"],
+                       measured_at="2025-01-03T00:00:00Z", report_number="局部复校",
+                       readings_file="rx2.csv", ports=[r for r in document["ports"] if r["rx"] == 2])
+        with (tmp_path / "readings.csv").open() as src, (tmp_path / "rx2.csv").open("w") as dst:
+            reader = csv.DictReader(src)
+            writer = csv.DictWriter(dst, fieldnames=reader.fieldnames)
+            writer.writeheader()
+            writer.writerows(r for r in reader if r["rx"] == "2")
+        partial["readings_sha256"] = hashlib.sha256((tmp_path / "rx2.csv").read_bytes()).hexdigest()
+        (tmp_path / "rx2.json").write_text(json.dumps(partial))
+        replacement = client.post(ROOT, json={"report_file": "rx2.json"})
+        assert replacement.status_code == 201, replacement.text
+        db.expire_all()
+        combined = select_applicable(db, None, scope, mapping)
+        assert combined["applicable"], combined["reasons"]
+        assert combined["id"] == replacement.json()["id"]
+        assert len(combined["ports"]) == 8
+        assert {p["report_sha256"] for p in combined["ports"] if p["rx"] == 1} == {registered.json()["evidence_sha256"]}
+        assert {p["report_sha256"] for p in combined["ports"] if p["rx"] == 2} == {replacement.json()["evidence_sha256"]}
+        assert client.post(ROOT + "/" + registered.json()["id"] + "/revoke", json={"reason":"原报告撤销"}).is_success
+        assert not select_applicable(db, UUID(combined["id"]), scope, mapping)["applicable"]

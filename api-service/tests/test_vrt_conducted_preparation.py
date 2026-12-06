@@ -112,6 +112,14 @@ def test_verified_selection_and_changed_wiring(client, sample_topology_data, mon
             imported = client.post(ROOT + "/conducted/calibrations", json={"report_file": "report.json"})
             assert imported.status_code == 201, imported.text
             selection["calibration_id"] = imported.json()["id"]
+        if physical:
+            missing = client.post(ROOT + "/conducted/prepare", json=selection).json()
+            assert not missing["ready"] and any("尚无法确定本实验室当前" in r for r in missing["reasons"])
+            graph = client.get(ROOT + "/topologies/" + topology)
+            state = client.get(f"{ROOT}/conducted/labs/{lab.id}/wiring").json()
+            adopted = client.post(ROOT + "/conducted/maintenance", json={"lab_profile_id":str(lab.id),
+                "topology_id":topology, "confirmed_preview":graph.headers["X-Wiring-Digest"], "previous_revision":state["revision"]})
+            assert adopted.is_success, adopted.text
         saved = client.post(ROOT + "/conducted/executions", json=selection).json()["config"]["conducted"]
         assert saved["ready"] is physical, saved["reasons"]
         if not physical:
@@ -226,3 +234,53 @@ def test_prepare_rejects_missing_road_project(client, monkeypatch, tmp_path):
     assert response.status_code == 200
     preview = response.json()
     assert not preview["ready"] and any("道路工程无法核对" in reason for reason in preview["reasons"])
+
+
+def test_lab_maintenance_tracks_reconnecting_old_ports_and_rejects_stale_changes(client, sample_topology_data, monkeypatch):
+    from app.models.lab_profile import LabProfile
+    from app.services.execution_exclusion_guard import try_acquire_unsafe_diagnostic, release_unsafe_diagnostic
+    from tests.test_road_test_executions import _TestingSessionLocal
+
+    with _TestingSessionLocal() as db:
+        lab = LabProfile(name="传导维护验收")
+        db.add(lab)
+        db.commit()
+        lab_id = str(lab.id)
+    topology = client.post(ROOT + "/topologies", json=sample_topology_data).json()["id"]
+    assert client.post(f"{ROOT}/topologies/{topology}/validate").json()["is_valid"]
+    path = ROOT + "/conducted/maintenance"
+    def request(topology_id):
+        response = client.get(f"{ROOT}/topologies/{topology_id}")
+        state = client.get(f"{ROOT}/conducted/labs/{lab_id}/wiring").json()
+        return dict(lab_profile_id=lab_id, topology_id=topology_id, confirmed_preview=response.headers["X-Wiring-Digest"],
+                    previous_revision=state["revision"])
+    adopt = request(topology)
+    assert client.post(path, json=adopt).is_success
+    assert client.post(path, json=adopt).status_code == 409
+    moved = client.post(path, json={**request(topology), "emulator_ports":{"conn-ce-dut-1":2, "conn-ce-dut-2":1}})
+    assert moved.is_success, moved.text
+    current = moved.json()["topology_id"]
+    assert current != topology
+    replace = {**request(current), "connection_id":"conn-ce-dut-2", "new_cable":"接收线二"}
+    token = try_acquire_unsafe_diagnostic("传导运行中")
+    assert token
+    try:
+        assert client.post(path, json=replace).status_code == 409
+    finally:
+        release_unsafe_diagnostic(token)
+    for check, value in [
+        ("instrument_test_lease.positioner_refresh_busy", True),
+        ("test_case_runner.has_active_case_run", "running-case"),
+        ("test_case_runner.has_running_case_run_row", "running-row"),
+        ("road_test.conducted_runner._unsettled", ["pending-stop"]),
+    ]:
+        with monkeypatch.context() as busy:
+            busy.setattr(f"app.services.{check}", lambda *args: value)
+            assert client.post(path, json=replace).status_code == 409
+    # 同一份修改仍可保存，说明拒绝时没有改动接线版本。
+    assert client.post(path, json=replace).is_success
+    restored = client.post(path, json=request(topology))
+    assert restored.is_success
+    assert restored.json()["topology_id"] == topology
+    assert any(c["new_cable"] == "切换接线后启用的端口" and c["end"]=="dut-001" and c["target_port"]==2
+               for c in restored.json()["changes"])

@@ -1457,6 +1457,9 @@ class PDFGenerator:
                     ):
                         if scope.get(field) is not None:
                             details.append(f"本次申请的工作点 · {label} {scope[field]} {unit}".strip())
+                if calibration.get("source_report_ids"):
+                    for p in calibration.get("ports", []):
+                        details.append(f"发 {p['tx']} → 收 {p['rx']}：{p.get('issuer') or '签发方未记录'}，{p.get('report_number') or '编号未记录'}，测量于 {p.get('measured_at') or '未记录'}，原件 {p.get('report_sha256') or '未记录'}")
                 if not calibration.get("id"):
                     details.append("本次执行未记录现场逐端口校准。")
                 plan = binding.get("receiver_power_plan") or {}

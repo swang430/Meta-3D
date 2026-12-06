@@ -1020,6 +1020,9 @@ export interface ConductedCalibrationCheck {
   valid_until?: string
   reasons: string[]
   ports: {
+    report_number?: string
+    report_sha256?: string
+    measured_at?: string
     tx: number
     rx: number
     input_port: number
@@ -1081,6 +1084,7 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  wiring_notes?: string[]
   network_source?: CmwLteNetworkSource | null
   network_source_changes?: Partial<Record<keyof CmwLteNetworkSource['settings'],{original:string|number|null;effective:string|number|null}>> | null
   idle_cell_configuration_available?: boolean
