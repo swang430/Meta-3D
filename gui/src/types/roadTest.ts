@@ -1081,6 +1081,7 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  wiring_notes?: string[]
   network_source?: CmwLteNetworkSource | null
   network_source_changes?: Partial<Record<keyof CmwLteNetworkSource['settings'],{original:string|number|null;effective:string|number|null}>> | null
   idle_cell_configuration_available?: boolean

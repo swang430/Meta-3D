@@ -1,4 +1,5 @@
 """传导准备与建档。设备控制由执行器负责。"""
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.api import vrt_port_calibration
 from app.services.road_test.diagnostic_topology import check_device
-from app.services.road_test.port_calibration import applicability
+from app.services.road_test.port_calibration import select_applicable
 from app.services.road_test.conducted_diagnostic import DiagnosticRequest
 from app.services.road_test.cmw_network_source import CmwNetworkSource, sources
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
@@ -121,8 +122,12 @@ class ConductedOption(BaseModel):
     mock_only: bool | None = None
 
 
+class LabOption(ConductedOption):
+    current_topology_id: str | None = None
+
+
 class ConductedOptions(BaseModel):
-    labs: list[ConductedOption]
+    labs: list[LabOption]
     topologies: list[ConductedOption]
     assets: list[ConductedOption]
 
@@ -135,7 +140,12 @@ def options(db: Session = Depends(get_db)):
             if r.get("kind") == "asc_manifest" and isinstance(r.get("asset_id"), str):
                 assets.setdefault(r["asset_id"], {"id": r["asset_id"], "name": r.get("name") or "八路传导（仅模拟）",
                                                   "mock_only": True})
-    return {"labs": _options(db, LabProfile), "topologies": _options(db, Topology),
+    labs = []
+    for option in _options(db, LabProfile):
+        lab = db.get(LabProfile, UUID(option["id"]))
+        current = current_topology_id(lab)
+        labs.append({**option, **({"current_topology_id":current} if current else {})})
+    return {"labs": labs, "topologies": _options(db, Topology),
             "assets": list(assets.values())}
 
 
@@ -247,6 +257,94 @@ def lab_wirings(lab):
         except (TypeError, ValueError, AttributeError) as exc:
             raise HTTPException(409, "实验室接线编号或摘要无效，请检查已保存的接线记录。") from exc
     return wirings
+
+
+def current_topology_id(lab):
+    if not lab:
+        return None
+    active = (lab.extra_metadata or {}).get("current_conducted_topology")
+    if active:
+        return active
+    registered = lab_wirings(lab)
+    return next(iter(registered)) if len(registered) == 1 else None
+
+
+class MaintenanceRequest(LabWiringRequest):
+    connection_id: str | None = None
+    new_cable: str | None = Field(default=None, min_length=1, max_length=160)
+    previous_revision: str
+    emulator_ports: dict[str, int] | None = None
+
+
+def maintenance_state(lab):
+    metadata = lab.extra_metadata or {}
+    changes = metadata.get("conducted_cable_changes", [])
+    current = current_topology_id(lab)
+    return dict(topology_id=current, changes=changes,
+                revision=scenario_digest([current, lab_wirings(lab), changes]))
+
+
+@router.get("/labs/{lab_id}/wiring")
+def read_maintenance(lab_id: UUID, db: Session = Depends(get_db)):
+    lab = db.get(LabProfile, lab_id)
+    if not lab or not lab.is_active:
+        raise HTTPException(404, "找不到启用的实验室。")
+    return maintenance_state(lab)
+
+
+@router.post("/maintenance")
+def maintain_wiring(request: MaintenanceRequest, db: Session = Depends(get_db)):
+    from app.services.road_test.conducted_maintenance import affected_paths
+    lab, row, topology, mapping = _validated_wiring(request, db)
+    state = maintenance_state(lab)
+    digest = _wiring_digest(topology)
+    if state["revision"] != request.previous_revision or request.confirmed_preview != digest:
+        raise HTTPException(409, "实验室或拓扑已更新，请重新读取后再保存。")
+    key = str(row.id)
+    metadata = dict(lab.extra_metadata or {})
+    if request.connection_id is not None or request.new_cable is not None:
+        edges = [c for c in topology.connections if c.connection_id == request.connection_id]
+        if state["topology_id"] != key or len(edges) != 1 or not (request.new_cable or "").strip():
+            raise HTTPException(422, "请在当前接线中选择一根电缆，填写新线标识。")
+        c = edges[0]
+        edge = dict(start=c.source_device_id, end=c.target_device_id, source_port=c.source_port,
+                    target_port=c.target_port)
+        affected = affected_paths(edge, mapping, topology.base_station.device_id,
+                                  topology.channel_emulator.device_id, topology.dut.device_id)
+        if not affected:
+            raise HTTPException(422, "所选电缆无法对应到发收路径。")
+        event = dict(**edge, topology_id=key, connection_id=c.connection_id, new_cable=request.new_cable.strip(),
+                     changed_at=datetime.now(timezone.utc).isoformat(), paths=affected)
+        metadata["conducted_cable_changes"] = [*state["changes"], event]
+    if request.emulator_ports is not None:
+        if state["topology_id"] != key or request.connection_id or request.new_cable:
+            raise HTTPException(409, "请从当前拓扑单独保存端口修改。")
+        graph = topology.model_copy(deep=True)
+        known = {c.connection_id for c in graph.connections}
+        if set(request.emulator_ports) - known:
+            raise HTTPException(409, "接线已改变，请重新读取端口。")
+        for c in graph.connections:
+            if c.connection_id in request.emulator_ports:
+                port = request.emulator_ports[c.connection_id]
+                if c.target_device_id == graph.channel_emulator.device_id:
+                    c.target_port = port
+                else:
+                    c.source_port = port
+        _topology_ports(graph)
+        if graph.connections != topology.connections:
+            # 新接法仅属于本实验室；保留其他实验室和历史工程所用的原图。
+            blob = json.loads(row.devices)
+            blob["connections"] = [c.model_dump(mode="json") for c in graph.connections]
+            next_row = Topology(name=row.name, description=row.description, topology_type="conducted",
+                                devices=json.dumps(blob), is_active=True, is_default=False)
+            db.add(next_row)
+            db.flush()
+            key, digest = str(next_row.id), _wiring_digest(graph)
+    metadata["current_conducted_topology"] = key
+    metadata["conducted_wirings"] = {**metadata.get("conducted_wirings", {}), key:digest}
+    lab.extra_metadata = metadata
+    db.commit()
+    return maintenance_state(lab)
 
 
 @router.post("/lab-wiring")
@@ -376,7 +474,7 @@ def real_preflight(db, hal, lab, asset, network, *, calibration_id=None, scope=N
                      lte_rs_epre_dbm=test_settings.lte_rs_epre_dbm if test_settings else None)
         if scope["lte_rs_epre_dbm"] is None or not test_settings or test_settings.lte_window_subframes is None:
             reasons.append("请明确填写 CMW500 下行参考信号功率和每次测量的子帧数。")
-    calibration = (applicability(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
+    calibration = (select_applicable(db, calibration_id, scope, mapping, duration_s=duration_s, scenario_snapshot=scenario_snapshot)
                    if mapping and diagnostic is None else dict(id=None, applicable=False, reasons=[], scope=scope, ports=[]))
     evidence["calibration"] = calibration
     if diagnostic is None:
@@ -505,6 +603,11 @@ def diagnostic_project_entries(db, selection, scenario_sha256, scenario_version)
 def resolve(db: Session, selection: Selection, *, playback_files=None):
     from app.services.road_test.prepared_device import device_for_test, select_registered_device
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
+    current = current_topology_id(lab)
+    mismatch = bool(current and selection.topology_id and str(selection.topology_id) != current
+                    and (lab.extra_metadata or {}).get("current_conducted_topology"))
+    if current and selection.topology_id is None:
+        selection = selection.model_copy(update={"topology_id":UUID(current)})
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
     if not scenario:
         raise HTTPException(404, "所选场景不存在。")
@@ -522,7 +625,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             raise HTTPException(409, f"实验室的信道仿真器绑定未就绪：{exc}") from exc
         if selected_binding.execution_mode == "simulated":
             selection = selection.model_copy(update={"diagnostic": DiagnosticRequest()})
-    reasons = []
+    reasons = ["所选接线与实验室当前采用的拓扑不同，请按现用拓扑重新准备。"] if mismatch else []
     execution_blockers = []
     device_carrier_hz = None
     try:
@@ -719,12 +822,18 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     elif matches and matches[0].get("sha256") != summary["sha256"]:
         reasons.append("已登记的文件摘要已改变，请确认实际工程后重新登记。")
     elif matches and "topology_sha256" in matches[0] and matches[0]["topology_sha256"] != _wiring_digest(topology):
-        reasons.append("接线设备或电缆已改变，请重新预览端口并确认登记。")
+        reasons.append("登记的端口与当前拓扑不一致。请在实验室的射频拓扑中保存现用接线。")
     elif topology and matches:
         mapping, error = _mapping(matches[0].get("port_mapping"), topology)
         if error:
             reasons.append(error)
     binding = None
+    if lab and topology and mapping:
+        from app.services.road_test.conducted_maintenance import recalibration_reasons
+        notes = recalibration_reasons(lab, dict(base_station_id=topology.base_station.device_id,
+            channel_emulator_id=topology.channel_emulator.device_id, dut_id=topology.dut.device_id), mapping, None)
+        if notes and (mock_registration or selection.diagnostic):
+            ids["wiring_notes"] = notes
     if mock_registration:
         if selection.calibration_id:
             reasons.append("模拟资产不能使用真实传导校准记录。")
@@ -783,6 +892,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                                                     test_settings=selection.test_settings, diagnostic=selection.diagnostic, topology=topology)
                 if frequency is None:
                     frequency = evidence["center_frequency_hz"] / 1e6
+                if evidence["calibration"].get("id"):
+                    ids["calibration_id"] = evidence["calibration"]["id"]
                 binding["real_preflight"] = evidence
                 for blocker in blockers:
                     if blocker == _PENDING_CALIBRATION:
@@ -895,6 +1006,7 @@ class ConductedPreparation(Selection):
     diagnostic_mac_profile: dict | None = None
     network_source: CmwNetworkSource | None = None
     network_source_changes: dict | None = None
+    wiring_notes: list[str] = Field(default_factory=list)
     idle_cell_configuration_available: bool = False
     pending_checks: list[str] = Field(default_factory=list)
     operating_frequency_mhz: float | None = None

@@ -260,6 +260,12 @@ def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_
         reasons.append("尚未取得端口映射，无法核对现场接线。")
     elif measured != {tuple(p[k] for k in ("tx", "rx", "input_port", "output_port")) for p in mapping}:
         reasons.append("传导校准的物理端口映射与本次接线不一致。")
+    from app.models.lab_profile import LabProfile
+    from .conducted_maintenance import recalibration_reasons
+    lab_id = scope.get("lab_profile_id")
+    lab = db.get(LabProfile, evidence.scope.lab_profile_id) if lab_id == str(evidence.scope.lab_profile_id) else None
+    if lab and all(scope.get(k) for k in ("base_station_id", "channel_emulator_id", "dut_id")):
+        reasons.extend(recalibration_reasons(lab, scope, mapping, evidence.measured_at))
     for p in evidence.ports:
         item = {**p.model_dump(), **raw[p.tx, p.rx, p.input_port, p.output_port]}
         for key in ("emulator_input", "dut_input"):
@@ -270,4 +276,27 @@ def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_
                 reasons.append(f"发射端口 {p.tx} 至接收端口 {p.rx} 的{ '仿真器' if key == 'emulator_input' else '被测设备'}输入功率安全余量不足。")
         result["ports"].append(item)
     result["applicable"] = not reasons
+    return result
+
+
+def select_applicable(db, calibration_id, scope, mapping, **kwargs):
+    """自动带入唯一适用的报告，明确选择的报告始终单独核对。"""
+    if calibration_id:
+        return applicability(db, calibration_id, scope, mapping, **kwargs)
+    candidates = []
+    for row in db.query(VrtPortCalibration).filter(VrtPortCalibration.revoked_at.is_(None)):
+        try:
+            archived = CalibrationEvidence.model_validate_json(base64.b64decode(row.evidence_b64))
+        except (TypeError, ValueError):
+            continue
+        if str(archived.scope.lab_profile_id) == scope.get("lab_profile_id") and str(archived.scope.topology_id) == scope.get("topology_id"):
+            candidates.append(applicability(db, row.id, scope, mapping, **kwargs))
+    suitable = [candidate for candidate in candidates if candidate["applicable"]]
+    if len(suitable) == 1:
+        return suitable[0]
+    result = applicability(db, None, scope, mapping, **kwargs)
+    if suitable:
+        result["reasons"] = ["有多份适用的现场校准报告，请选择本次采用的报告。"]
+    elif candidates:
+        result["reasons"] = list(dict.fromkeys(r for candidate in candidates for r in candidate["reasons"]))
     return result

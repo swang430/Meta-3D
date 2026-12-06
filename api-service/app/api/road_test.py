@@ -478,7 +478,7 @@ async def list_topologies(db: Session = Depends(get_db)):
 
 
 @router.get("/topologies/{topology_id}", response_model=NetworkTopology)
-async def get_topology(topology_id: str, db: Session = Depends(get_db)):
+async def get_topology(topology_id: str, response: Response, db: Session = Depends(get_db)):
     """
     Get detailed topology configuration
     """
@@ -488,6 +488,8 @@ async def get_topology(topology_id: str, db: Session = Depends(get_db)):
         raise HTTPException(422, "所选拓扑缺少路测设备或有效电缆，请选择传导接线方案。") from exc
     if topology is None:
         raise HTTPException(status_code=404, detail=f"Topology '{topology_id}' not found")
+    from app.api.road_test_conducted import _wiring_digest
+    response.headers["X-Wiring-Digest"] = _wiring_digest(topology)
     return topology
 
 
@@ -1780,6 +1782,9 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                                for asset_id, digest in conducted.device_projects(db, version)]
                     if not sources and not receipts:
                         reasons.append("尚无可追溯到此版本的下行 .smu 设备工程。请核对设备文件的扫描摘要和实际构建来源，再登记二者的对应关系。")
+                active = (lab.extra_metadata or {}).get("current_conducted_topology")
+                if active:
+                    candidates = {active: candidates.get(active)}
                 for topology_id in candidates:
                     topology = db.get(conducted.Topology, UUID(topology_id))
                     if not topology or not topology.is_active:
@@ -1810,7 +1815,7 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                 entries = [r for r in entries if r.get("scenario_id") == scenario_id
                            and (r.get("kind") == "asc_manifest") == (playback_mode == "simulated")]
                 if not candidates:
-                    reasons.append("本实验室尚无已确认的可复用传导接线。请核对并保存一套接线。")
+                    reasons.append("本实验室尚无已登记的传导接线。请到实验室的射频拓扑中保存现用接线。")
             checked = set()
             for entry in entries:
                 simulated = entry.get("kind") == ("ota_manifest" if is_ota else "asc_manifest")

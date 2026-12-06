@@ -7,6 +7,7 @@ import type { ConductedPreparation } from '../../types/roadTest'
 export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation }) {
   const check = snapshot.binding?.real_preflight?.calibration
   return <Stack gap="xs">
+    {snapshot.wiring_notes?.map(note => <Text key={note}>{note}</Text>)}
     <Text fw={600}>{snapshot.binding?.execution_mode === 'simulated' ? '传导测试（模拟硬件）'
       : snapshot.binding?.execution_mode === 'real' ? '传导测试（已绑定真实信道仿真器）' : '信道仿真器绑定待确认'}</Text>
     <Text>{snapshot.ready ? '准备检查已通过' : '准备检查尚未通过'}</Text>

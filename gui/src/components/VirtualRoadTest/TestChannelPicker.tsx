@@ -5,7 +5,6 @@ import { Alert, Button, Paper, SegmentedControl, Select, Stack, Text, TextInput 
 import { isAxiosError } from 'axios'
 import client from '../../api/client'
 import { fetchScenarios } from '../../api/roadTestService'
-import { ConductedWiring } from './ConductedWiring'
 import { ConductedExecutionModal } from './ConductedExecutionModal'
 import { OtaExecutionModal } from './OtaExecutionModal'
 import { ProjectPreparation, type Project, type Scene } from './ProjectPreparation'
@@ -133,9 +132,7 @@ export function TestChannelPicker({choice, change, onViewHistory}: {
         }}>{id ? '改选' : '选择'}可准备的{modes[mode]}信道</Button>
       : channels.data.read_errors.length ? <Text>已读取的信道中没有可准备项。请展开“工程读取位置”查看读取失败的原因。</Text>
       : <Text>当前没有可准备的{modes[mode]}信道。请到信道工作台生成相应模式的信道工程，或在“厂商文件”扫描并同步已有设备工程。</Text>)}
-    {!choice.configurationKey && mode==='conducted' && selected?.kind==='smu' && selected.sha256 && scenarioId &&
-      ['2x2','4x2'].includes(selected.mimo?.toLowerCase() ?? '') &&
-      <ConductedWiring key={selected.id+selected.sha256+scenarioId} scenarioId={scenarioId} assetId={selected.id} sha256={selected.sha256}/>}
+
     {selected && !issues.length && (project ? (scene ? (scene.mode === 'conducted' && !scenarioId ? <Text>请选择本次测试场景，再核对实验室接线。</Text> : <ProjectPreparation onPrepare={prepare} key={id + String(scenarioId)} scene={scene} scenarioId={scenarioId} initiallyExpanded onViewExecution={(executionId,sceneId)=>history(executionId,sceneId,scenario?.name || scene.name)}/>) : <>
       <TextInput label="场景版本名称" value={name} onChange={e=>setName(e.currentTarget.value)}/>
       <Button disabled={!name.trim()} loading={archive.isPending} onClick={()=>archive.mutate({selection:choice, project, name:name.trim()})}>保存版本并准备测试</Button>
