@@ -44,7 +44,7 @@ export function ConductedCalibration({ value, onSelect, disabled }: {
       <Text component="a" href={`data:text/csv;base64,${selected.readings_b64}`}
         download={'仪器原始读数-' + selected.id + '.csv'}>下载仪器原始读数</Text>
     </Stack>}
-    <TextInput label="实验室已审核目录中的报告文件名" placeholder="报告编号.json" value={file}
+    <TextInput description="局部复校报告可引用原报告摘要，只提交重测路径的原始读数。" label="实验室已审核目录中的报告文件名" placeholder="报告编号.json" value={file}
       onChange={event => setFile(event.currentTarget.value)} disabled={disabled || register.isPending} />
     <Button variant="light" disabled={!validName || disabled} loading={register.isPending}
       onClick={() => file && register.mutate(file)}>登记逐端口校准</Button>

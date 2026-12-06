@@ -90,10 +90,12 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const controlling = start.isPending || stop.isPending
   const archive = useMutation({ mutationFn: () => archiveExecutionReport(id) })
   function retry() {
+    const current = options.data?.labs.find(lab => lab.id === snapshot?.lab_profile_id)?.current_topology_id
+    const changed = current && current !== snapshot?.topology_id
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
       diagnostic:snapshot.diagnostic ? {} : null,
-      topology_id: snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
+      topology_id: current || snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: changed ? null : snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key: changed ? null : snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset(); idle.reset()
@@ -115,7 +117,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
         <Text>本次测试信道：{id ? snapshot?.asset?.name || channelName : channelName}</Text>
         {!id && <Button variant="subtle" disabled={save.isPending} onClick={onClose}>更换测试信道</Button>}
       </Group>}
-      {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : field === "topology_id" ? registeredTopology || selection[field] : selection[field]}
+      {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field] || (field === "topology_id" ? registeredTopology : null)}
         disabled={!!id || save.isPending || (field === "topology_id" && !!registeredTopology) || (!!selection.device_configuration_key && !(diagnostic && field==='topology_id')) || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
         onChange={value => setSelection(previous => ({ ...previous, [field]: value,

@@ -6136,6 +6136,8 @@ export interface components {
             network_source_changes?: {
                 [key: string]: unknown;
             } | null;
+            /** Wiring Revision */
+            wiring_revision?: string | null;
             /** Wiring Notes */
             wiring_notes?: string[];
             /**

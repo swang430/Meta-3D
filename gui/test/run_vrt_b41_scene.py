@@ -17,7 +17,7 @@ def main():
         env = {**os.environ, "DATABASE_URL":"sqlite:///" + str(root/"lab.sqlite"), "USE_MOCK_INSTRUMENTS":"true",
                "AUTH_MODE":"disabled", "BOOTSTRAP_ON_STARTUP":"true", "LOG_DIR":str(root/"logs"),
                "META3D_CHANNEL_DATA_DIR":str(root/"channels"), "PYTHONPATH":str(API)}
-        api = local_service(stack,root,"全模拟临时实验室",env,[str(API/".venv/bin/python"),__file__,tmp],API,"/api/openapi.json")
+        api = local_service(stack,root,"全模拟临时实验室",env,[os.environ.get("API_PYTHON", str(API/".venv/bin/python")),__file__,tmp],API,"/api/openapi.json")
         url = local_service(stack,root,"场景工作台",{**env,"PC06A1_API_TARGET":api,"VRT_VITE_CACHE":str(root/"vite")},
             [str(GUI/"node_modules/.bin/vite"),"--config","test/pc06a1Vite.config.mjs","--configLoader","runner","--port"],GUI,"/")
         with sync_playwright() as runner:
@@ -41,6 +41,7 @@ def main():
                 assert response.ok, response.text()
                 topology_id=response.json()["id"]
                 page.get_by_text("实验室配置",exact=True).first.click()
+                select(page,page,"当前 LabProfile",re.compile("回归传导实验室"))
                 page.get_by_role("tab",name="射频拓扑").click()
                 page.get_by_text("传导直连接线",exact=True).click()
                 with page.expect_response(lambda r:r.url.endswith("/road-test/topologies/"+topology_id)):
@@ -52,8 +53,8 @@ def main():
                 card.get_by_role("button",name="准备测试",exact=True).click()
                 page.get_by_role("button",name="传导测试",exact=True).click()
                 select(page,page,"测试信道",re.compile("未登记的正式四发两收工程"))
-                page.get_by_text("正式测试：登记此工程的传导接线",exact=True).click(timeout=6000)
-                expect(page.get_by_role("textbox",name="登记用接线方案")).to_be_visible()
+                page.get_by_text("补登记已有设备工程的端口分配",exact=True).click(timeout=6000)
+                expect(page.get_by_role("textbox",name="工程使用的实验室")).to_be_visible()
                 select(page,page,"测试信道",re.compile("回归传导模拟清单"))
                 page.get_by_role("button",name="用此信道准备测试").click()
                 dialog = page.get_by_role("dialog",name="传导测试准备与执行")
