@@ -353,14 +353,17 @@ def _save_maintenance(request, db):
                     changes.append(cable_change(graph, new_mapping, new, "电缆已改接"))
             metadata["conducted_cable_changes"] = changes
     if key != state["topology_id"] and request.emulator_ports is None and state["topology_id"]:
-        previous = network_topology_service.get(db, state["topology_id"])
-        if previous:
-            previous_edges = [c.model_dump(mode="json") for c in previous.connections]
-            changes = list(state["changes"])
-            for c in topology.connections:
-                if c.model_dump(mode="json") not in previous_edges:
-                    changes.append(cable_change(topology, mapping, c, "切换接线后启用的端口"))
-            metadata["conducted_cable_changes"] = changes
+        try:
+            previous = network_topology_service.get(db, state["topology_id"])
+        except (KeyError, TypeError, ValueError):
+            previous = None
+        previous_edges = [c.model_dump(mode="json") for c in previous.connections] if previous else []
+        changes = list(state["changes"])
+        for c in topology.connections:
+            if c.model_dump(mode="json") not in previous_edges:
+                reason = "切换接线后启用的端口" if previous else "原拓扑已无法读取，须复校当前路径"
+                changes.append(cable_change(topology, mapping, c, reason))
+        metadata["conducted_cable_changes"] = changes
     metadata["current_conducted_topology"] = key
     metadata["conducted_wirings"] = {**metadata.get("conducted_wirings", {}), key:digest}
     lab.extra_metadata = metadata
@@ -388,6 +391,17 @@ def lab_wiring(request: LabWiringRequest, db: Session = Depends(get_db)):
     return dict(preview=preview, port_mapping=mapping, registered=registered)
 
 
+def check_independent_device_mode(db, digest):
+    from app.api.road_test_ota import registrations as ota_registrations
+    from app.models.device_project_origin import DeviceProjectOrigin
+    ota_known = any(r.get("sha256") == digest and r.get("kind") in (None, "smu")
+                    for profile in db.query(LabProfile) for r in ota_registrations(profile))
+    origins = db.query(DeviceProjectOrigin).filter(
+        DeviceProjectOrigin.record["asset_sha256"].as_string() == digest)
+    if ota_known or any((r.record or {}).get("mode") == "ota" for r in origins):
+        raise ValueError("此文件摘要已有空口工程来源，不能采用独立传导端口分配。请核对设备文件及其构建来源。")
+
+
 def has_registered_device_ports(lab, topology_id, asset_id, asset_digest, topology_digest, mapping):
     return any(r.get("device_ports_registered") is True and r.get("direction") == "downlink"
                and r.get("topology_id") == topology_id and r.get("asset_id") == asset_id
@@ -404,14 +418,10 @@ def conducted_wiring(request: WiringRequest, db: Session = Depends(get_db)):
         TestChannelReference(kind="smu", sha256=request.sha256).verify(asset)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
-    from app.api.road_test_ota import registrations as ota_registrations
-    from app.models.device_project_origin import DeviceProjectOrigin
-    ota_known = any(r.get("sha256") == request.sha256 and r.get("kind") in (None, "smu")
-                    for profile in db.query(LabProfile) for r in ota_registrations(profile))
-    origins = db.query(DeviceProjectOrigin).filter(
-        DeviceProjectOrigin.record["asset_sha256"].as_string() == request.sha256)
-    if ota_known or any((r.record or {}).get("mode") == "ota" for r in origins):
-        raise HTTPException(409, "此文件摘要已有空口工程来源，不能保存为传导端口分配。请核对所选设备文件。")
+    try:
+        check_independent_device_mode(db, request.sha256)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
     if str(asset.payload["scd_config"].get("mimo", "")).lower() != f"{_wiring_tx_count(topology)}x2":
         raise HTTPException(409, "设备工程的发收规模与当前传导接线不一致。")
     scenario = get_scenario_by_id(request.scenario_id) or _get_custom_scenario(db, request.scenario_id)
@@ -673,6 +683,14 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             selection = select_registered_device(db, selection, lab, "conducted")
     except (TypeError, KeyError, ValueError) as exc:
         reasons.append(f"设备工程配置无法核对：{exc}")
+    if selection.channel_reference and selection.channel_reference.kind == "smu":
+        from app.models.device_project_origin import DeviceProjectOrigin
+        origin = db.get(DeviceProjectOrigin, selection.device_configuration_key) if selection.device_configuration_key else None
+        if not (origin and (origin.record or {}).get("result")):
+            try:
+                check_independent_device_mode(db, selection.channel_reference.sha256)
+            except ValueError as exc:
+                reasons.append(str(exc))
     ids = selection.model_dump(mode="json")
     if selection.diagnostic is None:
         ids.pop("diagnostic")
@@ -846,6 +864,11 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     elif asset and asset.is_active and asset.source_type == "vendor_file" and _has_verified_smu_project_truth(
         asset.payload, asset.associated_file_path, asset.center_frequency_hz
     ) and (asset.associated_file_path or "").lower().endswith(".smu"):
+        if not selection.channel_reference:
+            try:
+                check_independent_device_mode(db, asset.payload["smu_project_truth"]["sha256"])
+            except ValueError as exc:
+                reasons.append(str(exc))
         summary = {"id": str(asset.id), "name": asset.name, "sha256": asset.payload["smu_project_truth"]["sha256"],
                    "instrument_path": asset.associated_file_path,
                    "instrument_connection_id": str(asset.instrument_connection_id) if asset.instrument_connection_id else None}
