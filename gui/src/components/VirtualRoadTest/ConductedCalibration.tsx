@@ -65,7 +65,7 @@ export function CalibrationDetails({ check }: { check: ConductedCalibrationCheck
     {!!check.ports.length && <Table.ScrollContainer minWidth={660}><Table><Table.Thead><Table.Tr>
       {['发射 → 接收端口', '测量位置', '上游物理输出（dBm）', '电缆损耗（dB）', '实测峰值（dBm）', '不确定度（dB）', '输入上限（dBm）', '安全余量（dB）'].map(label => <Table.Th key={label}>{label}</Table.Th>)}
     </Table.Tr></Table.Thead><Table.Tbody>{check.ports.flatMap(p => (['emulator_input', 'dut_input'] as const).map(k =>
-      <Table.Tr key={p.tx + '-' + p.rx + k}><Table.Td>{p.tx} → {p.rx}</Table.Td>
+      <Table.Tr key={p.tx + '-' + p.rx + k}><Table.Td>{p.tx} → {p.rx}{p.report_sha256 && <Text size="xs">报告 {p.report_number} · {p.measured_at} · {p.report_sha256}</Text>}</Table.Td>
         <Table.Td>{k === 'emulator_input' ? '仿真器输入 ' + p.input_port : '车载设备输入 ' + p.rx}</Table.Td>
         <Table.Td>{k === 'emulator_input' ? p.base_station_output_dbm : p.emulator_output_dbm}</Table.Td>
         <Table.Td>{k === 'emulator_input' ? p.tx_cable_loss_db : p.rx_cable_loss_db}</Table.Td>

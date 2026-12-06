@@ -112,6 +112,14 @@ def test_verified_selection_and_changed_wiring(client, sample_topology_data, mon
             imported = client.post(ROOT + "/conducted/calibrations", json={"report_file": "report.json"})
             assert imported.status_code == 201, imported.text
             selection["calibration_id"] = imported.json()["id"]
+        if physical:
+            missing = client.post(ROOT + "/conducted/prepare", json=selection).json()
+            assert not missing["ready"] and any("尚无法确定本实验室当前" in r for r in missing["reasons"])
+            graph = client.get(ROOT + "/topologies/" + topology)
+            state = client.get(f"{ROOT}/conducted/labs/{lab.id}/wiring").json()
+            adopted = client.post(ROOT + "/conducted/maintenance", json={"lab_profile_id":str(lab.id),
+                "topology_id":topology, "confirmed_preview":graph.headers["X-Wiring-Digest"], "previous_revision":state["revision"]})
+            assert adopted.is_success, adopted.text
         saved = client.post(ROOT + "/conducted/executions", json=selection).json()["config"]["conducted"]
         assert saved["ready"] is physical, saved["reasons"]
         if not physical:

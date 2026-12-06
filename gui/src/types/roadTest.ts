@@ -1020,6 +1020,9 @@ export interface ConductedCalibrationCheck {
   valid_until?: string
   reasons: string[]
   ports: {
+    report_number?: string
+    report_sha256?: string
+    measured_at?: string
     tx: number
     rx: number
     input_port: number

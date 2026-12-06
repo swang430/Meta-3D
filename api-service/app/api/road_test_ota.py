@@ -376,7 +376,8 @@ class ChamberCalibration(BaseModel):
 
 @router.post('/cdl-calibrations', status_code=201)
 def register_calibration(request: ChamberCalibration, db: Session=Depends(get_db)) -> dict[str, str]:
-    lab = db.query(LabProfile).filter_by(id=request.lab_profile_id, is_active=True).with_for_update().first()
+    from app.services.road_test.conducted_maintenance import lock_lab
+    lab = lock_lab(db, request.lab_profile_id)
     chamber = db.get(ChamberConfiguration, request.chamber_id)
     if not lab or not chamber or lab.chamber_config_id != chamber.id:
         raise HTTPException(409, "请重新选择实验室及其绑定的暗室。")

@@ -327,6 +327,17 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
         reply = client.post(root + "/conducted/prepare", json=request)
         assert reply.status_code == 200, reply.text
         return reply.json()
+    def adopt_test_wiring(topology_id):
+        assert client.post(f"{root}/topologies/{topology_id}/validate").json()["is_valid"]
+        graph = client.get(f"{root}/topologies/{topology_id}")
+        lab_id = wiring["lab_profile_id"]
+        state = client.get(f"{root}/conducted/labs/{lab_id}/wiring").json()
+        change = client.post(root + "/conducted/maintenance", json={
+            "lab_profile_id":lab_id, "topology_id":topology_id, "previous_revision":state["revision"],
+            "confirmed_preview":graph.headers["X-Wiring-Digest"]})
+        assert change.is_success, change.text
+    assert any("当前采用的拓扑" in r for r in prepare_diag()["reasons"])
+    adopt_test_wiring(selected)
     for field, value, message in (
             ("center_frequency_mhz", 2575, "频率"),
             ("center_frequency_mhz", None, "载频未知"),
@@ -349,6 +360,7 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
             ("base_station", {"frequency_range_ghz":None}, "频率范围")):
         data = {**other, "name":str(uuid4()), device:{**other[device], **update}}
         request["topology_id"] = client.post(root + "/topologies", json=data).json()["id"]
+        adopt_test_wiring(request["topology_id"])
         invalid = prepare_diag()
         assert not invalid["ready"] and any(problem in reason for reason in invalid["reasons"]), invalid
     # 当前仍选择未填写频率范围的拓扑。只有当前绑定型号自己的明确规格可补足。
@@ -362,7 +374,9 @@ def test_highway_lte_selection_through_http(client, sample_topology_data, tmp_pa
         k:v for k,v in other["channel_emulator"].items() if k not in ("control_port","ip_address")}}
     short_name["channel_emulator"]["model"] = "F64"
     request["topology_id"] = client.post(root + "/topologies", json=short_name).json()["id"]
+    adopt_test_wiring(request["topology_id"])
     assert prepare_diag()["ready"]
+    adopt_test_wiring(selected)
     request["topology_id"] = selected
     assert not calibrated_setup("conducted", result)
     assert "diagnostic_power" not in result["binding"]["real_preflight"]

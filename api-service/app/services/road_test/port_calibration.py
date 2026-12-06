@@ -307,7 +307,8 @@ def applicability(db, calibration_id, scope, mapping, *, duration_s=0, scenario_
             if margin < evidence.required_margin_db:
                 reasons.append(f"发射端口 {p.tx} 至接收端口 {p.rx} 的{ '仿真器' if key == 'emulator_input' else '被测设备'}输入功率安全余量不足。")
         if evidence.base_report_sha256 or _retained is not None:
-            item.update(report_sha256=digest, measured_at=evidence.measured_at.isoformat())
+            item.update(report_sha256=digest, report_number=evidence.report_number, issuer=evidence.issuer,
+                        measured_at=evidence.measured_at.isoformat())
         result["ports"].append(item)
     if evidence.base_report_sha256:
         result["ports"].sort(key=lambda p: (p["tx"], p["rx"]))

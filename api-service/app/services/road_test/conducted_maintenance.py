@@ -65,3 +65,14 @@ def retained_wiring_matches(db, lab, previous, current, mapping, retained):
         return (graph.base_station, graph.channel_emulator, graph.dut,
                 sorted(edges, key=lambda edge: edge["connection_id"]))
     return retained_graph(graphs[0]) == retained_graph(graphs[1])
+
+
+def lock_lab(db, lab_id):
+    from app.models.lab_profile import LabProfile
+    if db.get_bind().dialect.name == "sqlite":
+        # SQLite 不执行 FOR UPDATE。先取得写锁，再读要核对的版本。
+        db.query(LabProfile).filter_by(id=lab_id).update(
+            {LabProfile.id: LabProfile.id}, synchronize_session=False)
+        db.expire_all()
+
+    return db.query(LabProfile).filter_by(id=lab_id, is_active=True).populate_existing().with_for_update().first()
