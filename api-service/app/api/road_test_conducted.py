@@ -295,6 +295,13 @@ def read_maintenance(lab_id: UUID, db: Session = Depends(get_db)):
 @router.post("/maintenance")
 async def maintain_wiring(request: MaintenanceRequest, db: Session = Depends(get_db)):
     from app.services.execution_exclusion_guard import release_unsafe_diagnostic, try_acquire_unsafe_diagnostic
+    from app.services.instrument_test_lease import positioner_refresh_busy
+    from app.services.road_test.conducted_runner import _unsettled
+    from app.services.test_case_runner import has_active_case_run, has_running_case_run_row
+
+    if (positioner_refresh_busy() or has_active_case_run() is not None
+            or has_running_case_run_row(db) is not None or _unsettled(db)):
+        raise HTTPException(409, "仪器正在使用或尚未确认停发，暂时不能登记改线。")
     token = try_acquire_unsafe_diagnostic("维护实验室传导接线")
     if not token:
         raise HTTPException(409, "设备正在使用或尚待确认停发，请在停止后登记改线。")

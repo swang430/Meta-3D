@@ -236,7 +236,7 @@ def test_prepare_rejects_missing_road_project(client, monkeypatch, tmp_path):
     assert not preview["ready"] and any("道路工程无法核对" in reason for reason in preview["reasons"])
 
 
-def test_lab_maintenance_tracks_reconnecting_old_ports_and_rejects_stale_changes(client, sample_topology_data):
+def test_lab_maintenance_tracks_reconnecting_old_ports_and_rejects_stale_changes(client, sample_topology_data, monkeypatch):
     from app.models.lab_profile import LabProfile
     from app.services.execution_exclusion_guard import try_acquire_unsafe_diagnostic, release_unsafe_diagnostic
     from tests.test_road_test_executions import _TestingSessionLocal
@@ -268,6 +268,16 @@ def test_lab_maintenance_tracks_reconnecting_old_ports_and_rejects_stale_changes
         assert client.post(path, json=replace).status_code == 409
     finally:
         release_unsafe_diagnostic(token)
+    for check, value in [
+        ("instrument_test_lease.positioner_refresh_busy", True),
+        ("test_case_runner.has_active_case_run", "running-case"),
+        ("test_case_runner.has_running_case_run_row", "running-row"),
+        ("road_test.conducted_runner._unsettled", ["pending-stop"]),
+    ]:
+        with monkeypatch.context() as busy:
+            busy.setattr(f"app.services.{check}", lambda *args: value)
+            assert client.post(path, json=replace).status_code == 409
+    # 同一份修改仍可保存，说明拒绝时没有改动接线版本。
     assert client.post(path, json=replace).is_success
     restored = client.post(path, json=request(topology))
     assert restored.is_success
