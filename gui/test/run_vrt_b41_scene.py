@@ -47,6 +47,8 @@ def main():
                 with page.expect_response(lambda r:r.url.endswith("/road-test/topologies/"+topology_id)):
                     select(page,page,"传导射频拓扑",re.compile("离线交叉传导接线"))
                 expect(page.get_by_role("row").filter(has_text="bs").first.get_by_role("cell")).to_have_text(["bs","1","ce","2"])
+                page.get_by_role("button", name="保存为本实验室当前接线").click()
+                expect(page.get_by_role("textbox", name="同端口更换的电缆")).to_be_visible()
                 page.get_by_text("测试管理",exact=True).first.click(timeout=60000)
                 page.get_by_role("tab",name="虚拟路测").click()
                 card = page.locator(".mantine-Card-root").filter(has_text="Highway High Speed")
@@ -58,7 +60,9 @@ def main():
                 select(page,page,"测试信道",re.compile("回归传导模拟清单"))
                 page.get_by_role("button",name="用此信道准备测试").click()
                 dialog = page.get_by_role("dialog",name="传导测试准备与执行")
-                select(page,dialog,"传导射频拓扑",re.compile("离线交叉传导接线"))
+                select(page,dialog,"实验室","回归传导实验室")
+                expect(dialog.get_by_role("textbox",name="传导射频拓扑")).to_have_value(re.compile("离线交叉传导接线"))
+                expect(dialog.get_by_role("textbox",name="传导射频拓扑")).to_be_disabled()
                 dialog.get_by_role("button",name="从已跑通的 CMW500 用例带入网络").click()
                 select(page,dialog,"来源用例与执行记录",re.compile("原用例"))
                 dialog.get_by_role("button",name="采用此网络并测量 CMW 下行吞吐").click()
@@ -85,7 +89,7 @@ def main():
                 assert reason not in setup["reasons"]
                 assert not setup["ready"] and not commands
                 expect(dialog.get_by_role("button",name="启动传导测试")).to_be_disabled()
-                print("通过：射频拓扑页读取交叉接线 → 高速道路选同一拓扑 → 导入、改错、保存；数据库快照拓扑编号一致。未发启动或仪器配置请求。")
+                print("通过：射频拓扑页读取交叉接线 → 高速道路选择实验室后自动带入其接线 → 导入、改错、保存；数据库快照拓扑编号一致。未发启动或仪器配置请求。")
             finally:
                 browser.close()
 
