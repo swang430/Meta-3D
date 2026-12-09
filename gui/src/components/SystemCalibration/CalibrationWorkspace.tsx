@@ -9,6 +9,7 @@ import { useOperationalLabSwitchGuard } from '../../features/OperationalLab'
 import { routeMatchesSaved } from '../../features/TopologyEditor/routeCalibrationState'
 import { ReplacementPanel, useReplacementImpact } from './ReplacementPanel'
 import { EmquestImportPanel } from './EmquestImportPanel'
+import { ExternalSourceCalibrationPanel } from './ExternalSourceCalibrationPanel'
 import { VnaSweepPanel } from './VnaSweepPanel'
 import { RouteCalibrationPanel } from '../../features/TopologyEditor/RouteCalibrationPanel'
 import { loadDraft, storeDraft, type CalibrationDraft } from './calibrationTask'
@@ -95,6 +96,7 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
         labId={labId} topologyId={graph.id!} revision={graph.revision} part={draft.part} busy={busy}/>}
       {current&&<VnaSweepPanel key={JSON.stringify([graph.id,graph.revision,draft.part])} labId={labId} graph={graph} selectedPart={draft.part}/>}
       {verified&&graph?.id&&<EmquestImportPanel key={JSON.stringify(['emquest',graph.id,graph.revision,mode])} labId={labId} topologyId={graph.id} mode={mode} routes={paths.data}/>}
+      {verified&&graph?.id&&<ExternalSourceCalibrationPanel key={JSON.stringify(['ext-src',graph.id,graph.revision,mode])} labId={labId} topologyId={graph.id} mode={mode} routes={paths.data}/>}
       {paths.isError&&current&&<Alert color="yellow">通路范围待核对：{paths.error.message}<Button variant="subtle" disabled={busy} onClick={reloadScope}>重新读取接线与通路</Button></Alert>}
       {verified&&<><Text>{draft.kind==='maintenance'&&!draft.part?'请选择被更换的部件或接线。':maintenance && impact.data?.routes.some(r=>r.mode===mode && r.status==='unknown')?`确认受影响 ${impact.data.routes.filter(r=>r.mode===mode && r.status==='affected').length} 条，范围待核对 ${impact.data.routes.filter(r=>r.mode===mode && r.status==='unknown').length} 条。`:rows.length?`在已保存的接线图中匹配到 ${rows.length} 条通路。`:'范围待核对：当前接线没有可确认的匹配通路。'}</Text>
         {rows.length>0&&<Table><Table.Thead><Table.Tr><Table.Th>起点端口</Table.Th><Table.Th>探头及极化</Table.Th><Table.Th>接头与经过的部件</Table.Th></Table.Tr></Table.Thead>
