@@ -313,9 +313,11 @@ from app.api import route_calibration
 app.include_router(route_calibration.router, prefix=settings.api_v1_prefix)
 from app.api import vna_capture, vna_sweep
 from app.api import calibration_replacement
+from app.api import emquest_calibration
 app.include_router(vna_sweep.router, prefix=settings.api_v1_prefix)
 app.include_router(vna_capture.router, prefix=settings.api_v1_prefix)
 app.include_router(calibration_replacement.router, prefix=settings.api_v1_prefix)
+app.include_router(emquest_calibration.router, prefix=settings.api_v1_prefix)
 from app.api import route_batch
 app.include_router(route_batch.router, prefix=settings.api_v1_prefix)
 

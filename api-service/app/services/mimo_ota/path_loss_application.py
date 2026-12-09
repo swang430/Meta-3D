@@ -192,7 +192,9 @@ def path_loss_application_message(value: Any) -> str:
         return '逐链冻结来源尚未全部应用；缺失链或诊断来源不形成正式补偿。'
 
     if (application.get('schema_version')==2 and status=='applied' and
-        any(row['source_kind']=='confirmed_route' for row in application['route_compensation']['route_entries'])):
+        any(row['source_kind'] in ('confirmed_route','emquest_output_import') for row in application['route_compensation']['route_entries'])):
+        if any(row['source_kind']=='emquest_output_import' for row in application['route_compensation']['route_entries']):
+            return '已应用经核对采用的 EMQuest 历史输出外部增益（认证资格未知）；仅限所声明参考面且只施加一次，不代表DUT功率。'
         return '已应用操作员确认采用的整条实测损耗（认证资格未知）；仅限所声明参考面，不代表DUT功率。'
     if status == "applied" and provenance == "real":
         return "已应用经验证的路损补偿。"

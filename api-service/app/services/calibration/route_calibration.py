@@ -424,7 +424,8 @@ def list_route_applications(db,lab_id: UUID,topology_id: UUID,chain_id: str):
 
 def assert_route_topologies_deletable(db,topology_ids):
     """采用历史不能随配置硬删除；不解除外键、不级联、不重写旧记录。"""
-    for model in (RouteCalibrationApplication,RouteCalibrationSelection):
+    from app.models.emquest_calibration import EmquestRouteAdoption, EmquestRouteSelection
+    for model in (RouteCalibrationApplication,RouteCalibrationSelection,EmquestRouteAdoption,EmquestRouteSelection):
         if db.query(model.id).filter(model.topology_id.in_(topology_ids)).first() is not None:
             raise RouteApplicationConflict('拓扑已有校准采用记录；为保留测量追溯历史，不允许删除或替换该拓扑')
 

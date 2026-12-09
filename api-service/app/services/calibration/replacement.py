@@ -40,6 +40,11 @@ def preview_impact(db, lab_id, topology_id, revision, part):
         RouteCalibrationSelection.application_id==RouteCalibrationApplication.id)
         .filter(RouteCalibrationSelection.lab_profile_id==lab_id,
                 RouteCalibrationSelection.topology_id==topology_id).all())
+    from app.models.emquest_calibration import EmquestRouteAdoption, EmquestRouteSelection
+    emquest_adoptions = (db.query(EmquestRouteAdoption).join(EmquestRouteSelection,
+        EmquestRouteSelection.adoption_id==EmquestRouteAdoption.id)
+        .filter(EmquestRouteSelection.lab_profile_id==lab_id,
+                EmquestRouteSelection.topology_id==topology_id).all())
     routes, warnings = [], []
     for mode in graph.operating_modes:
         if mode['id'] == 'calibration':
@@ -74,6 +79,16 @@ def preview_impact(db, lab_id, topology_id, revision, part):
                     reference=reference_data.get('receive_cable_source'), deducted_db=reference_data.get('receive_cable_loss_db')))
                 if status=='unaffected' and snapshot.get('route_digest')!=path.route_digest:
                     status, reason = 'unknown', '采用时的接线与现图不同，旧测量的部件范围待核对'
+            for adoption in emquest_adoptions:
+                saved = adoption.record
+                snapshot = saved.get('selection_snapshot', {})
+                if snapshot.get('chain_id') != path.chain_id or snapshot.get('operating_mode') != mode['id']:
+                    continue
+                sources.append(dict(application_id=str(adoption.id), frequency_mhz=saved.get('frequency_mhz'),
+                    reference=f"EMQuest 导入 {saved.get('import_filename')} ({str(saved.get('import_sha256') or '')[:12]})",
+                    deducted_db=None))
+                if status=='unaffected' and snapshot.get('route_digest')!=path.route_digest:
+                    status, reason = 'unknown', '采用时的接线与现图不同，旧导入记录的部件范围待核对'
             sources.sort(key=lambda row:row['application_id'])
             routes.append(dict(mode=mode['id'], chain_id=path.chain_id, digest=path.route_digest,
                                ce_port=path.ce_port, probe_id=path.probe_id, polarization=path.polarization,

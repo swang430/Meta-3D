@@ -94,8 +94,17 @@ def _calibration_traceability_parameters(trace: Dict[str, Any]) -> Dict[str, str
             f"参考面: {display(route.get('reference_plane'))} | 认证资格: {display(route.get('certification_status', 'unknown'))}")
         rows[f"{prefix} 来源频率/前序"] = (f"{display(source.get('frequency_mhz'))} MHz | "
             f"前序 ID: {display(source.get('predecessor_id'))} | 来源: {display(source.get('source', source.get('sgh_model')))}")
-        rows[f"{prefix} 采集指针"] = (f"运行 ID: {display(source.get('acquisition_run_id'))} | "
-            f"交换索引: {display((source.get('adoption_evidence_snapshot') or {}).get('checked_exchange_indices'))}")
+        if route.get('source_kind') == 'emquest_output_import':
+            rows[f"{prefix} 导入原件"] = (
+                f"文件: {display(source.get('import_filename'))} | "
+                f"SHA-256: {display(source.get('import_sha256'))} | "
+                f"核对版本: v{display(source.get('review_version'))} | "
+                f"文件端口: {display(source.get('file_port'))} | "
+                f"原始外部增益: {display(source.get('external_gain_db'))} dB"
+            )
+        else:
+            rows[f"{prefix} 采集指针"] = (f"运行 ID: {display(source.get('acquisition_run_id'))} | "
+                f"交换索引: {display((source.get('adoption_evidence_snapshot') or {}).get('checked_exchange_indices'))}")
     return rows
 
 
