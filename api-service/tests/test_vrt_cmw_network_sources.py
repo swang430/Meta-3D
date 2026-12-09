@@ -145,3 +145,220 @@ def test_diagnostic_cmw_readback_uses_effective_lte_and_stays_out_of_kpis(monkey
                                           measurement_window=window,throughput_readback=rates)
         assert (item.provenance,item.unit,item.window_id,item.throughput_scope)==("diagnostic_measured","Mbps","fresh","pcell")
         assert not throughput_summary([item.model_dump()])
+
+
+def test_direct_lte_configuration_works_without_any_historical_execution():
+    """零历史执行记录时，直接填写 LTE 传输模式与 TDD 帧结构即可构筑并冻结 diagnostic_mac_profile。"""
+    with _TestingSessionLocal() as db, TestClient(app) as client:
+        # 1. 缺少必需参数时，明确提示缺项，不再要求选择“已跑通的历史执行”。
+        incomplete = dict(
+            scenario_id="highway-high-speed-001",
+            diagnostic={},
+            test_settings=dict(
+                expected_network="LTE",
+                band="B41",
+                bandwidth_mhz=20,
+                center_frequency_mhz=2565,
+                lte_rs_epre_dbm=-60,
+                lte_window_subframes=1000,
+                traffic={"type": "cmw_dl_throughput", "direction": "DL"},
+            ),
+        )
+        res_missing = client.post("/api/v1/road-test/conducted/prepare", json=incomplete)
+        assert res_missing.status_code == 200
+        body_missing = res_missing.json()
+        assert not body_missing["ready"]
+        assert body_missing.get("diagnostic_mac_profile") is None
+        assert any("传输模式" in r for r in body_missing["reasons"])
+        assert any("上下行子帧配置" in r for r in body_missing["reasons"])
+        assert any("特殊子帧配置" in r for r in body_missing["reasons"])
+        assert any("参考测量信道版本" in r for r in body_missing["reasons"])
+        assert all("已跑通" not in r for r in body_missing["reasons"])
+
+        # 2. 补齐全部参数后，无需任何历史成功记录即可冻结 diagnostic_mac_profile。
+        direct = dict(
+            scenario_id="highway-high-speed-001",
+            diagnostic={},
+            test_settings=dict(
+                expected_network="LTE",
+                band="B41",
+                bandwidth_mhz=20,
+                center_frequency_mhz=2565,
+                lte_rs_epre_dbm=-60,
+                lte_window_subframes=1000,
+                lte_transmission_mode="TM3",
+                lte_uldl_configuration=2,
+                lte_special_subframe=7,
+                lte_rmc_version=1,
+                traffic={"type": "cmw_dl_throughput", "direction": "DL"},
+            ),
+        )
+        res_direct = client.post("/api/v1/road-test/conducted/prepare", json=direct)
+        assert res_direct.status_code == 200
+        body_direct = res_direct.json()
+        mac = body_direct["diagnostic_mac_profile"]
+        assert mac is not None
+        assert mac["profile"]["transmission_mode"] == "TM3"
+        assert mac["profile"]["uldl_configuration"] == 2
+        assert mac["profile"]["special_subframe"] == 7
+        assert mac["profile"]["rmc_version"] == 1
+        assert mac["profile"]["statistical_window"]["count"] == 1000
+        assert body_direct.get("network_source") is None
+
+        # 3. 非 20 MHz（如 10 MHz）不允许填写 rmc_version；清空后正常冻结。
+        bw10_with_rmc = deepcopy(direct)
+        bw10_with_rmc["test_settings"]["bandwidth_mhz"] = 10
+        res_bw10_bad = client.post("/api/v1/road-test/conducted/prepare", json=bw10_with_rmc).json()
+        assert res_bw10_bad.get("diagnostic_mac_profile") is None
+        assert any("不使用参考测量信道版本" in r for r in res_bw10_bad["reasons"])
+
+        bw10_ok = deepcopy(bw10_with_rmc)
+        bw10_ok["test_settings"]["lte_rmc_version"] = None
+        res_bw10_ok = client.post("/api/v1/road-test/conducted/prepare", json=bw10_ok).json()
+        assert res_bw10_ok["diagnostic_mac_profile"]["profile"]["rmc_version"] is None
+
+        # 4. 布尔值不能冒充整数。
+        bad_bool = deepcopy(direct)
+        bad_bool["test_settings"]["lte_uldl_configuration"] = True
+        assert client.post("/api/v1/road-test/conducted/prepare", json=bad_bool).status_code == 422
+
+
+def test_lte_test_case_templates_require_no_execution_history_and_track_changes():
+    """从测试用例带入网络参数不需要该用例曾运行或成功，且保留差异对比。"""
+    from app.models.test_plan import TestCase
+
+    with _TestingSessionLocal() as db, TestClient(app) as client:
+        lte_case = TestCase(
+            name="B41 未跑过的测试用例",
+            test_type="MIMO_OTA",
+            created_by="engineer",
+            tags=["lte"],
+            configuration={
+                "mimo_layers": 2,
+                "target_tx_power_dbm": -55.0,
+                "stat_count_subframes": 2000,
+                "lte_tdd_frame_structure": {
+                    "uldl_configuration": 1,
+                    "special_subframe": 7,
+                    "rmc_version": 0,
+                },
+                "component_carriers": [
+                    {
+                        "radio_technology": "lte",
+                        "band": "B41",
+                        "duplex": "tdd",
+                        "frequency_hz": 2565e6,
+                        "bandwidth_mhz": 20,
+                        "lte_dl_earfcn": 40340,
+                        "lte_transmission_mode": "TM3",
+                    }
+                ],
+            },
+        )
+        runner_snap = TestCase(
+            name="运行快照不应列出",
+            test_type="MIMO_OTA",
+            created_by="test_case_runner",
+            tags=["case_run"],
+            configuration=deepcopy(lte_case.configuration),
+        )
+        nr_case = TestCase(
+            name="NR 用例不应列出",
+            test_type="MIMO_OTA",
+            created_by="engineer",
+            configuration={
+                "component_carriers": [
+                    {"radio_technology": "nr5g", "band": "n78", "frequency_hz": 3500e6, "bandwidth_mhz": 100}
+                ]
+            },
+        )
+        db.add_all([lte_case, runner_snap, nr_case])
+        db.commit()
+        db.refresh(lte_case)
+        db.refresh(nr_case)
+
+        listed = client.get("/api/v1/road-test/cmw-lte-test-cases")
+        assert listed.status_code == 200
+        rows = listed.json()
+        assert len(rows) == 1
+        item = rows[0]
+        assert item["test_case_id"] == str(lte_case.id)
+        assert item["test_case_name"] == "B41 未跑过的测试用例"
+        assert item["lte_transmission_mode"] == "TM3"
+        assert item["uldl_configuration"] == 1
+        assert item["special_subframe"] == 7
+        assert item["rmc_version"] == 0
+        assert item["settings"] == {
+            "expected_network": "LTE",
+            "band": "B41",
+            "bandwidth_mhz": 20.0,
+            "center_frequency_mhz": 2565.0,
+            "lte_rs_epre_dbm": -55.0,
+            "lte_window_subframes": 2000,
+        }
+
+        # 带入该测试用例并修改参考信号功率与上下行配置，无需历史执行即可冻结。
+        body = dict(
+            scenario_id="highway-high-speed-001",
+            diagnostic={},
+            test_settings=dict(
+                source_test_case_id=str(lte_case.id),
+                expected_network="LTE",
+                band="B41",
+                bandwidth_mhz=20,
+                center_frequency_mhz=2565,
+                lte_rs_epre_dbm=-60,
+                lte_window_subframes=2000,
+                lte_transmission_mode="TM3",
+                lte_uldl_configuration=2,
+                lte_special_subframe=7,
+                lte_rmc_version=0,
+                traffic={"type": "cmw_dl_throughput", "direction": "DL"},
+            ),
+        )
+        preview = client.post("/api/v1/road-test/conducted/prepare", json=body).json()
+        assert preview["network_test_case"]["test_case_id"] == str(lte_case.id)
+        assert preview["network_test_case_changes"] == {
+            "lte_rs_epre_dbm": {"original": -55.0, "effective": -60.0},
+            "uldl_configuration": {"original": 1, "effective": 2},
+        }
+        assert preview["diagnostic_mac_profile"]["profile"]["uldl_configuration"] == 2
+
+        # 传非 LTE 用例编号时明确报错。
+        bad_body = deepcopy(body)
+        bad_body["test_settings"]["source_test_case_id"] = str(nr_case.id)
+        bad_preview = client.post("/api/v1/road-test/conducted/prepare", json=bad_body).json()
+        assert any("所选测试用例不存在或未配置 LTE 网络参数" in r for r in bad_preview["reasons"])
+
+        # 非诊断模式传入测试用例来源或 LTE 帧结构字段必须被拒绝。
+        non_diag = deepcopy(body)
+        non_diag.pop("diagnostic")
+        non_diag["test_settings"]["traffic"] = {"type": "ftp", "direction": "DL", "data_rate_mbps": 80}
+        non_diag_preview = client.post("/api/v1/road-test/conducted/prepare", json=non_diag).json()
+        assert not non_diag_preview["ready"]
+        assert any("只适用于 LTE B41 两发两收传导诊断" in r for r in non_diag_preview["reasons"])
+
+
+def test_history_source_allows_switching_from_20mhz_to_10mhz_without_rmc_deadlock():
+    """从 20 MHz 历史执行带入后改为 10 MHz 并清空 lte_rmc_version，不应回退历史 rmc_version 导致死锁。"""
+    with _TestingSessionLocal() as db, TestClient(app) as client:
+        row = seed_source(db)
+        settings = dict(
+            source_execution_id=str(row.id),
+            expected_network="LTE",
+            band="B41",
+            bandwidth_mhz=10,
+            center_frequency_mhz=2565,
+            lte_rs_epre_dbm=-55,
+            lte_window_subframes=1000,
+            lte_transmission_mode="TM3",
+            lte_uldl_configuration=1,
+            lte_special_subframe=1,
+            lte_rmc_version=None,
+            traffic={"type": "cmw_dl_throughput", "direction": "DL"},
+        )
+        body = dict(scenario_id="highway-high-speed-001", diagnostic={}, test_settings=settings)
+        preview = client.post("/api/v1/road-test/conducted/prepare", json=body).json()
+        assert preview["diagnostic_mac_profile"] is not None
+        assert preview["diagnostic_mac_profile"]["profile"]["rmc_version"] is None
+        assert all("不使用参考测量信道版本" not in r for r in preview["reasons"])

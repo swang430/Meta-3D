@@ -159,3 +159,115 @@ def test_mock_device_run_independent_windows_and_stop(client, selected):
     archived = client.post(url+"/archive-report")
     assert archived.is_success, archived.text
     assert "模拟" in archived.json()["title"]
+
+
+def test_mock_device_run_with_direct_lte_config_without_history(client, selected):
+    """零历史成功执行记录时，直接配置 LTE 参数即可准备、启动模拟传导并安全停机。"""
+    import time
+    from app.models.test_plan import TestExecution
+
+    with _TestingSessionLocal() as db:
+        db.query(TestExecution).delete()
+        db.commit()
+
+    selected.pop("diagnostic", None)
+    selected["test_settings"].pop("source_execution_id", None)
+    selected["test_settings"].update(
+        expected_network="LTE",
+        band="B41",
+        bandwidth_mhz=20,
+        center_frequency_mhz=2565,
+        lte_rs_epre_dbm=-75,
+        lte_window_subframes=1000,
+        lte_transmission_mode="TM3",
+        lte_uldl_configuration=2,
+        lte_special_subframe=7,
+        lte_rmc_version=1,
+    )
+    root = "/api/v1/road-test"
+    pre = client.post(root + "/conducted/prepare", json=selected).json()
+    assert pre["ready"], pre["reasons"]
+    assert pre.get("network_source") is None
+    assert pre["diagnostic_mac_profile"]["profile"]["uldl_configuration"] == 2
+
+    row = client.post(root + "/conducted/executions", json=selected).json()
+    url = root + "/executions/" + row["execution_id"]
+    started = client.post(url + "/control", json={"action": "start"})
+    assert started.is_success, started.text
+    try:
+        until = time.monotonic() + 8
+        samples = []
+        while time.monotonic() < until:
+            samples = [
+                s for s in client.get(url + "/metrics").json()["observations"]
+                if s["metric"] == "dl_throughput_mbps"
+            ]
+            if samples:
+                break
+            time.sleep(0.2)
+        assert samples and all(s["provenance"] == "simulated" for s in samples)
+    finally:
+        assert client.post(url + "/control", json={"action": "stop"}).is_success
+    assert client.get(url).json()["status"] == "stopped"
+
+
+def test_saved_execution_survives_source_test_case_edit_and_delete(client, selected):
+    """保存传导执行后，外部参考 TestCase 被修改或删除不得阻断已冻结执行的启动。"""
+    from app.models.test_plan import TestCase, TestExecution
+
+    with _TestingSessionLocal() as db:
+        db.query(TestExecution).delete()
+        tc = TestCase(
+            name="可编辑 LTE 用例",
+            test_type="MIMO_OTA",
+            created_by="engineer",
+            configuration={
+                "mimo_layers": 2,
+                "target_tx_power_dbm": -60.0,
+                "stat_count_subframes": 1000,
+                "lte_tdd_frame_structure": {"uldl_configuration": 2, "special_subframe": 7, "rmc_version": 1},
+                "component_carriers": [
+                    {
+                        "radio_technology": "lte",
+                        "band": "B41",
+                        "duplex": "tdd",
+                        "frequency_hz": 2565e6,
+                        "bandwidth_mhz": 20,
+                        "lte_transmission_mode": "TM3",
+                    }
+                ],
+            },
+        )
+        db.add(tc)
+        db.commit()
+        tc_id = tc.id
+
+    selected.pop("diagnostic", None)
+    selected["test_settings"].pop("source_execution_id", None)
+    selected["test_settings"].update(
+        source_test_case_id=str(tc_id),
+        expected_network="LTE",
+        band="B41",
+        bandwidth_mhz=20,
+        center_frequency_mhz=2565,
+        lte_rs_epre_dbm=-60,
+        lte_window_subframes=1000,
+        lte_transmission_mode="TM3",
+        lte_uldl_configuration=2,
+        lte_special_subframe=7,
+        lte_rmc_version=1,
+    )
+    root = "/api/v1/road-test"
+    row = client.post(root + "/conducted/executions", json=selected).json()
+
+    # 编辑并随后删除外部 TestCase
+    with _TestingSessionLocal() as db:
+        stored = db.get(TestCase, tc_id)
+        assert stored is not None
+        db.delete(stored)
+        db.commit()
+
+    url = root + "/executions/" + row["execution_id"]
+    started = client.post(url + "/control", json={"action": "start"})
+    assert started.is_success, started.text
+    assert client.post(url + "/control", json={"action": "stop"}).is_success

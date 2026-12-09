@@ -37,7 +37,24 @@ class ConductedTrafficConfig(TrafficConfig):
 
 class ConductedTestSettings(RoadTestSettings):
     source_execution_id: UUID | None = None
+    source_test_case_id: UUID | None = None
+    lte_transmission_mode: Literal["TM3"] | None = None
+    lte_uldl_configuration: Literal[0, 1, 2, 3, 4, 5, 6] | None = None
+    lte_special_subframe: Literal[0, 1, 2, 3, 4, 5, 6, 7] | None = None
+    lte_rmc_version: Literal[0, 1] | None = None
     traffic: ConductedTrafficConfig
+
+    @field_validator("lte_transmission_mode", mode="before")
+    @classmethod
+    def normalize_lte_transmission_mode(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("lte_uldl_configuration", "lte_special_subframe", "lte_rmc_version", mode="before")
+    @classmethod
+    def require_strict_lte_tdd_integers(cls, value):
+        if value is not None and type(value) is not int:
+            raise ValueError("LTE TDD 帧结构参数必须为整数。")
+        return value
 
 
 def instrument_downlink_only(traffic):
@@ -167,6 +184,18 @@ def freeze_settings(ids, settings):
         ids.pop("test_settings", None)
         return
     # 旧执行只因新增可选配置为空，不能在启动复核时判成设置发生变化。
-    for field in ("source_execution_id", "center_frequency_mhz", "band", "bandwidth_mhz", "lte_rs_epre_dbm", "lte_window_subframes"):
+    for field in (
+        "source_execution_id",
+        "source_test_case_id",
+        "lte_transmission_mode",
+        "lte_uldl_configuration",
+        "lte_special_subframe",
+        "lte_rmc_version",
+        "center_frequency_mhz",
+        "band",
+        "bandwidth_mhz",
+        "lte_rs_epre_dbm",
+        "lte_window_subframes",
+    ):
         if ids["test_settings"].get(field) is None:
             ids["test_settings"].pop(field, None)

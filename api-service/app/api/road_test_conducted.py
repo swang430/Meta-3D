@@ -16,7 +16,13 @@ from app.api import vrt_port_calibration
 from app.services.road_test.diagnostic_topology import check_device
 from app.services.road_test.port_calibration import select_applicable
 from app.services.road_test.conducted_diagnostic import DiagnosticRequest
-from app.services.road_test.cmw_network_source import CmwNetworkSource, sources
+from app.services.road_test.cmw_network_source import (
+    CmwNetworkSource,
+    CmwTestCaseTemplate,
+    build_diagnostic_lte_mac_profile,
+    sources,
+    test_case_templates,
+)
 from app.services.road_test.scenario_reference import matching_registrations, scenario_digest
 from app.services.road_test.scene_edits import SceneEdits, apply_scene_edits
 from app.services.road_test.run_settings import (
@@ -656,7 +662,7 @@ def diagnostic_project_entries(db, selection, scenario_sha256, scenario_version)
                  scenario_version=scenario_version, road_project_version=ref.version if ref else None)]
 
 
-def resolve(db: Session, selection: Selection, *, playback_files=None):
+def resolve(db: Session, selection: Selection, *, playback_files=None, verify_saved: bool = False):
     from app.services.road_test.prepared_device import device_for_test, select_registered_device
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
     current = current_topology_id(lab)
@@ -722,13 +728,60 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
     network, frequency = resolve_network(selection, scenario, reasons)
     settings = selection.test_settings
     instrument_goal = settings is not None and settings.traffic.type == "cmw_dl_throughput"
+    has_lte_diagnostic_fields = bool(
+        instrument_goal
+        or (
+            settings
+            and any(
+                getattr(settings, field) is not None
+                for field in (
+                    "source_execution_id",
+                    "source_test_case_id",
+                    "lte_transmission_mode",
+                    "lte_uldl_configuration",
+                    "lte_special_subframe",
+                    "lte_rmc_version",
+                )
+            )
+        )
+    )
     if selection.diagnostic is not None:
-        if not settings or not settings.source_execution_id:
-            execution_blockers.append("请选择已跑通的 CMW500 LTE 来源执行，以核对本次传输模式及上下行帧结构。")
         if not instrument_downlink_only((ids.get("test_settings") or {}).get("traffic") or {}):
             execution_blockers.append("本诊断只测 CMW500 独立窗口的下行吞吐量，不测 FTP 或其他应用业务；请修改本次测量目标。")
-    elif instrument_goal or (settings and settings.source_execution_id):
-        reasons.append("CMW500 来源和仪表下行吞吐目标只适用于 LTE B41 两发两收传导诊断。")
+    elif has_lte_diagnostic_fields:
+        reasons.append("CMW500 LTE 帧结构参数、测试用例来源和仪表下行吞吐目标只适用于 LTE B41 两发两收传导诊断。")
+    if settings and settings.source_test_case_id:
+        case_matches = test_case_templates(db, settings.source_test_case_id)
+        if not case_matches:
+            if not verify_saved:
+                reasons.append("所选测试用例不存在或未配置 LTE 网络参数，请重新选择或直接填写本次参数。")
+        else:
+            template = case_matches[0]
+            ids["network_test_case"] = template.model_dump(mode="json")
+            effective_case = dict(
+                expected_network=network.type,
+                band=network.band,
+                bandwidth_mhz=network.bandwidth_mhz,
+                center_frequency_mhz=frequency,
+                lte_rs_epre_dbm=settings.lte_rs_epre_dbm,
+                lte_window_subframes=settings.lte_window_subframes,
+                lte_transmission_mode=settings.lte_transmission_mode,
+                uldl_configuration=settings.lte_uldl_configuration,
+                special_subframe=settings.lte_special_subframe,
+                rmc_version=settings.lte_rmc_version,
+            )
+            original_case = {
+                **template.settings.model_dump(),
+                "lte_transmission_mode": template.lte_transmission_mode,
+                "uldl_configuration": template.uldl_configuration,
+                "special_subframe": template.special_subframe,
+                "rmc_version": template.rmc_version,
+            }
+            ids["network_test_case_changes"] = {
+                k: {"original": v, "effective": effective_case[k]}
+                for k, v in original_case.items()
+                if effective_case[k] != v
+            }
     if settings and settings.source_execution_id:
         choices = sources(db, settings.source_execution_id)
         if not choices:
@@ -737,11 +790,62 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
             source = choices[0]
             ids["network_source"] = source.model_dump(mode="json")
             mac = source._mac
-            if (mac is None or mac.profile.duplex != "tdd" or source.duplex_mode != "tdd"
+            has_direct_mac_override = any(
+                getattr(settings, field) is not None
+                for field in (
+                    "lte_transmission_mode",
+                    "lte_uldl_configuration",
+                    "lte_special_subframe",
+                    "lte_rmc_version",
+                )
+            )
+            if has_direct_mac_override:
+                from app.hal.cmw500_command_profile import (
+                    CMW500_LTE_BANDWIDTH_TOKEN_BY_MHZ,
+                    CMW500_LTE_FULL_RB_RMC_BY_BANDWIDTH,
+                )
+                base_profile = mac.profile if mac is not None else None
+                bw_token = CMW500_LTE_BANDWIDTH_TOKEN_BY_MHZ.get(network.bandwidth_mhz)
+                rmc_plan = CMW500_LTE_FULL_RB_RMC_BY_BANDWIDTH.get(bw_token or "")
+                rmc_required = bool(rmc_plan and rmc_plan.tdd_dl_version_required)
+                frozen, missing_blockers, invalid_reasons = build_diagnostic_lte_mac_profile(
+                    bandwidth_mhz=network.bandwidth_mhz,
+                    duplex_mode=network.duplex_mode,
+                    transmission_mode=(
+                        settings.lte_transmission_mode
+                        if settings.lte_transmission_mode is not None
+                        else getattr(base_profile, "transmission_mode", None)
+                    ),
+                    uldl_configuration=(
+                        settings.lte_uldl_configuration
+                        if settings.lte_uldl_configuration is not None
+                        else getattr(base_profile, "uldl_configuration", None)
+                    ),
+                    special_subframe=(
+                        settings.lte_special_subframe
+                        if settings.lte_special_subframe is not None
+                        else getattr(base_profile, "special_subframe", None)
+                    ),
+                    rmc_version=(
+                        settings.lte_rmc_version
+                        if settings.lte_rmc_version is not None
+                        else (getattr(base_profile, "rmc_version", None) if rmc_required else None)
+                    ),
+                    window_subframes=(
+                        settings.lte_window_subframes
+                        if settings.lte_window_subframes is not None
+                        else (base_profile.statistical_window.count if base_profile is not None else None)
+                    ),
+                )
+                execution_blockers.extend(missing_blockers)
+                reasons.extend(invalid_reasons)
+                if frozen is not None:
+                    ids["diagnostic_mac_profile"] = frozen.model_dump(mode="json")
+            elif (mac is None or mac.profile.duplex != "tdd" or source.duplex_mode != "tdd"
                     or network.duplex_mode != "TDD" or source.mimo_layers != 2
                     or source.lte_transmission_mode != mac.profile.transmission_mode
                     or source.settings.bandwidth_mhz != network.bandwidth_mhz):
-                reasons.append("来源执行的 LTE 双工、传输模式、两层、带宽或上下行帧结构无法与本次 B41 核对，请更换来源或修改网络。")
+                reasons.append("来源执行的 LTE 双工、传输模式、两层、带宽或上下行帧结构无法与本次 B41 核对，请更换来源或直接填写本次帧结构参数。")
             else:
                 from app.hal.base_station_mac_profile import FrozenMacTestProfile
                 profile = mac.profile
@@ -754,6 +858,20 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                              lte_window_subframes=settings.lte_window_subframes)
             ids["network_source_changes"] = {k: {"original": v, "effective": effective[k]}
                 for k, v in source.settings.model_dump().items() if effective[k] != v}
+    elif selection.diagnostic is not None:
+        frozen, missing_blockers, invalid_reasons = build_diagnostic_lte_mac_profile(
+            bandwidth_mhz=network.bandwidth_mhz,
+            duplex_mode=network.duplex_mode,
+            transmission_mode=settings.lte_transmission_mode if settings else None,
+            uldl_configuration=settings.lte_uldl_configuration if settings else None,
+            special_subframe=settings.lte_special_subframe if settings else None,
+            rmc_version=settings.lte_rmc_version if settings else None,
+            window_subframes=settings.lte_window_subframes if settings else None,
+        )
+        execution_blockers.extend(missing_blockers)
+        reasons.extend(invalid_reasons)
+        if frozen is not None:
+            ids["diagnostic_mac_profile"] = frozen.model_dump(mode="json")
     if selection.direction != "downlink":
         reasons.append("当前只支持下行传导。")
     if not lab or not lab.is_active:
@@ -952,7 +1070,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None):
                 binding["project_working_point"] = working_point
                 reasons.extend(errors)
                 if not settings or settings.lte_rs_epre_dbm is None or settings.lte_window_subframes is None:
-                    reasons.append("请带入本次参考信号功率和每个测量窗口的子帧数。")
+                    reasons.append("请填写本次参考信号功率（RS-EPRE）和每个测量窗口的子帧数。")
             if bound.execution_mode == "real":
                 if not current:
                     reasons.append("尚无法确定本实验室当前的传导拓扑，请先在实验室的射频拓扑中保存现用接线。")
@@ -1090,6 +1208,8 @@ class ConductedBinding(BaseModel):
 
 class ConductedPreparation(Selection):
     diagnostic_mac_profile: dict | None = None
+    network_test_case: CmwTestCaseTemplate | None = None
+    network_test_case_changes: dict | None = None
     network_source: CmwNetworkSource | None = None
     network_source_changes: dict | None = None
     wiring_revision: str | None = None
