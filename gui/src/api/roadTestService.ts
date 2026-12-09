@@ -14,6 +14,7 @@ import type {
   CmwLteNetworkSource,
   CmwLteTestCaseTemplate,
   RunnerObservation,
+  TwinInput,
   TwinTimeline,
   RoadTestScenario,
   ScenarioSummary,
@@ -89,7 +90,7 @@ export async function fetchExecutionDetail(executionId: string): Promise<TestExe
 }
 
 export async function prepareTwin(id:string, config:Record<string,unknown>) {
-  return (await apiClient.post<{scenario_sha256:string; working_point_note?:string}>(`${BASE_URL}/scenarios/${encodeURIComponent(id)}/digital-twin/prepare`,config)).data
+  return (await apiClient.post<TwinInput>(`${BASE_URL}/scenarios/${encodeURIComponent(id)}/digital-twin/prepare`,config)).data
 }
 
 export async function createExecution(data: {

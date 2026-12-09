@@ -382,12 +382,32 @@ class TrajectoryPoint(BaseModel):
 
 class TwinPoint(BaseModel):
     source_frame_time_s: float
+    speed_kmh: Optional[float] = None
     dl_throughput_mbps: float
     provenance: Literal["simulated"]
 
 
+class TwinScheduledEvent(BaseModel):
+    index: int
+    event_type: Optional[str] = None
+    trigger_time_s: float
+    description: Optional[str] = None
+    origin: str
+    origin_label: Optional[str] = None
+    execution_scope: Literal["rt_embedded_propagation", "executed_traffic", "annotation_only"]
+    within_route: bool = True
+    segment_id: Optional[str] = None
+    participant_ids: List[str] = Field(default_factory=list)
+    handling_note: str
+    status: Literal["triggered", "pending", "out_of_route"]
+
+
 class TwinTimeline(BaseModel):
     points: List[TwinPoint]
+    events: List[TwinScheduledEvent] = Field(default_factory=list)
+    playback_basis: Optional[Literal["timed_demo", "source_spatiotemporal"]] = None
+    playback_basis_label: Optional[str] = None
+    trajectory_summary: Optional[Dict[str, Any]] = None
     provenance: Literal["simulated"]
     formal_kpi: Literal[False]
 

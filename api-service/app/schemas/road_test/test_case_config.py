@@ -23,7 +23,9 @@ from .scenario import (
     KPIDefinition,
     NetworkConfig,
     RFImpairmentEvent,
+    RoadParticipant,
     Route,
+    RouteSegment,
     ScenarioCategory,
     StepConfiguration,
     TrafficBurstEvent,
@@ -57,6 +59,8 @@ class VirtualRoadTestConfig(BaseModel):
     events: List[
         Union[HandoverEvent, BeamSwitchEvent, RFImpairmentEvent, TrafficBurstEvent]
     ] = Field(default_factory=list)
+    segments: List[RouteSegment] = Field(default_factory=list)
+    participants: List[RoadParticipant] = Field(default_factory=list)
     kpi_definitions: List[KPIDefinition]
 
     # Optional pre-configured test step parameters
