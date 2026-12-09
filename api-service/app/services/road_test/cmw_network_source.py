@@ -226,7 +226,7 @@ def build_diagnostic_lte_mac_profile(
     """
     missing: list[str] = []
     invalid: list[str] = []
-    if str(duplex_mode or "").upper() != "TDD":
+    if str(duplex_mode or "").strip().upper() != "TDD":
         invalid.append("LTE B41 传导诊断要求时分双工（TDD）模式，请核对频段与双工方式。")
         return None, missing, invalid
     bandwidth_token = CMW500_LTE_BANDWIDTH_TOKEN_BY_MHZ.get(bandwidth_mhz)

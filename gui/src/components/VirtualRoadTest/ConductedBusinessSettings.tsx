@@ -41,8 +41,11 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
               lte_uldl_configuration: null,
               lte_special_subframe: null,
               lte_rmc_version: null,
-              ...(settings.traffic?.type === 'cmw_dl_throughput' && preset?.traffic
-                ? { traffic: { ...preset.traffic }, kpi_definitions: preset.kpi_definitions }
+              ...(settings.traffic?.type === 'cmw_dl_throughput'
+                ? {
+                    traffic: preset?.traffic ? { ...preset.traffic } : { type: 'ftp', direction: 'DL' },
+                    kpi_definitions: preset?.kpi_definitions ?? [],
+                  }
                 : {}),
             })
           } else {
@@ -67,7 +70,7 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
                 traffic: { type: 'cmw_dl_throughput', direction: 'DL' },
                 kpi_definitions: [],
               })
-            } else if (preset?.traffic) {
+            } else {
               update({
                 ...settings,
                 source_test_case_id: null,
@@ -76,8 +79,8 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
                 lte_uldl_configuration: null,
                 lte_special_subframe: null,
                 lte_rmc_version: null,
-                traffic: { ...preset.traffic },
-                kpi_definitions: preset.kpi_definitions,
+                traffic: preset?.traffic ? { ...preset.traffic } : { type: 'ftp', direction: 'DL' },
+                kpi_definitions: preset?.kpi_definitions ?? [],
               })
             }
           }}
