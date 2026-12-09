@@ -21,7 +21,6 @@ import { IconSearch, IconPlus, IconAlertCircle, IconBooks } from '@tabler/icons-
 import { fetchScenarios } from '../../api/roadTestService'
 import type { ScenarioCategory } from '../../types/roadTest'
 import { TestChannelPicker, type Choice } from './TestChannelPicker'
-import { ProjectSceneLibrary } from './ProjectSceneLibrary'
 import ScenarioCard from './ScenarioCard'
 import { ScenarioEditorDialog } from './ScenarioEditorDialog'
 
@@ -94,9 +93,6 @@ export default function ScenarioLibrary({ onViewHistory,initialChoice }: Scenari
       <div ref={picker} role="region" aria-label="测试信道准备" tabIndex={-1}><Button onClick={() => setShowPicker(v=>!v)}>{showPicker?'收起信道选择':'选择测试信道'}</Button>
         {showPicker && <TestChannelPicker choice={choice} change={setChoice} onViewHistory={onViewHistory}/>}
       </div>
-      <ProjectSceneLibrary onPrepare={scene=>{
-        prepareChoice({scenarioId:choice.scenarioId,mode:scene.mode,id:(scene.source_kind || 'mpdb')+':'+scene.source_sha256+'/'+scene.version})
-      }}/>
       {/* 筛选栏 */}
       <Group>
         <TextInput
