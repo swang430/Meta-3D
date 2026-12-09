@@ -46,7 +46,7 @@ def build_calibration_traceability(application: object) -> dict:
         kind, source_id = entry.get('source_kind'), entry.get('source_id')
         matches = [source for source in sources if isinstance(source, Mapping)
                    and source.get('source_kind') == kind and source.get('source_id') == source_id]
-        associated = (valid and kind in ('confirmed_route', 'legacy_certificate')
+        associated = (valid and kind in ('confirmed_route', 'emquest_output_import', 'legacy_certificate')
                       and len(matches) == 1 and isinstance(matches[0].get('snapshot'), Mapping))
         if associated:
             route = deepcopy(dict(entry))

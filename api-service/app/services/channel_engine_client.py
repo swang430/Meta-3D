@@ -572,7 +572,7 @@ class ChannelEngineClient:
             for row,port_id in zip(rows,ports):
                 if row['source_kind']=='unavailable' or row['measurement_provenance']!='real':
                     continue
-                new=row['source_kind']=='confirmed_route'
+                new=row['source_kind'] in ('confirmed_route','emquest_output_import')
                 entries.append(dict(port_id=port_id,
                     cable_loss_db=row['value_db'],probe_gain_dbi=0.0 if new else float(chamber.probe_gain_dbi),
                     cable_phase_deg=0.0,method=row['method'],reference_plane=row['reference_plane'],

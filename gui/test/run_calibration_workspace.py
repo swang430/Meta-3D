@@ -11,6 +11,7 @@ from uuid import uuid4
 from playwright.sync_api import sync_playwright, expect
 from vna_sweep_workflow import verify_sweeps, verify_direct_capture
 from calibration_replacement_workflow import seed_replacement_graph, verify_replacement
+from emquest_import_workflow import verify_emquest_import
 from run_vrt_cdl import API, GUI, local_service
 
 
@@ -86,6 +87,7 @@ def main():
                 verify_sweeps(page, directory / "browser.sqlite")
                 verify_replacement(page)
                 verify_direct_capture(page)
+                verify_emquest_import(page, url)
             except Exception:
                 print(page.locator("body").inner_text()[-8000:])
                 raise

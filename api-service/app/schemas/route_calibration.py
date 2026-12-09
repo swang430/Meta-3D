@@ -12,7 +12,7 @@ class RouteAvailabilityRow(BaseModel):
     ce_port: str
     probe_id: int
     polarization: str
-    source_kind: Literal['confirmed_route', 'legacy_certificate', 'unavailable']
+    source_kind: Literal['confirmed_route', 'emquest_output_import', 'legacy_certificate', 'unavailable']
     source_id: UUID | None
     value_db: float | None = Field(allow_inf_nan=False)
     measurement_provenance: Literal['real', 'unknown']

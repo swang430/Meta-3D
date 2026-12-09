@@ -36,6 +36,37 @@ def report_calibration_revocation_impact(db, report):
             if route.get('application_state') != 'applied':
                 # 未应用的候选不构成报告使用了该测量的事实。
                 continue
+            if route.get('source_kind') == 'emquest_output_import':
+                snapshot = route.get('source_snapshot')
+                try:
+                    from app.models.emquest_calibration import EmquestRouteRevocation
+                    source_id = UUID(str(route['source_id']))
+                    if UUID(str(snapshot['id'])) != source_id:
+                        raise ValueError('EMQuest 来源快照身份不一致')
+                    lab_id = UUID(str(snapshot['selection_snapshot']['lab_profile_id']))
+                    if str(lab_id) != application['route_compensation']['lab_profile_id']:
+                        raise ValueError('EMQuest 来源快照实验室不一致')
+                except (KeyError, TypeError, ValueError):
+                    unknown = True
+                    continue
+                event = db.query(EmquestRouteRevocation).filter_by(
+                    lab_profile_id=lab_id, adoption_id=source_id).one_or_none()
+                checked_source_count += 1
+                if event is not None:
+                    rec = event.record
+                    items.append(ReportRevokedCalibrationSource(
+                        execution_id=ident, chain_id=route['chain_id'], source_id=source_id,
+                        revocation=RouteRevocationRecord(
+                            id=UUID(str(rec['id'])),
+                            lab_profile_id=UUID(str(rec['lab_profile_id'])),
+                            application_id=UUID(str(rec['adoption_id'])),
+                            acquisition_run_id=UUID(str(rec['review_id'])),
+                            reason=rec['reason'],
+                            revoked_at=rec['revoked_at'],
+                            revoked_by=rec.get('revoked_by'),
+                        ),
+                    ))
+                continue
             if route.get('source_kind') != 'confirmed_route':
                 unknown = True  # #556撤销制度未覆盖既有证书，不宣称全部检查完毕。
                 continue

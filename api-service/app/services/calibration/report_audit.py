@@ -26,6 +26,43 @@ def _source(db,route,lab_id):
         availability='unsupported',reason='旧源或缺损来源仅保留原快照，不查相似记录替代。',
         acquisition_run_id=None,frozen_source_snapshot=copy.deepcopy(snapshot),recorded_evidence=None,
         retrieved_sha256=None,checked_exchange_indices=[])
+    if route.get('source_kind')=='emquest_output_import' and isinstance(snapshot,dict):
+        result.availability='unavailable'
+        result.reason='原 EMQuest 导入文件缺失、摘要或版本关联冲突；未附入原始导入元数据。'
+        try:
+            from app.models.emquest_calibration import EmquestOutputImport
+            from app.schemas.emquest_calibration import EmquestAdoptionRecord
+            source=EmquestAdoptionRecord.model_validate(snapshot)
+            if str(source.id)!=route.get('source_id') or str(source.selection_snapshot.lab_profile_id)!=lab_id:
+                return result
+            imp=db.query(EmquestOutputImport).filter_by(id=source.import_id,lab_id=source.selection_snapshot.lab_profile_id).one_or_none()
+            if imp is None or not isinstance(imp.raw,(bytes,bytearray)):
+                return result
+            actual_sha=hashlib.sha256(bytes(imp.raw)).hexdigest()
+            if actual_sha!=source.import_sha256 or imp.sha256!=source.import_sha256:
+                return result
+            original={
+                'source_origin':'emquest_output_import',
+                'import_id':str(imp.id),
+                'filename':imp.filename,
+                'sha256':actual_sha,
+                'review_id':str(source.review_id),
+                'review_version':source.review_version,
+                'file_port':source.file_port,
+                'frequency_mhz':source.frequency_mhz,
+                'external_gain_db':source.external_gain_db,
+                'net_loss_db':source.net_loss_db,
+                'measured_at':source.measured_at.isoformat(),
+                'metadata':copy.deepcopy(imp.metadata_json),
+            }
+            result.recorded_evidence=original
+            result.retrieved_sha256=actual_sha
+            result.checked_exchange_indices=[]
+            result.availability='available'
+            result.reason='当前取得保存的 EMQuest 导入原件摘要与核对版本且身份一致；不代表历史未改动或计量认证资格。'
+        except (ValidationError,ValueError,TypeError,KeyError,AttributeError):
+            return result
+        return result
     if route.get('source_kind')!='confirmed_route' or not isinstance(snapshot,dict):
         return result
     result.availability='unavailable'

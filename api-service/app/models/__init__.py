@@ -2,6 +2,13 @@
 from app.models.vrt_port_calibration import VrtPortCalibration
 from app.models.diagnostic_run import DiagnosticRun  # 新采用记录的采集外键目标也须注册。
 from app.models.vna_sweep import VnaSweep
+from app.models.emquest_calibration import (
+    EmquestOutputImport,
+    EmquestRouteReview,
+    EmquestRouteAdoption,
+    EmquestRouteSelection,
+    EmquestRouteRevocation,
+)
 from app.models.route_calibration import RouteCalibrationApplication, RouteCalibrationSelection, RouteCalibrationRevocation
 from app.models.calibration import (
     SystemTRPCalibration,

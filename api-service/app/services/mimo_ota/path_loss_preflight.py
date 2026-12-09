@@ -143,7 +143,7 @@ def evaluate_path_loss_preflight(
     application=build_frozen_path_loss_application(frozen,gate_mode=gate_mode,applied=usable,reason=reason)
     # 单份拒绝旧候选/旧缺失原因仍沿v1表达；从冻结读取，不借此给未知链赋值。
     if reason!='route_identity_mismatch' and frozen.get('version')==1 and not any(
-        row['source_kind']=='confirmed_route' for row in frozen['route_entries']):
+        row['source_kind'] in ('confirmed_route','emquest_output_import') for row in frozen['route_entries']):
         if selected is not None and selected.use_mock is not False:
             application=build_path_loss_application(selected_certificate=selected,applied_certificate=None,
                 selection_reason='selected',gate_mode='strict' if gate_mode=='mock_not_applicable' else gate_mode)

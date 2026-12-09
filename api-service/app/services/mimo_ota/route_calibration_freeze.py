@@ -15,7 +15,11 @@ from app.services.calibration.route_calibration import list_route_selections
 from app.services.path_loss_calibration_service import ProbePathLossCalibrationService
 
 FREEZE_KEY='route_calibration_freeze'
-_PLANES={'confirmed_route':'ce_output_to_reference_antenna_output','legacy_certificate':'legacy_total_insertion_loss'}
+_PLANES={
+    'confirmed_route':'ce_output_to_reference_antenna_output',
+    'emquest_output_import':'ce_output_to_reference_antenna_output',
+    'legacy_certificate':'legacy_total_insertion_loss',
+}
 
 
 def _plain(value):
@@ -94,6 +98,9 @@ def resolve_effective_route_compensation(db,lab_id,mode,frequency_mhz,*,lock_sou
             snapshot={column.name:_plain(getattr(saved,column.name)) for column in saved.__table__.columns})
     route_entries=[]
     from app.services.calibration.route_revocation import lock_acquisition_runs, revoked_run_ids
+    from app.models.emquest_calibration import EmquestRouteAdoption, EmquestRouteSelection
+    from app.schemas.emquest_calibration import EmquestAdoptionRecord
+    from app.services.calibration.emquest_calibration import lock_emquest_adoptions, revoked_emquest_adoption_ids
     # 正式冻结先锁采集再读撤销事实；只读预览不加锁，不能替代执行的重新核对。
     selected_pointers = db.query(RouteCalibrationSelection).filter_by(lab_profile_id=lab.id,
         operating_mode=mode, frequency_mhz=frequency_mhz).all()
@@ -102,6 +109,11 @@ def resolve_effective_route_compensation(db,lab_id,mode,frequency_mhz,*,lock_sou
             RouteCalibrationApplication.id.in_([pointer.application_id for pointer in selected_pointers])).all()
         lock_acquisition_runs(db, [row[0] for row in selected_runs])
     revoked = revoked_run_ids(db, lab.id)
+    emquest_pointers = db.query(EmquestRouteSelection).filter_by(lab_profile_id=lab.id,
+        operating_mode=mode, frequency_mhz=frequency_mhz).all()
+    if lock_sources:
+        lock_emquest_adoptions(db, [pointer.adoption_id for pointer in emquest_pointers])
+    emquest_revoked = revoked_emquest_adoption_ids(db, lab.id)
     now=datetime.now(timezone.utc)
     # 完整路径的CE端点是身份权威；旧终端绑定可能把中间衰减器标签当端口，甚至丢链。
     chains={chain.chain_id:chain for chain in resolution.chains}
@@ -158,7 +170,52 @@ def resolve_effective_route_compensation(db,lab_id,mode,frequency_mhz,*,lock_sou
                 source_id=str(record.id),snapshot=record.model_dump(mode='json'))
         elif len(candidates)>1:
             warnings.append(f'{chain.chain_id}: 多个参考身份仍在选用期，不猜测采用哪一个')
-        for certificate in old_candidates if entry['source_kind']=='unavailable' else []:
+            entry['reason'] = 'ambiguous_reference_identity'
+        # 若现场复测未覆盖该链且无多参考身份冲突，检查经审核采用的 EMQuest 历史输出外部增益
+        if entry['source_kind']=='unavailable' and entry['reason']!='ambiguous_reference_identity' and route is not None:
+            emq_candidates=[]
+            emq_chain_pointers = [pointer for pointer in emquest_pointers
+                                  if pointer.topology_id == route.topology_id and pointer.chain_id == chain.chain_id]
+            for pointer in emq_chain_pointers:
+                saved = db.get(EmquestRouteAdoption, pointer.adoption_id)
+                if saved is None or saved.lab_profile_id != lab.id:
+                    continue
+                if saved.id in emquest_revoked:
+                    entry['reason'] = 'emquest_adoption_revoked'
+                    continue
+                record = EmquestAdoptionRecord.model_validate(saved.record)
+                if replacements:
+                    conflict = replacement_conflict(replacements, route.topology_id, mode, chain.chain_id,
+                                                    route.route_digest, record.measured_at)
+                    if conflict:
+                        warnings.append(describe_conflict(chain.chain_id, conflict))
+                        entry['reason'] = conflict[0]
+                        continue
+                coverage = record.coverage_snapshot
+                comp_loc = record.compensation_location_snapshot
+                if (record.selection_snapshot.route_digest != route.route_digest or
+                    record.frequency_mhz != frequency_mhz or coverage.get('frequency_mhz') != frequency_mhz or
+                    coverage.get('polarization') != chain.polarization or
+                    coverage.get('reference_identity_digest') != pointer.reference_identity_digest or
+                    record.adoption_evidence_snapshot.get('measurement_provenance') != 'real' or
+                    comp_loc.get('location') != 'channel_engine_only' or
+                    comp_loc.get('duplicate_compensation_checked') is not True):
+                    continue
+                until = datetime.fromisoformat(str(coverage['adoption_valid_until']).replace('Z', '+00:00'))
+                if until.tzinfo is not None and until > now:
+                    emq_candidates.append(record)
+            if len(emq_candidates) == 1:
+                record = emq_candidates[0]
+                entry.update(source_kind='emquest_output_import', source_id=str(record.id), method=record.method,
+                    reference_plane=_PLANES['emquest_output_import'], value_db=record.net_loss_db,
+                    measurement_provenance='real', reason='selected')
+                source_records[('emquest_output_import', str(record.id))] = dict(
+                    source_kind='emquest_output_import', source_id=str(record.id),
+                    snapshot=record.model_dump(mode='json'))
+            elif len(emq_candidates) > 1:
+                warnings.append(f'{chain.chain_id}: 多个 EMQuest 导入参考身份仍在选用期，不猜测采用哪一个')
+                entry['reason'] = 'ambiguous_reference_identity'
+        for certificate in old_candidates if entry['source_kind']=='unavailable' and entry['reason']!='ambiguous_reference_identity' else []:
             data=(certificate.path_loss_db_by_rf_chain or {}).get(chain.chain_id)
             if (isinstance(data,dict) and data.get('probe_id')==chain.probe_id and
                 data.get('polarization')==chain.polarization and data.get('ce_port')==chain.ce_port and
@@ -220,6 +277,20 @@ def _validate(frozen,execution_id):
                 record.selection_snapshot.route_digest!=entry['route_digest'] or record.frequency_mhz!=frozen['frequency_mhz'] or
                 record.adoption_evidence_snapshot.get('measurement_provenance')!='real'):
                 raise ValueError('确认来源与冻结链不一致')
+        elif kind=='emquest_output_import':
+            from app.schemas.emquest_calibration import EmquestAdoptionRecord
+            record=EmquestAdoptionRecord.model_validate(source)
+            route=record.selection_snapshot
+            comp_loc=record.compensation_location_snapshot
+            if (record.net_loss_db!=entry['value_db'] or route.chain_id!=entry['chain_id'] or
+                any(getattr(route,key)!=entry[key] for key in ('probe_id','polarization','ce_port')) or
+                _execution_route(route)!=entry['execution_route_identity'] or
+                route.route_digest!=entry['route_digest'] or record.frequency_mhz!=frozen['frequency_mhz'] or
+                record.adoption_evidence_snapshot.get('measurement_provenance')!='real' or
+                comp_loc.get('location')!='channel_engine_only' or
+                comp_loc.get('duplicate_compensation_checked') is not True or
+                not record.import_sha256):
+                raise ValueError('EMQuest 导入采用来源与冻结链不一致')
         elif kind=='legacy_certificate':
             data=(source.get('path_loss_db_by_rf_chain') or {}).get(entry['chain_id'],{})
             if (source.get('use_mock') is not False or data.get('total_insertion_loss_db')!=entry['value_db'] or
@@ -248,6 +319,8 @@ def frozen_route_identity_error(db,frozen,*,resolved_topology=None):
             if kind == 'confirmed_route':
                 run = db.get(DiagnosticRun, UUID(source['acquisition_run_id']))
                 measured = run.run_at if run else None
+            elif kind == 'emquest_output_import':
+                measured = datetime.fromisoformat(str(source['measured_at']).replace('Z', '+00:00')) if source.get('measured_at') else None
             else:
                 measured = datetime.fromisoformat(source['calibrated_at']) if source.get('calibrated_at') else None
             conflict = replacement_conflict(events, frozen['topology_id'], frozen['operating_mode'],
