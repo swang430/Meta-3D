@@ -80,9 +80,9 @@ export function CdlChamberSetup({snapshot, selectCalibration}:{
             <NumberInput label="输出端口" name="port" defaultValue={probe?.channel_port??''} min={1} allowDecimal={false} required/>
             <Select label="极化" name="pol" defaultValue={probe?.polarization} data={['V','H']} required/>
             <NumberInput label="环编号" name="ring" defaultValue={probe?.ring} min={1} max={5} allowDecimal={false} required/>
-            <NumberInput label="方位角（度）" name="azimuth" defaultValue={probe?.position.azimuth} min={0} max={359.999999} required/>
-            <NumberInput label="仰角（度）" name="elevation" defaultValue={probe?.position.elevation} min={-90} max={90} required/>
-            <NumberInput label="半径（米）" name="radius" defaultValue={probe?.position.radius} min={0.000001} required/>
+            <NumberInput label="方位角（度）" name="azimuth" defaultValue={probe?.position?.azimuth} min={0} max={359.999999} required/>
+            <NumberInput label="仰角（度）" name="elevation" defaultValue={probe?.position?.elevation} min={-90} max={90} required/>
+            <NumberInput label="半径（米）" name="radius" defaultValue={probe?.position?.radius} min={0.000001} required/>
             <Button type="submit" loading={saveWire.isPending}>保存并启用此暗室接线</Button></Group>
         </form>}
         {fetchedProbes.error && <Alert color="red">{errorMessage(fetchedProbes.error as Error)}</Alert>}

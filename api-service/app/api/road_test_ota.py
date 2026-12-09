@@ -113,7 +113,7 @@ def _is_other_lab_or_chamber_calibration(db, lab, chamber, calibration_id: str) 
         for entry in registrations(other):
             if entry.get("kind") not in ("cdl_mock_calibration", "ota_manifest"):
                 continue
-            if other.id == lab.id and chamber is not None and entry.get("chamber_id") == str(chamber.id):
+            if lab is not None and other.id == lab.id and chamber is not None and entry.get("chamber_id") == str(chamber.id):
                 continue
             try:
                 key = cdl_chamber.mapping_key(entry.get("probe_mapping"))

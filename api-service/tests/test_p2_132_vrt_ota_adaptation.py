@@ -107,6 +107,20 @@ def test_ota_rejects_conducted_manifest_and_cross_lab_calibration(tmp_path):
         assert not prep_b["ready"]
         assert any("其他实验室" in r for r in prep_b["reasons"])
 
+        # 未选择实验室但传入其他实验室校准 ID 时不应崩溃
+        prep_no_lab = client.post(
+            ROOT + "/ota/prepare",
+            json={
+                "scenario_id": sel["scenario_id"],
+                "lab_profile_id": None,
+                "chamber_id": ch_b_id,
+                "asset_id": model_id,
+                "calibration_id": cal_id_from_a,
+            },
+        )
+        assert prep_no_lab.status_code == 200, prep_no_lab.text
+        assert not prep_no_lab.json()["ready"]
+
 
 def test_ota_in_page_probe_and_passband_correction_then_mock_archive(tmp_path):
     """原页核对通带、探头极化失配后修正复验，并完成模拟执行与归档。"""
