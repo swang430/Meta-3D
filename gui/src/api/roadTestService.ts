@@ -272,7 +272,11 @@ export async function fetchTwinComparison(id: string, conductedId: string) {
 
 
 export async function fetchOtaOptions() {
-  return (await apiClient.get<Record<'labs' | 'chambers' | 'assets', ResourceOption[]>>(`${BASE_URL}/ota/options`)).data
+  return (await apiClient.get<{
+    labs: (ResourceOption & { chamber_id?: string | null })[]
+    chambers: ResourceOption[]
+    assets: ResourceOption[]
+  }>(`${BASE_URL}/ota/options`)).data
 }
 
 export async function prepareOta(selection: OtaSelection) {

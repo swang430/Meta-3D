@@ -102,16 +102,23 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
       {fields.filter(([, , field]) => !lockChannel || field !== 'asset_id').map(([label, list, field]) => <Select key={field} label={label} value={id ? snapshot?.[field] || null : selection[field]}
         disabled={!!id || save.isPending || !!selection.device_configuration_key || (lockChannel && field === 'asset_id')} placeholder={'请选择' + label} clearable searchable
         data={(options.data?.[list] || []).map(x => ({ value: x.id, label: x.name }))}
-        onChange={value => { save.reset(); setSelection(previous => field === 'lab_profile_id'
-          ? { ...previous, lab_profile_id: value, calibration_id:null, chamber_id: null, asset_id: lockChannel ? previous.asset_id : null }
-          : field === 'chamber_id' ? { ...previous, chamber_id: value, calibration_id:null, asset_id: lockChannel ? previous.asset_id : null } : { ...previous, asset_id: value, calibration_id:null, channel_reference:null, standard_station_id: null }) }} />)}
+        onChange={value => { save.reset(); setSelection(previous => {
+          const resetAsset = lockChannel ? {} : { asset_id: null, channel_reference: null, standard_station_id: null }
+          if (field === 'lab_profile_id') {
+            const boundChamber = options.data?.labs.find(item => item.id === value)?.chamber_id ?? null
+            return { ...previous, lab_profile_id: value, calibration_id: null, chamber_id: boundChamber, ...resetAsset }
+          }
+          return field === 'chamber_id'
+            ? { ...previous, chamber_id: value, calibration_id: null, ...resetAsset }
+            : { ...previous, asset_id: value, calibration_id: null, channel_reference: null, standard_station_id: null }
+        }) }} />)}
       {!id && snapshot?.asset?.kind === 'standard_cdl' && <Select label="标准 CDL 发射基站"
         value={selection.standard_station_id ?? snapshot.asset.station_id ?? null}
         data={(snapshot.scenario_snapshot.base_stations ?? []).map(bs => ({value:bs.bs_id,label:bs.name+' · '+bs.antenna_config}))}
         onChange={value=>setSelection(previous=>({...previous,standard_station_id:value}))}/>}
       {!id && <NumberInput label="本次测试区目标场强（V/m，仅记录）" min={0} value={selection.target_field_v_m ?? ''}
         onChange={v=>setSelection(prev=>({...prev,target_field_v_m:typeof v==='number'?v:null}))}/>}
-      {!id && snapshot?.asset?.kind === 'standard_cdl' && !preview.isPlaceholderData && !preview.isError &&
+      {!id && snapshot?.chamber_id && !preview.isPlaceholderData && !preview.isError &&
         <CdlChamberSetup key={[selection.lab_profile_id,selection.chamber_id,selection.asset_id].join('/')} snapshot={snapshot}
           selectCalibration={calibration_id=>setSelection(previous=>({...previous,calibration_id}))} />}
       {snapshot && <OtaSetup snapshot={snapshot} />}

@@ -243,7 +243,7 @@ def test_run_frequency_overrides_legacy_frequency_for_calibration_and_report(cli
     from app.models.lab_profile import LabProfile
 
     selection, registration, lab_id = setup_ota(client, tmp_path, frequency_mhz=3600)
-    registration["calibration"].update(frequency_min_mhz=3490, frequency_max_mhz=3510)
+    registration["calibration"].update(frequency_min_mhz=3480, frequency_max_mhz=3520)
     with _TestingSessionLocal() as db:
         db.get(LabProfile, lab_id).extra_metadata = {"vrt_ota": [registration]}
         db.commit()

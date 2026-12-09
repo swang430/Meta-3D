@@ -1290,7 +1290,15 @@ export interface OtaSelection {
   asset_id: string | null
 }
 
+export interface OtaAdaptationCheck {
+  key: 'working_point' | 'ota_asset' | 'probe_mapping' | 'calibration'
+  label: string
+  status: 'passed' | 'pending' | 'blocked'
+  detail: string
+}
+
 export interface OtaPreparation extends OtaSelection {
+  adaptation_checks?: OtaAdaptationCheck[]
   calibration_options?: {id:string; name:string; reasons:string[]}[]
   chamber_probes?: {id:string; probe_number:number; polarization:string; ring:number; channel_port:number|null
     position:{azimuth?:number; elevation?:number; radius?:number}; is_active:boolean}[]

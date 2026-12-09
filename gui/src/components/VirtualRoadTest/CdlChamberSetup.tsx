@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Alert, Button, Group, NumberInput, Select, Stack, Text, TextInput } from '@mantine/core'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import api from '../../api/client'
 import type { OtaPreparation } from '../../types/roadTest'
@@ -19,7 +19,17 @@ export function CdlChamberSetup({snapshot, selectCalibration}:{
   const [probeId,setProbeId] = useState<string|null>(null)
   const [edit,setEdit] = useState(false)
   const chamberId = snapshot.chamber_id
-  const probes = snapshot.chamber_probes ?? []
+  const fetchedProbes = useQuery({
+    queryKey: ['ota-chamber-probes', chamberId],
+    queryFn: async () => {
+      const res = await api.get<{ probes?: NonNullable<OtaPreparation['chamber_probes']> }>('/probes', {
+        params: { chamber_id: chamberId },
+      })
+      return res.data.probes ?? []
+    },
+    enabled: edit && !!chamberId && !snapshot.chamber_probes?.length,
+  })
+  const probes = snapshot.chamber_probes?.length ? snapshot.chamber_probes : (fetchedProbes.data ?? [])
   const probe = probes.find(p=>p.id===probeId)
   const saveWire = useMutation({
     mutationFn:async(data:FormData)=>{
@@ -31,7 +41,10 @@ export function CdlChamberSetup({snapshot, selectCalibration}:{
       } else await api.post('/probes',{...payload,probe_number:Number(data.get('number')),chamber_config_id:chamberId})
     },
     onSuccess:async()=>{
-      await cache.invalidateQueries({queryKey:['vrt-ota-prepare']})
+      await Promise.all([
+        cache.invalidateQueries({queryKey:['vrt-ota-prepare']}),
+        cache.invalidateQueries({queryKey:['ota-chamber-probes', chamberId]}),
+      ])
     }
   })
   const register = useMutation({
@@ -72,6 +85,7 @@ export function CdlChamberSetup({snapshot, selectCalibration}:{
             <NumberInput label="半径（米）" name="radius" defaultValue={probe?.position.radius} min={0.000001} required/>
             <Button type="submit" loading={saveWire.isPending}>保存并启用此暗室接线</Button></Group>
         </form>}
+        {fetchedProbes.error && <Alert color="red">{errorMessage(fetchedProbes.error as Error)}</Alert>}
         {saveWire.error && <Alert color="red">{errorMessage(saveWire.error)}</Alert>}
         {saveWire.isSuccess && <Text>接线已保存。</Text>}
       </Stack>}
