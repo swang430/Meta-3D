@@ -109,7 +109,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       }}/>}
       <Text fw={600}>本次网络、终端和业务</Text>
       {!id && <CmwLteNetworkImport settings={selection.test_settings}
-        onApply={test_settings=>setSelection(prev=>({...prev,test_settings,diagnostic:null}))}/>}
+        onApply={test_settings=>setSelection(prev=>({...prev,test_settings}))}/>}
       {!id && (selection.test_settings || snapshot?.scenario_snapshot?.traffic) && <ConductedBusinessSettings settings={selection.test_settings} frequency={snapshot?.operating_frequency_mhz}
         preset={snapshot?.scenario_snapshot} onChange={test_settings=>setSelection(prev=>({...prev,test_settings}))} mockOnly={snapshot?.asset?.mock_only === true}/>}
       <Text fw={600}>本次实验室、信道工程和射频拓扑</Text>

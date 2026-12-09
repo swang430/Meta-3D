@@ -252,6 +252,9 @@ def _preparation_matches(fresh, saved):
         if previous_mhz != fresh["operating_frequency_mhz"]:
             return False
         fresh = {k: v for k, v in fresh.items() if k != "operating_frequency_mhz"}
+    # 测试用例参考信息仅作展示追溯，外部模板被编辑或删除不得阻断已冻结的传导执行。
+    fresh = {k: v for k, v in fresh.items() if k not in ("network_test_case", "network_test_case_changes")}
+    saved = {k: v for k, v in saved.items() if k not in ("network_test_case", "network_test_case_changes")}
     return fresh == saved
 
 
@@ -261,7 +264,7 @@ def _mock_project_guard(db, snapshot, hal):
         return error
     db.expire_all()
     selection = Selection.model_validate({k: snapshot.get(k) for k in Selection.model_fields})
-    if not _preparation_matches(resolve(db, selection), snapshot):
+    if not _preparation_matches(resolve(db, selection, verify_saved=True), snapshot):
         return "实验室绑定、传导拓扑或原工程已改变，请重新准备。"
     return None
 
@@ -273,7 +276,7 @@ def _real_guard(db, snapshot, hal):
         return "实际加载的基站和信道仿真器与本次真实执行不符。"
     db.expire_all()
     selection = Selection.model_validate({k: snapshot.get(k) for k in Selection.model_fields})
-    if not _preparation_matches(resolve(db, selection), snapshot) or not _physical_setup_ready(snapshot):
+    if not _preparation_matches(resolve(db, selection, verify_saved=True), snapshot) or not _physical_setup_ready(snapshot):
         return "设备绑定、所选接线或执行准备依据已发生变化，请重新准备。"
     return None
 
@@ -615,6 +618,8 @@ async def control(db, row, action):
     except ValidationError as exc:
         raise HTTPException(409, "保存的准备记录不完整，请重新准备。") from exc
     kwargs = {}
+    if row.mode == "conducted":
+        kwargs["verify_saved"] = True
     if row.mode == "ota" and (saved.get("asset") or {}).get("kind") == "standard_cdl":
         kwargs["generation_id"] = saved["asset"].get("generation_id")
         if not kwargs["generation_id"]:
