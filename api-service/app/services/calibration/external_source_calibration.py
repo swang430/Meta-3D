@@ -302,6 +302,8 @@ def run_reference_measurement(
     _check_instrument_available(request.simulated_fault)
 
     payload = copy.deepcopy(row.session_payload or {})
+    # 重新开始参考测量时一并清空依赖旧参考值的下游通路结果，避免新旧轮次混显
+    payload["route_readings"] = {}
     now = _now()
     freqs = [float(f) for f in payload["frequencies_mhz"]]
     req_pwr = float(payload["requested_source_power_dbm"])

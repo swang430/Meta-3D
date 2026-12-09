@@ -160,6 +160,16 @@ def test_full_mock_workflow_positive_loss_and_negative_net_gain(db_session):
     )
     assert done_gain.route_readings["1842.5"].net_loss_db == pytest.approx(-5.5, abs=0.05)
 
+    # 4. 重做参考测量（无论成功还是取消）必须清空依赖旧参考值的下游通路结果
+    redo_cancel = run_reference_measurement(
+        db_session,
+        lab_id=lab.id,
+        session_id=session.id,
+        request=RunExternalSourceStepRequest(simulated_fault="cancel"),
+    )
+    assert redo_cancel.reference_readings == {}
+    assert redo_cancel.route_readings == {}
+
 
 def test_missing_endpoint_and_real_mode_rejected(db_session):
     lab_bad, topo_bad = _seed_lab(db_session, missing_pin=True)
