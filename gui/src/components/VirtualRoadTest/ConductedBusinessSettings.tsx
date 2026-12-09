@@ -41,7 +41,7 @@ export function ConductedBusinessSettings({settings, preset, frequency, onChange
               lte_uldl_configuration: null,
               lte_special_subframe: null,
               lte_rmc_version: null,
-              ...(settings.traffic.type === 'cmw_dl_throughput' && preset?.traffic
+              ...(settings.traffic?.type === 'cmw_dl_throughput' && preset?.traffic
                 ? { traffic: { ...preset.traffic }, kpi_definitions: preset.kpi_definitions }
                 : {}),
             })

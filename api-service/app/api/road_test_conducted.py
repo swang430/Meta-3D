@@ -758,30 +758,31 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
         else:
             template = case_matches[0]
             ids["network_test_case"] = template.model_dump(mode="json")
-            effective_case = dict(
-                expected_network=network.type,
-                band=network.band,
-                bandwidth_mhz=network.bandwidth_mhz,
-                center_frequency_mhz=frequency,
-                lte_rs_epre_dbm=settings.lte_rs_epre_dbm,
-                lte_window_subframes=settings.lte_window_subframes,
-                lte_transmission_mode=settings.lte_transmission_mode,
-                uldl_configuration=settings.lte_uldl_configuration,
-                special_subframe=settings.lte_special_subframe,
-                rmc_version=settings.lte_rmc_version,
-            )
-            original_case = {
-                **template.settings.model_dump(),
-                "lte_transmission_mode": template.lte_transmission_mode,
-                "uldl_configuration": template.uldl_configuration,
-                "special_subframe": template.special_subframe,
-                "rmc_version": template.rmc_version,
-            }
-            ids["network_test_case_changes"] = {
-                k: {"original": v, "effective": effective_case[k]}
-                for k, v in original_case.items()
-                if effective_case[k] != v
-            }
+            if network is not None:
+                effective_case = dict(
+                    expected_network=network.type,
+                    band=network.band,
+                    bandwidth_mhz=network.bandwidth_mhz,
+                    center_frequency_mhz=frequency,
+                    lte_rs_epre_dbm=settings.lte_rs_epre_dbm,
+                    lte_window_subframes=settings.lte_window_subframes,
+                    lte_transmission_mode=settings.lte_transmission_mode,
+                    uldl_configuration=settings.lte_uldl_configuration,
+                    special_subframe=settings.lte_special_subframe,
+                    rmc_version=settings.lte_rmc_version,
+                )
+                original_case = {
+                    **template.settings.model_dump(),
+                    "lte_transmission_mode": template.lte_transmission_mode,
+                    "uldl_configuration": template.uldl_configuration,
+                    "special_subframe": template.special_subframe,
+                    "rmc_version": template.rmc_version,
+                }
+                ids["network_test_case_changes"] = {
+                    k: {"original": v, "effective": effective_case[k]}
+                    for k, v in original_case.items()
+                    if effective_case[k] != v
+                }
     if settings and settings.source_execution_id:
         choices = sources(db, settings.source_execution_id)
         if not choices:
@@ -805,12 +806,12 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
                     CMW500_LTE_FULL_RB_RMC_BY_BANDWIDTH,
                 )
                 base_profile = mac.profile if mac is not None else None
-                bw_token = CMW500_LTE_BANDWIDTH_TOKEN_BY_MHZ.get(network.bandwidth_mhz)
-                rmc_plan = CMW500_LTE_FULL_RB_RMC_BY_BANDWIDTH.get(bw_token or "")
+                bw_token = CMW500_LTE_BANDWIDTH_TOKEN_BY_MHZ.get(network.bandwidth_mhz) if network is not None else None
+                rmc_plan = CMW500_LTE_FULL_RB_RMC_BY_BANDWIDTH.get(bw_token or "") if bw_token else None
                 rmc_required = bool(rmc_plan and rmc_plan.tdd_dl_version_required)
                 frozen, missing_blockers, invalid_reasons = build_diagnostic_lte_mac_profile(
-                    bandwidth_mhz=network.bandwidth_mhz,
-                    duplex_mode=network.duplex_mode,
+                    bandwidth_mhz=network.bandwidth_mhz if network is not None else None,
+                    duplex_mode=network.duplex_mode if network is not None else None,
                     transmission_mode=(
                         settings.lte_transmission_mode
                         if settings.lte_transmission_mode is not None
@@ -841,7 +842,7 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
                 reasons.extend(invalid_reasons)
                 if frozen is not None:
                     ids["diagnostic_mac_profile"] = frozen.model_dump(mode="json")
-            elif (mac is None or mac.profile.duplex != "tdd" or source.duplex_mode != "tdd"
+            elif (network is None or mac is None or mac.profile.duplex != "tdd" or source.duplex_mode != "tdd"
                     or network.duplex_mode != "TDD" or source.mimo_layers != 2
                     or source.lte_transmission_mode != mac.profile.transmission_mode
                     or source.settings.bandwidth_mhz != network.bandwidth_mhz):
@@ -853,15 +854,16 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
                     window = profile.statistical_window.model_copy(update={"count": settings.lte_window_subframes})
                     profile = profile.model_copy(update={"statistical_window": window})
                 ids["diagnostic_mac_profile"] = FrozenMacTestProfile.freeze(profile).model_dump(mode="json")
-            effective = dict(expected_network=network.type, band=network.band, bandwidth_mhz=network.bandwidth_mhz,
-                             center_frequency_mhz=frequency, lte_rs_epre_dbm=settings.lte_rs_epre_dbm,
-                             lte_window_subframes=settings.lte_window_subframes)
-            ids["network_source_changes"] = {k: {"original": v, "effective": effective[k]}
-                for k, v in source.settings.model_dump().items() if effective[k] != v}
+            if network is not None:
+                effective = dict(expected_network=network.type, band=network.band, bandwidth_mhz=network.bandwidth_mhz,
+                                 center_frequency_mhz=frequency, lte_rs_epre_dbm=settings.lte_rs_epre_dbm,
+                                 lte_window_subframes=settings.lte_window_subframes)
+                ids["network_source_changes"] = {k: {"original": v, "effective": effective[k]}
+                    for k, v in source.settings.model_dump().items() if effective[k] != v}
     elif selection.diagnostic is not None:
         frozen, missing_blockers, invalid_reasons = build_diagnostic_lte_mac_profile(
-            bandwidth_mhz=network.bandwidth_mhz,
-            duplex_mode=network.duplex_mode,
+            bandwidth_mhz=network.bandwidth_mhz if network is not None else None,
+            duplex_mode=network.duplex_mode if network is not None else None,
             transmission_mode=settings.lte_transmission_mode if settings else None,
             uldl_configuration=settings.lte_uldl_configuration if settings else None,
             special_subframe=settings.lte_special_subframe if settings else None,
