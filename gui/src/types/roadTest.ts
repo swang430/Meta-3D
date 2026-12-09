@@ -1145,16 +1145,83 @@ export interface RunnerObservation {
   device_playback_time_s: number | null
 }
 
+export type RoadDataOrigin =
+  | 'rt_measured'
+  | 'statistical_model'
+  | 'synthetic_demo'
+  | 'operator_authored'
+  | 'unverified'
+
+export type EventExecutionScope =
+  | 'rt_embedded_propagation'
+  | 'executed_traffic'
+  | 'annotation_only'
+
+export interface TwinTrajectorySummary {
+  trajectory_origin: RoadDataOrigin
+  trajectory_origin_label: string
+  waypoint_count: number
+  duration_s: number
+  min_speed_kmh: number | null
+  max_speed_kmh: number | null
+  variable_speed: boolean
+}
+
+export interface TwinRoadSegment {
+  segment_id: string
+  name: string
+  start_time_s: number
+  end_time_s: number
+  origin: RoadDataOrigin
+  origin_label?: string
+  description?: string | null
+}
+
+export interface TwinRoadParticipant {
+  participant_id: string
+  role: 'ego_vehicle' | 'interferer' | 'blocker' | 'base_station' | 'other'
+  name: string
+  origin: RoadDataOrigin
+  origin_label?: string
+  notes?: string | null
+}
+
+export interface TwinScheduledEvent {
+  index: number
+  event_type?: string | null
+  trigger_time_s: number
+  description?: string | null
+  origin: RoadDataOrigin
+  origin_label?: string
+  execution_scope: EventExecutionScope
+  within_route: boolean
+  segment_id?: string | null
+  participant_ids?: string[]
+  handling_note: string
+  status?: 'triggered' | 'pending' | 'out_of_route'
+}
+
 export interface TwinTimeline {
   provenance: string
   formal_kpi: boolean
-  points: { source_frame_time_s: number; dl_throughput_mbps: number; provenance: string }[]
+  playback_basis?: 'timed_demo' | 'source_spatiotemporal'
+  playback_basis_label?: string
+  trajectory_summary?: TwinTrajectorySummary
+  events?: TwinScheduledEvent[]
+  points: { source_frame_time_s: number; speed_kmh?: number | null; dl_throughput_mbps: number; provenance: string }[]
 }
 
 export interface TwinInput {
   acceleration_factor: number
   model_version: string
   model_parameters: { seed: number }
+  playback_basis?: 'timed_demo' | 'source_spatiotemporal'
+  playback_basis_label?: string
+  trajectory_summary?: TwinTrajectorySummary
+  segments?: TwinRoadSegment[]
+  participants?: TwinRoadParticipant[]
+  event_schedule?: TwinScheduledEvent[]
+  working_point_note?: string
   scenario_sha256: string
   scenario_snapshot: Record<string, unknown>
 }

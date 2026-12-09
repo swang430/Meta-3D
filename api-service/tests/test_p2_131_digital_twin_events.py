@@ -1,0 +1,247 @@
+"""P2-131：道路事件与数字孪生（区段/参与者/变速轨迹来源、三类事件语义、定时演示与确定性重放）。"""
+from copy import deepcopy
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from tests.test_road_test_executions import _TestingSessionLocal, _isolated_db
+
+
+def _variable_speed_scenario(client, *, trajectory_origin="synthetic_demo", events=None, segments=None, participants=None):
+    base = client.get("/api/v1/road-test/scenarios/highway-high-speed-001").json()
+    base["name"] = f"P2-131 变速道路场景 ({trajectory_origin})"
+    base["route"]["trajectory_origin"] = trajectory_origin
+    base["route"]["duration_s"] = 30.0
+    base["route"]["waypoints"] = [
+        {"time_s": 0.0, "position": {"lat": 39.9, "lon": 116.4, "alt": 0.0}, "velocity": {"speed_kmh": 60.0, "heading_deg": 90.0}},
+        {"time_s": 10.0, "position": {"lat": 39.9, "lon": 116.41, "alt": 0.0}, "velocity": {"speed_kmh": 120.0, "heading_deg": 90.0}},
+        {"time_s": 20.0, "position": {"lat": 39.9, "lon": 116.42, "alt": 0.0}, "velocity": {"speed_kmh": 80.0, "heading_deg": 90.0}},
+        {"time_s": 30.0, "position": {"lat": 39.9, "lon": 116.43, "alt": 0.0}, "velocity": {"speed_kmh": 100.0, "heading_deg": 90.0}},
+    ]
+    base["segments"] = segments if segments is not None else [
+        {"segment_id": "seg-accel", "name": "匝道加速段", "start_time_s": 0.0, "end_time_s": 10.0, "origin": trajectory_origin},
+        {"segment_id": "seg-cruise", "name": "主路巡航段", "start_time_s": 10.0, "end_time_s": 30.0, "origin": trajectory_origin},
+    ]
+    base["participants"] = participants if participants is not None else [
+        {"participant_id": "ego-1", "role": "ego_vehicle", "name": "被测整车", "origin": trajectory_origin},
+        {"participant_id": "truck-1", "role": "blocker", "name": "右侧遮挡货车", "origin": "operator_authored"},
+    ]
+    base["events"] = events if events is not None else [
+        {
+            "event_type": "traffic_burst",
+            "trigger_time_s": 10.0,
+            "traffic_type": "ftp",
+            "data_volume_mb": 20.0,
+            "duration_s": 5.0,
+            "origin": "operator_authored",
+            "execution_scope": "executed_traffic",
+            "segment_id": "seg-cruise",
+            "participant_ids": ["ego-1"],
+            "description": "巡航段突发下行下载",
+        },
+        {
+            "event_type": "handover",
+            "trigger_time_s": 20.0,
+            "source_cell_id": "cell-1",
+            "target_cell_id": "cell-2",
+            "handover_type": "intra-freq",
+            "origin": "operator_authored",
+            "execution_scope": "annotation_only",
+            "segment_id": "seg-cruise",
+            "participant_ids": ["ego-1", "truck-1"],
+            "description": "路侧切换参考注记",
+        },
+        {
+            "event_type": "rf_impairment",
+            "trigger_time_s": 45.0,
+            "impairment_type": "fading",
+            "duration_s": 3.0,
+            "severity_db": -12.0,
+            "origin": "operator_authored",
+            "execution_scope": "annotation_only",
+            "description": "超出路线的事件不应声称已测",
+        },
+    ]
+    created = client.post("/api/v1/road-test/scenarios", json=base)
+    assert created.status_code in (200, 201), created.text
+    return created.json()
+
+
+def test_non_rt_scene_rejects_physical_replay_and_runs_timed_demo_deterministically():
+    """无原始 RT 时空对应依据时，拒绝物理重放并可改用定时演示；相同输入确定性可重放，不入正式判定。"""
+    with TestClient(app) as client:
+        scene = _variable_speed_scenario(client, trajectory_origin="synthetic_demo")
+        sid = scene["id"]
+
+        # 1. 无原始 RT 来源时请求原始时空对应重放必须被拒绝
+        rejected = client.post(
+            f"/api/v1/road-test/scenarios/{sid}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 7}, "acceleration_factor": 10, "playback_basis": "source_spatiotemporal"},
+        )
+        assert rejected.status_code == 422
+        assert "定时演示" in rejected.json()["detail"]
+
+        # 2. 改用定时演示准备通过，并冻结变速轨迹摘要、区段、参与者与事件分类
+        prep = client.post(
+            f"/api/v1/road-test/scenarios/{sid}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 7}, "acceleration_factor": 10, "playback_basis": "timed_demo"},
+        )
+        assert prep.status_code == 200, prep.text
+        frozen = prep.json()
+        assert frozen["playback_basis"] == "timed_demo"
+        assert "不冒充物理重放" in frozen["playback_basis_label"]
+        assert frozen["trajectory_summary"]["variable_speed"] is True
+        assert frozen["trajectory_summary"]["min_speed_kmh"] == 60.0
+        assert frozen["trajectory_summary"]["max_speed_kmh"] == 120.0
+        assert len(frozen["segments"]) == 2
+        assert len(frozen["participants"]) == 2
+        assert [e["execution_scope"] for e in frozen["event_schedule"]] == [
+            "executed_traffic",
+            "annotation_only",
+            "annotation_only",
+        ]
+        assert frozen["event_schedule"][2]["within_route"] is False
+
+        # 3. 相同输入运行两次并完成，时间轴和事件排程完全一致，且 formal_kpi=False
+        timelines = []
+        for _ in range(2):
+            created = client.post(
+                "/api/v1/road-test/executions",
+                json={
+                    "mode": "digital_twin",
+                    "scenario_id": sid,
+                    "config": {
+                        "model_parameters": {"seed": 7},
+                        "acceleration_factor": 10,
+                        "playback_basis": "timed_demo",
+                        "expected_scenario_sha256": frozen["scenario_sha256"],
+                    },
+                },
+            )
+            assert created.status_code == 201, created.text
+            eid = created.json()["execution_id"]
+            assert client.post(f"/api/v1/road-test/executions/{eid}/control", json={"action": "start"}).is_success
+            assert client.post(f"/api/v1/road-test/executions/{eid}/control", json={"action": "complete"}).is_success
+            tl = client.get(f"/api/v1/road-test/executions/{eid}/timeline")
+            assert tl.status_code == 200, tl.text
+            data = tl.json()
+            assert data["provenance"] == "simulated"
+            assert data["formal_kpi"] is False
+            assert [p["speed_kmh"] for p in data["points"]] == [60.0, 120.0, 80.0, 100.0]
+            assert [e["status"] for e in data["events"]] == ["triggered", "triggered", "out_of_route"]
+            timelines.append(data)
+        assert timelines[0] == timelines[1]
+
+
+def test_rt_embedded_propagation_requires_rt_measured_trajectory():
+    """原 RT 已包含的传播事件只能在 rt_measured 轨迹上声明，防止软件模型重复叠加或冒充物理重放。"""
+    with TestClient(app) as client:
+        rt_event = [
+            {
+                "event_type": "rf_impairment",
+                "trigger_time_s": 12.0,
+                "impairment_type": "fading",
+                "duration_s": 4.0,
+                "severity_db": -15.0,
+                "origin": "rt_measured",
+                "execution_scope": "rt_embedded_propagation",
+                "segment_id": "seg-cruise",
+                "participant_ids": ["ego-1", "truck-1"],
+                "description": "货车遮挡已体现在原始 RT 传播中",
+            }
+        ]
+        # 非 RT 轨迹声明 rt_embedded_propagation → 422 拒绝
+        fake_rt = _variable_speed_scenario(client, trajectory_origin="synthetic_demo", events=rt_event)
+        bad = client.post(
+            f"/api/v1/road-test/scenarios/{fake_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "timed_demo"},
+        )
+        assert bad.status_code == 422
+        assert "原 RT 传播已包含" in bad.json()["detail"]
+
+        # 原始 RT 实测轨迹允许 source_spatiotemporal 和 rt_embedded_propagation，并明确标注不重复叠加
+        real_rt = _variable_speed_scenario(client, trajectory_origin="rt_measured", events=rt_event)
+        ok = client.post(
+            f"/api/v1/road-test/scenarios/{real_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert ok.status_code == 200, ok.text
+        body = ok.json()
+        assert body["playback_basis"] == "source_spatiotemporal"
+        assert body["event_schedule"][0]["execution_scope"] == "rt_embedded_propagation"
+        assert "不重复叠加" in body["event_schedule"][0]["handling_note"]
+
+
+def test_dangling_segment_and_participant_refs_rejected_and_legacy_timeline_compatible():
+    """空区段/空参与者下的悬空事件引用必须 422 拒绝；旧历史执行缺新字段时 timeline 仍兼容返回。"""
+    from app.models.test_plan import TestExecution
+
+    with TestClient(app) as client:
+        dangling_seg = _variable_speed_scenario(
+            client,
+            segments=[],
+            participants=[],
+            events=[
+                {
+                    "event_type": "traffic_burst",
+                    "trigger_time_s": 5.0,
+                    "traffic_type": "ftp",
+                    "data_volume_mb": 10.0,
+                    "duration_s": 2.0,
+                    "segment_id": "seg-missing",
+                }
+            ],
+        )
+        res_seg = client.post(
+            f"/api/v1/road-test/scenarios/{dangling_seg['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 0}},
+        )
+        assert res_seg.status_code == 422
+        assert "seg-missing" in res_seg.json()["detail"]
+
+        dangling_part = _variable_speed_scenario(
+            client,
+            segments=[],
+            participants=[],
+            events=[
+                {
+                    "event_type": "traffic_burst",
+                    "trigger_time_s": 5.0,
+                    "traffic_type": "ftp",
+                    "data_volume_mb": 10.0,
+                    "duration_s": 2.0,
+                    "participant_ids": ["ghost-car"],
+                }
+            ],
+        )
+        res_part = client.post(
+            f"/api/v1/road-test/scenarios/{dangling_part['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 0}},
+        )
+        assert res_part.status_code == 422
+        assert "ghost-car" in res_part.json()["detail"]
+
+        # 正常场景执行并人工剥离新字段模拟旧历史记录，验证 timeline 兼容不崩
+        valid = _variable_speed_scenario(client)
+        created = client.post(
+            "/api/v1/road-test/executions",
+            json={"mode": "digital_twin", "scenario_id": valid["id"], "config": {"model_parameters": {"seed": 3}}},
+        )
+        assert created.status_code == 201
+        eid = created.json()["execution_id"]
+        assert client.post(f"/api/v1/road-test/executions/{eid}/control", json={"action": "start"}).is_success
+        assert client.post(f"/api/v1/road-test/executions/{eid}/control", json={"action": "complete"}).is_success
+        from uuid import UUID
+        with _TestingSessionLocal() as db:
+            row = db.query(TestExecution).filter_by(id=UUID(eid)).one()
+            legacy_input = deepcopy(row.vrt_twin_input)
+            for key in ("playback_basis", "playback_basis_label", "trajectory_summary", "segments", "participants", "event_schedule"):
+                legacy_input.pop(key, None)
+            row.vrt_twin_input = legacy_input
+            db.commit()
+        tl = client.get(f"/api/v1/road-test/executions/{eid}/timeline")
+        assert tl.status_code == 200, tl.text
+        data = tl.json()
+        assert data["playback_basis"] == "timed_demo"
+        assert data["events"] == []
+        assert data["formal_kpi"] is False

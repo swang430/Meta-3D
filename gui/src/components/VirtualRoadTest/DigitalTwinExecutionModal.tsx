@@ -10,7 +10,7 @@ import { prepareTwin } from '../../api/roadTestService'
 import { TestReportModal } from './TestReportModal'
 
 import { ExecutionObservations } from './ExecutionObservations'
-import { ModelInput, SimulationTimeline, ThroughputPlot } from './SimulationTimeline'
+import { ModelInput, SimulationTimeline, ThroughputPlot, TwinEventTable } from './SimulationTimeline'
 
 interface Props {
   scenario: { id: string; name: string }
@@ -25,7 +25,8 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
   const [seed, setSeed] = useState<number | string>(0)
   const [edits,setEdits]=useState<SceneEdits|null>(null)
   const [speed,setSpeed]=useState<number|string>(1)
-  const config={model_parameters:{seed},acceleration_factor:speed,scene_edits:edits}
+  const [playbackBasis, setPlaybackBasis] = useState<'timed_demo' | 'source_spatiotemporal'>('timed_demo')
+  const config={model_parameters:{seed},acceleration_factor:speed,playback_basis:playbackBasis,scene_edits:edits}
   const preparation=useQuery({queryKey:['twin-preparation',scenario.id,config],queryFn:()=>prepareTwin(scenario.id,config),enabled:!id,retry:false})
   const [conducted, setConducted] = useState<string | null>(null)
   const [report, setReport] = useState(false)
@@ -67,9 +68,31 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
     <Stack>
       <Text>本次执行仅运行软件模型，模拟吞吐率不参与正式性能判定。</Text>
       {!id && <><TrialSceneSettings scenario={scenario} edits={edits} onChange={setEdits}/>
+        <Select
+          label="回放时间依据"
+          description="无原始 RT 时空对应依据时，请使用定时演示，不冒充物理重放。"
+          allowDeselect={false}
+          value={playbackBasis}
+          onChange={v => {
+            if (v === 'timed_demo' || v === 'source_spatiotemporal') setPlaybackBasis(v)
+          }}
+          data={[
+            { value: 'timed_demo', label: '定时演示（软件模型，不冒充物理重放）' },
+            { value: 'source_spatiotemporal', label: '原始 RT 时空对应重放（需原始 RT 实测轨迹）' },
+          ]}
+        />
         <NumberInput label="模拟回放倍率" min={0} max={10000} value={speed} onChange={setSpeed}/>
         {preparation.error?<Alert color="orange">{preparationError(preparation.error)}</Alert>:
-          <Text>{preparation.isFetching?'正在核对路线和模拟参数…':preparation.data?.working_point_note || '模拟准备已通过'}</Text>}
+          <Stack gap={4}>
+            <Text>{preparation.isFetching?'正在核对路线和模拟参数…':preparation.data?.working_point_note || '模拟准备已通过'}</Text>
+            {preparation.data?.trajectory_summary && <Text size="sm" c="dimmed">
+              轨迹来源：{preparation.data.trajectory_summary.trajectory_origin_label} ·
+              {preparation.data.trajectory_summary.waypoint_count} 个航点 ·
+              车速 {preparation.data.trajectory_summary.min_speed_kmh ?? '未知'} ~ {preparation.data.trajectory_summary.max_speed_kmh ?? '未知'} km/h
+              （{preparation.data.trajectory_summary.variable_speed ? '变速' : '恒速'}）
+            </Text>}
+            {!!preparation.data?.event_schedule?.length && <TwinEventTable events={preparation.data.event_schedule} />}
+          </Stack>}
       </>}
       {!id && <NumberInput label="随机种子（相同场景和种子可重现结果）" min={0} max={2147483647} allowDecimal={false} value={seed} onChange={setSeed} />}
       {id && <Text>执行记录 {id} · {status ? labels[status] || '状态待确认' : '正在读取状态'}</Text>}
@@ -82,6 +105,8 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
         {(terminal || missing || (detail.data && !matches)) && !initialId && <Button variant="subtle" onClick={() => {
           sessionStorage.removeItem('vrt-twin:' + scenario.id)
           setSeed(snapshot?.model_parameters?.seed ?? 0)
+          setSpeed(snapshot?.acceleration_factor ?? 1)
+          setPlaybackBasis(snapshot?.playback_basis === 'source_spatiotemporal' ? 'source_spatiotemporal' : 'timed_demo')
           setConducted(null)
           archive.reset()
           action.reset()

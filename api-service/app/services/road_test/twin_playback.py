@@ -1,4 +1,4 @@
-"""路线航点上的确定性演示模型，只用于模拟回放。"""
+"""路线航点上的确定性演示模型与道路事件时间轴，只用于模拟回放。"""
 import hashlib
 import json
 import math
@@ -8,6 +8,144 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from .run_settings import band_duplex, check_downlink_band
 from .scene_edits import SceneEdits, apply_scene_edits
+
+_PLAYBACK_BASIS_LABELS = {
+    "timed_demo": "定时演示（软件模型，不冒充物理重放）",
+    "source_spatiotemporal": "原始 RT 时空对应重放（仅模拟软件模型，不入正式判定）",
+}
+
+_ORIGIN_LABELS = {
+    "rt_measured": "原 RT 实测",
+    "statistical_model": "统计模型构造",
+    "synthetic_demo": "软件演示生成",
+    "operator_authored": "人工编排",
+    "unverified": "来源未核验",
+}
+
+_SCOPE_HANDLING_NOTES = {
+    "rt_embedded_propagation": "原 RT 传播已包含，软件模型不重复叠加遮挡或衰落。",
+    "executed_traffic": "由数字孪生软件模型按时间轴执行（仅模拟，不入正式判定）。",
+    "annotation_only": "纯时间线注记，不改变传播或业务。",
+}
+
+
+def _finite_speed(waypoint):
+    velocity = waypoint.get("velocity") if isinstance(waypoint, dict) else None
+    speed = velocity.get("speed_kmh") if isinstance(velocity, dict) else None
+    return float(speed) if type(speed) in (int, float) and math.isfinite(speed) else None
+
+
+def _resolve_trajectory_origin(route):
+    declared = route.get("trajectory_origin")
+    if declared in _ORIGIN_LABELS:
+        return declared
+    return "synthetic_demo" if route.get("type") == "generated" else "unverified"
+
+
+def _default_event_scope(event):
+    explicit = event.get("execution_scope")
+    if explicit in _SCOPE_HANDLING_NOTES:
+        return explicit
+    if event.get("event_type") == "traffic_burst":
+        return "executed_traffic"
+    return "annotation_only"
+
+
+def _build_trajectory_summary(route):
+    origin = _resolve_trajectory_origin(route)
+    speeds = [s for wp in route["waypoints"] if (s := _finite_speed(wp)) is not None]
+    min_speed = min(speeds) if speeds else None
+    max_speed = max(speeds) if speeds else None
+    variable_speed = bool(speeds and max_speed is not None and min_speed is not None and (max_speed - min_speed) > 1e-6)
+    return {
+        "trajectory_origin": origin,
+        "trajectory_origin_label": _ORIGIN_LABELS[origin],
+        "waypoint_count": len(route["waypoints"]),
+        "duration_s": route["duration_s"],
+        "min_speed_kmh": round(min_speed, 3) if min_speed is not None else None,
+        "max_speed_kmh": round(max_speed, 3) if max_speed is not None else None,
+        "variable_speed": variable_speed,
+    }
+
+
+def _build_segments_and_participants(snapshot, duration_s):
+    segments = []
+    seen_segments = set()
+    for seg in snapshot.get("segments") or []:
+        seg_id = seg["segment_id"]
+        if seg_id in seen_segments:
+            raise HTTPException(422, f"道路区段标识重复：{seg_id}。")
+        seen_segments.add(seg_id)
+        start_s, end_s = seg["start_time_s"], seg["end_time_s"]
+        if not (math.isfinite(start_s) and math.isfinite(end_s) and 0 <= start_s < end_s <= duration_s):
+            raise HTTPException(422, f"道路区段 {seg['name']} 的起止时刻须在路线时长内且满足开始小于结束。")
+        origin = seg.get("origin") if seg.get("origin") in _ORIGIN_LABELS else "unverified"
+        segments.append({
+            **seg,
+            "origin": origin,
+            "origin_label": _ORIGIN_LABELS[origin],
+        })
+
+    participants = []
+    seen_participants = set()
+    for part in snapshot.get("participants") or []:
+        part_id = part["participant_id"]
+        if part_id in seen_participants:
+            raise HTTPException(422, f"道路参与者标识重复：{part_id}。")
+        seen_participants.add(part_id)
+        origin = part.get("origin") if part.get("origin") in _ORIGIN_LABELS else "unverified"
+        participants.append({
+            **part,
+            "origin": origin,
+            "origin_label": _ORIGIN_LABELS[origin],
+        })
+    return segments, seen_segments, participants, seen_participants
+
+
+def _build_event_schedule(snapshot, duration_s, trajectory_origin, seen_segments, seen_participants):
+    schedule = []
+    for idx, event in enumerate(snapshot.get("events") or []):
+        trigger_s = event.get("trigger_time_s")
+        if type(trigger_s) not in (int, float) or not math.isfinite(trigger_s):
+            raise HTTPException(422, f"第 {idx + 1} 条道路事件的触发时刻无效。")
+        scope = _default_event_scope(event)
+        if scope == "rt_embedded_propagation" and trajectory_origin != "rt_measured":
+            raise HTTPException(
+                422,
+                "存在标注为“原 RT 传播已包含”的事件，但当前轨迹并非原始 RT 实测来源；"
+                "请核对轨迹来源，或将事件改为实际执行业务或纯注记。",
+            )
+        seg_id = event.get("segment_id")
+        if seg_id is not None and seg_id not in seen_segments:
+            raise HTTPException(422, f"事件引用的道路区段不存在：{seg_id}。")
+        part_ids = list(event.get("participant_ids") or [])
+        missing_parts = [pid for pid in part_ids if pid not in seen_participants]
+        if missing_parts:
+            raise HTTPException(422, f"事件引用的道路参与者不存在：{', '.join(missing_parts)}。")
+        origin = event.get("origin") if event.get("origin") in _ORIGIN_LABELS else (
+            "rt_measured" if scope == "rt_embedded_propagation" else "operator_authored"
+        )
+        within_route = 0 <= trigger_s <= duration_s
+        handling_note = (
+            _SCOPE_HANDLING_NOTES[scope]
+            if within_route
+            else "事件超出所选路线时长，不生成对应区段结果。"
+        )
+        schedule.append({
+            "index": idx,
+            "event_type": event.get("event_type"),
+            "trigger_time_s": float(trigger_s),
+            "description": event.get("description"),
+            "origin": origin,
+            "origin_label": _ORIGIN_LABELS[origin],
+            "execution_scope": scope,
+            "within_route": within_route,
+            "segment_id": seg_id,
+            "participant_ids": part_ids,
+            "handling_note": handling_note,
+        })
+    schedule.sort(key=lambda item: (item["trigger_time_s"], item["index"]))
+    return schedule
 
 
 def freeze(scenario, config):
@@ -33,6 +171,9 @@ def freeze(scenario, config):
     speed = config.get("acceleration_factor", 1)
     if type(speed) not in (int, float) or not 0 < speed <= 10000:
         raise HTTPException(422, "回放倍率须大于零且不超过 10000。")
+    playback_basis = config.get("playback_basis", "timed_demo")
+    if playback_basis not in _PLAYBACK_BASIS_LABELS:
+        raise HTTPException(422, "回放依据仅支持定时演示（timed_demo）或原始 RT 时空对应（source_spatiotemporal）。")
     snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
     canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical.encode()).hexdigest()
@@ -44,9 +185,37 @@ def freeze(scenario, config):
             or not all(0 <= t <= route["duration_s"] for t in times)
             or times != sorted(set(times))):
         raise HTTPException(422, "路线须有有效时长，航点时刻须在路线内按顺序递增。")
-    return dict(**({} if known_band else {"working_point_note":f"频段 {scenario.network.band} 的射频工作点未核验，仅运行软件模型。"}),
-                scenario_snapshot=snapshot, scenario_sha256=digest, model_version="demo-v1",
-                model_parameters={"seed": seed}, acceleration_factor=speed, provenance="simulated")
+    trajectory_summary = _build_trajectory_summary(route)
+    if playback_basis == "source_spatiotemporal" and trajectory_summary["trajectory_origin"] != "rt_measured":
+        raise HTTPException(
+            422,
+            "当前场景缺少原始 RT 时空对应依据，不能作为物理重放；请改用定时演示（不冒充物理重放）。",
+        )
+    segments, seen_segments, participants, seen_participants = _build_segments_and_participants(
+        snapshot, route["duration_s"]
+    )
+    event_schedule = _build_event_schedule(
+        snapshot,
+        route["duration_s"],
+        trajectory_summary["trajectory_origin"],
+        seen_segments,
+        seen_participants,
+    )
+    return dict(
+        **({} if known_band else {"working_point_note": f"频段 {scenario.network.band} 的射频工作点未核验，仅运行软件模型。"}),
+        scenario_snapshot=snapshot,
+        scenario_sha256=digest,
+        model_version="demo-v1",
+        model_parameters={"seed": seed},
+        acceleration_factor=speed,
+        playback_basis=playback_basis,
+        playback_basis_label=_PLAYBACK_BASIS_LABELS[playback_basis],
+        trajectory_summary=trajectory_summary,
+        segments=segments,
+        participants=participants,
+        event_schedule=event_schedule,
+        provenance="simulated",
+    )
 
 
 def elapsed(row, now):
@@ -73,9 +242,32 @@ def timeline(row, now):
             break
         key = f"{setup['scenario_sha256']}/{setup['model_parameters']['seed']}/{t}"
         number = int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big")
-        points.append(dict(source_frame_time_s=t, dl_throughput_mbps=round(100 * number / 0xffffffff, 3),
-                           provenance="simulated"))
-    return dict(points=points, provenance="simulated", formal_kpi=False)
+        points.append(dict(
+            source_frame_time_s=t,
+            speed_kmh=_finite_speed(waypoint),
+            dl_throughput_mbps=round(100 * number / 0xffffffff, 3),
+            provenance="simulated",
+        ))
+    basis = setup.get("playback_basis", "timed_demo")
+    basis_label = setup.get("playback_basis_label", _PLAYBACK_BASIS_LABELS.get(basis, _PLAYBACK_BASIS_LABELS["timed_demo"]))
+    events = []
+    for item in setup.get("event_schedule") or []:
+        if not item.get("within_route", True):
+            status = "out_of_route"
+        elif row.started_at is not None and item["trigger_time_s"] <= cutoff:
+            status = "triggered"
+        else:
+            status = "pending"
+        events.append({**item, "status": status})
+    return dict(
+        points=points,
+        events=events,
+        playback_basis=basis,
+        playback_basis_label=basis_label,
+        trajectory_summary=setup.get("trajectory_summary") or _build_trajectory_summary(route),
+        provenance="simulated",
+        formal_kpi=False,
+    )
 
 
 def compare(twin, setup, points, observations):
@@ -83,7 +275,8 @@ def compare(twin, setup, points, observations):
     by_time = {p["source_frame_time_s"]: p["dl_throughput_mbps"] for p in points}
     reason = "场景版本不一致或缺少冻结资料。"
     if setup.get("scenario_sha256") == twin["scenario_sha256"]:
-        reason = "仅列出来源已核验且路线时刻相同的下行样本，其余时刻未核验。"
+        prefix = "当前数字孪生为定时演示（不冒充物理重放）；" if twin.get("playback_basis", "timed_demo") == "timed_demo" else ""
+        reason = prefix + "仅列出来源已核验且路线时刻相同的下行样本，其余时刻未核验。"
         for item in observations:
             t = item.source_frame_time_s
             if (item.metric == "dl_throughput_mbps" and item.provenance == "server_measured"

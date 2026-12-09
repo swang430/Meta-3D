@@ -78,6 +78,8 @@ class VRTService:
             environment=scenario.environment,
             traffic=scenario.traffic,
             events=scenario.events,
+            segments=scenario.segments,
+            participants=scenario.participants,
             kpi_definitions=scenario.kpi_definitions,
             step_configuration=scenario.step_configuration,
         )
@@ -121,6 +123,8 @@ class VRTService:
             environment=config.environment,
             traffic=config.traffic,
             events=config.events,
+            segments=config.segments,
+            participants=config.participants,
             kpi_definitions=config.kpi_definitions,
             step_configuration=config.step_configuration,
             created_at=test_case.created_at,

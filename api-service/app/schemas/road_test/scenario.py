@@ -143,6 +143,42 @@ class BaseStationConfig(BaseModel):
     tilt_deg: float = Field(default=0.0, description="Antenna tilt in degrees")
 
 
+RoadDataOrigin = Literal[
+    "rt_measured",
+    "statistical_model",
+    "synthetic_demo",
+    "operator_authored",
+    "unverified",
+]
+
+EventExecutionScope = Literal[
+    "rt_embedded_propagation",
+    "executed_traffic",
+    "annotation_only",
+]
+
+
+class RouteSegment(BaseModel):
+    """道路区段定义与来源标注"""
+    segment_id: str = Field(min_length=1, max_length=64, description="区段标识")
+    name: str = Field(min_length=1, max_length=120, description="区段名称")
+    start_time_s: float = Field(ge=0, description="起始时刻（秒）")
+    end_time_s: float = Field(gt=0, description="结束时刻（秒）")
+    origin: RoadDataOrigin = Field(default="synthetic_demo", description="区段数据来源")
+    description: Optional[str] = Field(None, description="区段说明")
+
+
+class RoadParticipant(BaseModel):
+    """道路参与者定义与来源标注"""
+    participant_id: str = Field(min_length=1, max_length=64, description="参与者标识")
+    role: Literal["ego_vehicle", "interferer", "blocker", "base_station", "other"] = Field(
+        default="other", description="参与者角色"
+    )
+    name: str = Field(min_length=1, max_length=120, description="参与者名称")
+    origin: RoadDataOrigin = Field(default="synthetic_demo", description="参与者来源")
+    notes: Optional[str] = Field(None, description="补充说明")
+
+
 class Waypoint(BaseModel):
     """Route waypoint"""
     time_s: float = Field(description="Time in seconds from start")
@@ -157,6 +193,9 @@ class Route(BaseModel):
     duration_s: float = Field(description="Total duration in seconds")
     total_distance_m: float = Field(description="Total distance in meters")
     description: Optional[str] = Field(None, description="Route description")
+    trajectory_origin: Optional[RoadDataOrigin] = Field(
+        None, description="变速轨迹来源（原 RT 实测 / 统计模型 / 软件演示 / 人工编排 / 未核验）"
+    )
 
 
 class ChannelSnapshot(BaseModel):
@@ -191,6 +230,13 @@ class ScenarioEvent(BaseModel):
     event_type: EventType = Field(description="Event type")
     trigger_time_s: float = Field(description="Trigger time in seconds")
     description: Optional[str] = Field(None, description="Event description")
+    origin: Optional[RoadDataOrigin] = Field(None, description="事件来源标注")
+    execution_scope: Optional[EventExecutionScope] = Field(
+        None,
+        description="事件作用类别：rt_embedded_propagation（原 RT 已包含）/ executed_traffic（实际执行业务）/ annotation_only（纯注记）",
+    )
+    segment_id: Optional[str] = Field(None, description="关联道路区段标识")
+    participant_ids: List[str] = Field(default_factory=list, description="关联道路参与者标识列表")
 
 
 class HandoverEvent(ScenarioEvent):
@@ -343,6 +389,8 @@ class RoadTestScenario(BaseModel):
     events: List[Union[HandoverEvent, BeamSwitchEvent, RFImpairmentEvent, TrafficBurstEvent]] = Field(
         default_factory=list, description="Scenario events"
     )
+    segments: List[RouteSegment] = Field(default_factory=list, description="道路区段与来源标注")
+    participants: List[RoadParticipant] = Field(default_factory=list, description="道路参与者与来源标注")
     kpi_definitions: List[KPIDefinition] = Field(description="KPI definitions")
 
     # Step configuration (optional pre-configured test steps)
@@ -370,6 +418,8 @@ class ScenarioCreate(BaseModel):
     events: List[Union[HandoverEvent, BeamSwitchEvent, RFImpairmentEvent, TrafficBurstEvent]] = Field(
         default_factory=list
     )
+    segments: List[RouteSegment] = Field(default_factory=list)
+    participants: List[RoadParticipant] = Field(default_factory=list)
     kpi_definitions: List[KPIDefinition]
     step_configuration: Optional[StepConfiguration] = None
 
@@ -387,6 +437,8 @@ class ScenarioUpdate(BaseModel):
     environment: Optional[Environment] = None
     traffic: Optional[TrafficConfig] = None
     events: Optional[List[Union[HandoverEvent, BeamSwitchEvent, RFImpairmentEvent, TrafficBurstEvent]]] = None
+    segments: Optional[List[RouteSegment]] = None
+    participants: Optional[List[RoadParticipant]] = None
     kpi_definitions: Optional[List[KPIDefinition]] = None
     step_configuration: Optional[StepConfiguration] = None
 
