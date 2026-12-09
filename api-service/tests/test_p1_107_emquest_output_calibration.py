@@ -629,3 +629,190 @@ def test_db_flag_tampering_cannot_bypass_review(db_session):
                 adoption_valid_until=datetime.now(timezone.utc) + timedelta(days=30),
             ),
         )
+
+
+def test_high_precision_frequencies_do_not_collide_or_match_rounded_freq(db_session):
+    """精细频点 1842.501 与 1842.504 互不覆盖，且不会误匹配不存在的 1842.5 MHz。"""
+    csv_raw = (
+        '"File Name:        fine.raw\n'
+        "Test Method:      RF Channel Emulator Output Calibration Measurement\n"
+        "Test Start Time:  2025/04/10 19:31:36\n"
+        'Test End Time:    2025/04/10 19:33:16"\n'
+        "DataType,,,\n"
+        "External Gain,Output Port,1,\n"
+        ",Frequency  (MHz),Gain  (dB),\n"
+        ",1842.501,-20.0,\n"
+        ",1842.504,-30.0,\n"
+    ).encode("utf-8")
+    parsed = parse_emquest_output_csv("fine.csv", csv_raw, tz_offset_minutes=480)
+    vals = parsed["external_gain"]["values"]["1"]
+    assert vals["1842.501"] == pytest.approx(-20.0)
+    assert vals["1842.504"] == pytest.approx(-30.0)
+    assert "1842.5" not in vals
+
+    _, lab, topo = _seed_lab_and_two_routes(db_session)
+    _, files, _ = import_emquest_files(
+        db_session,
+        lab_id=lab.id,
+        topology_id=topo.id,
+        operating_mode="mimo_ota",
+        files=[("output_v", "fine.csv", csv_raw)],
+        tz_offset_minutes=480,
+    )
+    rev1 = upsert_emquest_route_review(
+        db_session,
+        lab_id=lab.id,
+        request=_approved_review_request(
+            import_id=files[0].id,
+            topology_id=topo.id,
+            chain_id="chain-v",
+            file_port=1,
+            frequency_mhz=1842.501,
+        ),
+    )
+    assert rev1.external_gain_db == pytest.approx(-20.0)
+    assert rev1.net_loss_db == pytest.approx(20.0)
+
+    with pytest.raises(ValueError, match="缺少 1842.5 MHz"):
+        upsert_emquest_route_review(
+            db_session,
+            lab_id=lab.id,
+            request=_approved_review_request(
+                import_id=files[0].id,
+                topology_id=topo.id,
+                chain_id="chain-v",
+                file_port=1,
+                frequency_mhz=1842.5,
+            ),
+        )
+
+
+def test_measured_at_override_cannot_bypass_replacement_and_audit_verifies_raw_bytes(db_session):
+    """人工覆盖测量时间无法绕过换件阻断；采用快照保留完整审核原文；审计包按实际 raw 字节校验摘要。"""
+    from app.models.emquest_calibration import EmquestOutputImport
+    from app.models.report import TestReport
+    from app.services.calibration.report_audit import build_report_calibration_audit
+
+    chamber, lab, topo = _seed_lab_and_two_routes(db_session)
+    raw = _synthetic_output_csv(ports=(1, 3), ext_1842=(-24.6293, -25.5437))
+    _, files, _ = import_emquest_files(
+        db_session,
+        lab_id=lab.id,
+        topology_id=topo.id,
+        operating_mode="mimo_ota",
+        files=[("output_mixed", "raw_check.csv", raw)],
+        tz_offset_minutes=480,
+    )
+    imp_summary = files[0]
+
+    # 先采用 chain-v v1 并验证不可变快照中保留完整审核原文
+    rev_v1 = upsert_emquest_route_review(
+        db_session,
+        lab_id=lab.id,
+        request=_approved_review_request(
+            import_id=imp_summary.id,
+            topology_id=topo.id,
+            chain_id="chain-v",
+            file_port=1,
+            frequency_mhz=1842.5,
+        ),
+    )
+    adopted_v1, _ = confirm_emquest_adoption(
+        db_session,
+        lab.id,
+        ConfirmEmquestAdoptionRequest(
+            review_id=rev_v1.id,
+            review_version=rev_v1.version,
+            route_digest=rev_v1.route_digest,
+            expected_current_adoption_id=None,
+            idempotency_key=uuid4(),
+            confirmed=True,
+            adoption_valid_until=datetime.now(timezone.utc) + timedelta(days=30),
+        ),
+    )
+    snap_payload = adopted_v1.adoption_evidence_snapshot["review_payload_snapshot"]
+    assert snap_payload["link_endpoints_note"] == "已核对 F64 输出口至参考偶极子输出接头实物接线"
+    assert snap_payload["pa_state_note"] == "功放开启，增益档位与 2025-04-10 校准一致"
+
+    # 登记 chain-h 换件（晚于原件 2025-04-10 时间），尝试传一个未来的 measured_at 绕过换件
+    impact = preview_impact(db_session, lab.id, topo.id, topo.revision, "edge:chain-h")
+    db_session.add(
+        CalibrationReplacement(
+            id=uuid4(),
+            lab_id=lab.id,
+            chamber_id=chamber.id,
+            topology_id=topo.id,
+            request={
+                "part": "edge:chain-h",
+                "previous_part": "old-h",
+                "new_part": "new-h",
+                "effective_at": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+            },
+            impact=impact,
+        )
+    )
+    db_session.commit()
+
+    bypass_attempt = upsert_emquest_route_review(
+        db_session,
+        lab_id=lab.id,
+        request=_approved_review_request(
+            import_id=imp_summary.id,
+            topology_id=topo.id,
+            chain_id="chain-h",
+            file_port=3,
+            frequency_mhz=1842.5,
+            measured_at=datetime.now(timezone.utc),
+            desired_status="approved",
+        ),
+    )
+    assert bypass_attempt.status == "pending_review"
+    assert bypass_attempt.review_payload["measured_at_basis"] != "CSV 文件头原始测量时间"
+    assert any("24 小时" in msg for msg in bypass_attempt.missing_items)
+    assert bypass_attempt.replacement_blockers
+
+    # 模拟 raw 字节损坏但 sha256 列未变，审计包必须标 unavailable
+    test_case = TestCase(
+        id=uuid4(),
+        name="raw 篡改验证",
+        test_type="MIMO_OTA",
+        lab_profile_id=lab.id,
+        configuration={
+            "switch_mode_id": "mimo_ota",
+            "frequency_hz": 1842.5e6,
+            "bandwidth_mhz": 20.0,
+            "subcarrier_spacing_khz": 15,
+            "component_carriers": [
+                {"cc_index": 0, "frequency_hz": 1842.5e6, "bandwidth_mhz": 20.0, "subcarrier_spacing_khz": 15, "band": "N3"}
+            ],
+        },
+        created_by="p1-107-test",
+    )
+    db_session.add(test_case)
+    db_session.flush()
+    execution = TestExecution(id=uuid4(), test_case_id=test_case.id, status="pending", config={})
+    db_session.add(execution)
+    db_session.flush()
+    frozen = freeze_execution_route_compensation(db_session, execution, test_case)
+    # 仅 chain-v 有效采用（chain-h 换件），构造含 chain-v 快照的报告
+    app_snapshot = build_frozen_path_loss_application(frozen, gate_mode="mock_not_applicable", applied=False)
+    execution.measurements = {"phases": {"measure": {"path_loss_application": app_snapshot}}}
+    report = TestReport(
+        id=uuid4(),
+        title="raw 损坏审计测试",
+        report_type="mimo_ota",
+        test_execution_ids=[str(execution.id)],
+        content_data={"summary": {"validation_pass": None}},
+        generated_by="p1-107-test",
+    )
+    db_session.add(report)
+    db_session.flush()
+
+    imp_row = db_session.get(EmquestOutputImport, imp_summary.id)
+    imp_row.raw = b"corrupted-bytes"
+    db_session.commit()
+
+    audit = build_report_calibration_audit(db_session, report)
+    src_v = next(s for s in audit.sources if s.chain_id == "chain-v")
+    assert src_v.availability == "unavailable"
+    assert src_v.retrieved_sha256 is None

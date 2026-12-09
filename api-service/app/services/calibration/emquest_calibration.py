@@ -43,6 +43,7 @@ from app.schemas.emquest_calibration import (
 from app.schemas.route_calibration import RouteSelection
 from app.services.calibration.emquest_parser import (
     MAX_AUXILIARY_BYTES,
+    canonical_freq_key,
     parse_emquest_output_csv,
 )
 from app.services.calibration.replacement import (
@@ -62,7 +63,7 @@ OUTPUT_ROLES = {"output_v", "output_h", "output_mixed"}
 
 
 def _freq_key(freq_mhz: float) -> str:
-    return f"{float(freq_mhz):g}"
+    return canonical_freq_key(freq_mhz)
 
 
 def _ensure_aware(dt: datetime | None) -> datetime | None:
@@ -282,6 +283,8 @@ def _compute_net_loss_and_missing(
     measured_at: datetime | None,
     selection: RouteSelection,
     events: list,
+    *,
+    import_measured_at: datetime | None = None,
 ) -> tuple[float | None, list[str], list[str], dict]:
     """服务端权威计算净损耗、缺项与换件阻断；绝不轻信客户端状态。"""
     missing: list[str] = []
@@ -300,19 +303,41 @@ def _compute_net_loss_and_missing(
     if not (req.validity_basis or "").strip():
         missing.append("缺少覆盖频点与历史记录有效性依据")
 
+    basis_text = (req.measured_at_basis or "").strip()
     if measured_at is None:
         missing.append("缺少有依据的原始测量时间（带时区），无法与换件生效时间比较")
-    elif events:
-        conflict = replacement_conflict(
-            events,
-            selection.topology_id,
-            selection.operating_mode,
-            selection.chain_id,
-            selection.route_digest,
-            measured_at,
-        )
-        if conflict is not None:
-            replacement_blockers.append(describe_conflict(selection.chain_id, conflict))
+    else:
+        if import_measured_at is None:
+            if not basis_text:
+                missing.append("原件无测量时间头，人工填写的原始测量时间缺少核查依据")
+        elif measured_at != import_measured_at:
+            if not basis_text or basis_text == "CSV 文件头原始测量时间":
+                missing.append("修改了原件测量时间，必须填写具体核查依据，不能沿用文件头时间标签")
+            if abs((measured_at - import_measured_at).total_seconds()) > 24 * 3600:
+                missing.append("人工填写的测量时间与原件文件头时间相差超过 24 小时，不能借覆盖时间绕过换件失效判断")
+
+        if events:
+            conflict = replacement_conflict(
+                events,
+                selection.topology_id,
+                selection.operating_mode,
+                selection.chain_id,
+                selection.route_digest,
+                measured_at,
+            )
+            if conflict is not None:
+                replacement_blockers.append(describe_conflict(selection.chain_id, conflict))
+            elif import_measured_at is not None and measured_at != import_measured_at:
+                orig_conflict = replacement_conflict(
+                    events,
+                    selection.topology_id,
+                    selection.operating_mode,
+                    selection.chain_id,
+                    selection.route_digest,
+                    import_measured_at,
+                )
+                if orig_conflict is not None and abs((measured_at - import_measured_at).total_seconds()) > 24 * 3600:
+                    replacement_blockers.append(describe_conflict(selection.chain_id, orig_conflict))
 
     # 参考面对齐与净损耗换算（保留有符号值，绝不取绝对值）
     net_loss_db: float | None = None
@@ -449,7 +474,9 @@ def upsert_emquest_route_review(
         if missing_related:
             raise ValueError(f"以下关联资料不属于当前实验室或不存在：{', '.join(missing_related)}")
 
-    measured_at = request.measured_at or _ensure_aware(imp.measured_at)
+    imp_measured_at = _ensure_aware(imp.measured_at)
+    measured_at = request.measured_at or imp_measured_at
+    used_header_time = request.measured_at is None and imp_measured_at is not None
     events = current_events(db, selection.chamber_id)
     net_loss_db, missing_items, replacement_blockers, plane_detail = _compute_net_loss_and_missing(
         request,
@@ -457,6 +484,7 @@ def upsert_emquest_route_review(
         measured_at,
         selection,
         events,
+        import_measured_at=imp_measured_at,
     )
 
     # 服务端裁决最终状态：缺项或换件冲突时绝不允许升级为 approved
@@ -472,7 +500,7 @@ def upsert_emquest_route_review(
         "import_filename": imp.filename,
         "import_sha256": imp.sha256,
         "measured_at_basis": (request.measured_at_basis or "").strip() or (
-            "CSV 文件头原始测量时间" if imp.measured_at is not None else None
+            "CSV 文件头原始测量时间" if used_header_time else None
         ),
         "link_endpoints_verified": request.link_endpoints_verified,
         "link_endpoints_note": (request.link_endpoints_note or "").strip() or None,
@@ -639,6 +667,8 @@ def _reverify_review_from_source(
     orig_val: float,
     selection: RouteSelection,
     events: list,
+    *,
+    import_measured_at: datetime | None = None,
 ) -> list[str]:
     """从保存的核对原文与原件数值重新校验，防止改库标志或篡改净损耗绕过审核。"""
     payload = review.review_payload or {}
@@ -682,6 +712,7 @@ def _reverify_review_from_source(
         _ensure_aware(review.measured_at),
         selection,
         events,
+        import_measured_at=import_measured_at,
     )
     errors = [*missing_items, *replacement_blockers]
     if recomputed_loss is None:
@@ -741,7 +772,13 @@ def preview_emquest_adoption(db, lab_id: UUID, review_id: UUID) -> EmquestAdopti
     # 从原件与核对原文完整重算必需核对项、参考面净损耗及换件冲突（彻底杜绝改库标志绕过）
     if selection is not None and orig_val is not None:
         events = current_events(db, selection.chamber_id)
-        for item in _reverify_review_from_source(review, float(orig_val), selection, events):
+        for item in _reverify_review_from_source(
+            review,
+            float(orig_val),
+            selection,
+            events,
+            import_measured_at=_ensure_aware(imp.measured_at) if imp is not None else None,
+        ):
             if item not in blockers:
                 blockers.append(item)
     elif _ensure_aware(review.measured_at) is None:
@@ -887,6 +924,7 @@ def confirm_emquest_adoption(
                 "warnings": preview.warnings,
                 "measurement_provenance": "real",
                 "certification_status": "unknown",
+                "review_payload_snapshot": copy.deepcopy(payload),
             },
             operator_confirmed=True,
             certification_status="unknown",

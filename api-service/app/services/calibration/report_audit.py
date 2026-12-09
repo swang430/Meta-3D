@@ -36,13 +36,16 @@ def _source(db,route,lab_id):
             if str(source.id)!=route.get('source_id') or str(source.selection_snapshot.lab_profile_id)!=lab_id:
                 return result
             imp=db.query(EmquestOutputImport).filter_by(id=source.import_id,lab_id=source.selection_snapshot.lab_profile_id).one_or_none()
-            if imp is None or imp.sha256!=source.import_sha256:
+            if imp is None or not isinstance(imp.raw,(bytes,bytearray)):
+                return result
+            actual_sha=hashlib.sha256(bytes(imp.raw)).hexdigest()
+            if actual_sha!=source.import_sha256 or imp.sha256!=source.import_sha256:
                 return result
             original={
                 'source_origin':'emquest_output_import',
                 'import_id':str(imp.id),
                 'filename':imp.filename,
-                'sha256':imp.sha256,
+                'sha256':actual_sha,
                 'review_id':str(source.review_id),
                 'review_version':source.review_version,
                 'file_port':source.file_port,
@@ -53,7 +56,7 @@ def _source(db,route,lab_id):
                 'metadata':copy.deepcopy(imp.metadata_json),
             }
             result.recorded_evidence=original
-            result.retrieved_sha256=imp.sha256
+            result.retrieved_sha256=actual_sha
             result.checked_exchange_indices=[]
             result.availability='available'
             result.reason='当前取得保存的 EMQuest 导入原件摘要与核对版本且身份一致；不代表历史未改动或计量认证资格。'

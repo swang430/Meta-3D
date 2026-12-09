@@ -11,7 +11,20 @@ import io
 import math
 import re
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Any
+
+
+def canonical_freq_key(freq: float | int | str | Decimal) -> str:
+    """不丢精度的规范十进制频点键，避免 float :g 六位有效数字截断覆盖不同频点。"""
+    try:
+        dec = freq if isinstance(freq, Decimal) else Decimal(str(freq).strip())
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError(f"非法频点数值：{freq!r}") from exc
+    if not dec.is_finite() or dec <= 0:
+        raise ValueError(f"频点必须为正有限数值：{freq!r}")
+    normalized = format(dec.normalize(), "f")
+    return normalized.rstrip("0").rstrip(".") if "." in normalized else normalized
 
 MAX_OUTPUT_CSV_BYTES = 5 * 1024 * 1024
 MAX_AUXILIARY_BYTES = 20 * 1024 * 1024
@@ -200,7 +213,7 @@ def _parse_port_matrix_section(
             raise ValueError(f"文件 {filename} 的 {section_title} 数据段存在重复频点 {freq} MHz")
         seen_freqs.add(freq)
         frequencies.append(freq)
-        freq_key = f"{freq:g}"
+        freq_key = canonical_freq_key(trimmed[1])
         for idx, port in enumerate(ports):
             val = _parse_finite(
                 trimmed[2 + idx],
