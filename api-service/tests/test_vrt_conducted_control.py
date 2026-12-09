@@ -279,6 +279,21 @@ def test_pdf_discloses_rejected_requested_working_point_and_frozen_project():
         assert term in text
 
 
+@pytest.mark.parametrize(("kind", "label"), [("preset", "预设"), ("manual", "手工"), ("history", "cc77586f")])
+def test_diagnostic_pdf_separates_network_origin_from_measurement(kind, label):
+    from app.services.pdf_generator import PDFGenerator
+    setup = {"diagnostic": {}, "test_settings": {}, "binding": {
+        "execution_mode": "simulated", "simulated_device_project": True}}
+    if kind == "history":
+        setup["network_source"] = {"execution_id": "cc77586f", "test_case_name": "Test A"}
+    else:
+        setup["test_settings"]["network_parameter_source"] = kind
+    paragraphs = PDFGenerator()._generate_vrt_kpi_summary_section({}, {"conducted_setup": setup})
+    text = " ".join(p.getPlainText() for p in paragraphs)
+    assert "网络参数来源" in text and label in text
+    assert "吞吐为模拟值，不计入正式指标" in text
+
+
 def test_older_preparation_can_lack_display_frame_count_only():
     from app.services.road_test.conducted_runner import _preparation_matches
     saved = {"playback": {"duration_s": 37, "package_sha256": "saved"}}

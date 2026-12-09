@@ -1379,6 +1379,23 @@ class PDFGenerator:
             playback = setup.get("playback") or {}
             preset = setup.get("scenario_snapshot") or {}
             settings = setup.get("test_settings") or {}
+            if not ota and setup.get("diagnostic") is not None:
+                source = setup.get("network_source") or {}
+                if source.get("execution_id"):
+                    origin = f"从历史用例 {source.get('test_case_name') or '未记录名称'} 带入，执行编号 {source['execution_id']}"
+                else:
+                    origin = {"preset": "高速道路 LTE B41 两发两收预设",
+                              "manual": "操作员手工配置"}.get(settings.get("network_parameter_source"), "未记录")
+                details.append(f"网络参数来源：{origin}。以下配置值不是本次仪器实测结果。")
+                mac = (setup.get("diagnostic_mac_profile") or {}).get("profile") or {}
+                for key, title in (("transmission_mode", "传输模式"), ("uldl_configuration", "上下行配置"),
+                                   ("special_subframe", "特殊子帧"), ("rmc_version", "参考测量信道版本")):
+                    if mac.get(key) is not None:
+                        details.append(f"{title}：{mac[key]}")
+                if settings.get("lte_rs_epre_dbm") is not None:
+                    details.append(f"参考信号设定功率：{settings['lte_rs_epre_dbm']} dBm")
+                if settings.get("lte_window_subframes") is not None:
+                    details.append(f"每个吞吐测量窗口：{settings['lte_window_subframes']} 个子帧")
             network = preset.get("network") or {}
             network = {**network, **network_overrides(settings, network)}
             if settings.get("center_frequency_mhz") is not None:
