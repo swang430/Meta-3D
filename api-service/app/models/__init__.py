@@ -9,6 +9,7 @@ from app.models.emquest_calibration import (
     EmquestRouteSelection,
     EmquestRouteRevocation,
 )
+from app.models.external_source_calibration import ExternalSourceCalibrationSession
 from app.models.route_calibration import RouteCalibrationApplication, RouteCalibrationSelection, RouteCalibrationRevocation
 from app.models.calibration import (
     SystemTRPCalibration,
