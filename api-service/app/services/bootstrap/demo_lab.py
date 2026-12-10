@@ -286,7 +286,7 @@ def _seed_demo_lab(db: Session) -> SeedResult:
         ota_lab = LabProfile(
             name=DEMO_OTA_LAB_NAME,
             description=(
-                "Meta-3D 离线验证与演示用 OTA 暗室实验室（全部使用模拟驱动，不可用于真机正式认证）。"
+                "Meta-3D 离线验证与演示用 OTA 暗室实验室（受运行期模拟驱动硬门禁保护，仅允许在模拟驱动下运行，不可用于真机正式认证）。"
             ),
             chamber_config_id=chamber.id,
             instrument_bindings=bindings,
@@ -323,7 +323,7 @@ def _seed_demo_lab(db: Session) -> SeedResult:
         cond_lab = LabProfile(
             name=DEMO_CONDUCTED_LAB_NAME,
             description=(
-                "Meta-3D 离线验证与演示用传导直连实验室（无暗室，全部使用模拟驱动，不可用于真机正式认证）。"
+                "Meta-3D 离线验证与演示用传导直连实验室（无暗室，受运行期模拟驱动硬门禁保护，仅允许在模拟驱动下运行，不可用于真机正式认证）。"
             ),
             chamber_config_id=None,
             instrument_bindings=bindings,

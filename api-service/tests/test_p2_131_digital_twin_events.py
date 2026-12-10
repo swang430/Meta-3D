@@ -7,10 +7,12 @@ from app.main import app
 from tests.test_road_test_executions import _TestingSessionLocal, _isolated_db
 
 
-def _variable_speed_scenario(client, *, trajectory_origin="synthetic_demo", events=None, segments=None, participants=None):
+def _variable_speed_scenario(client, *, trajectory_origin="synthetic_demo", rt_source_evidence=None, events=None, segments=None, participants=None):
     base = client.get("/api/v1/road-test/scenarios/highway-high-speed-001").json()
     base["name"] = f"P2-131 变速道路场景 ({trajectory_origin})"
     base["route"]["trajectory_origin"] = trajectory_origin
+    if rt_source_evidence is not None:
+        base["route"]["rt_source_evidence"] = rt_source_evidence
     base["route"]["duration_s"] = 30.0
     base["route"]["waypoints"] = [
         {"time_s": 0.0, "position": {"lat": 39.9, "lon": 116.4, "alt": 0.0}, "velocity": {"speed_kmh": 60.0, "heading_deg": 90.0}},
@@ -159,8 +161,64 @@ def test_rt_embedded_propagation_requires_rt_measured_trajectory():
         assert bad.status_code == 422
         assert "原 RT 传播已包含" in bad.json()["detail"]
 
-        # 原始 RT 实测轨迹允许 source_spatiotemporal 和 rt_embedded_propagation，并明确标注不重复叠加
-        real_rt = _variable_speed_scenario(client, trajectory_origin="rt_measured", events=rt_event)
+        # 手填航点仅把 trajectory_origin 标为 rt_measured、缺少 MPDB/源帧/帧时刻清单时，
+        # 必须拒绝进入 source_spatiotemporal，但仍允许走 timed_demo
+        unverified_rt = _variable_speed_scenario(client, trajectory_origin="rt_measured", events=[])
+        bad_spatio = client.post(
+            f"/api/v1/road-test/scenarios/{unverified_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_spatio.status_code == 422
+        assert "手填航点" in bad_spatio.json()["detail"]
+
+        ok_demo = client.post(
+            f"/api/v1/road-test/scenarios/{unverified_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "timed_demo"},
+        )
+        assert ok_demo.status_code == 200, ok_demo.text
+        assert ok_demo.json()["trajectory_summary"]["rt_source_verified"] is False
+
+        # 无原始 RT 证据时，即使走 timed_demo 也不允许挂载 rt_embedded_propagation 事件
+        unverified_rt_with_event = _variable_speed_scenario(
+            client, trajectory_origin="rt_measured", events=rt_event
+        )
+        bad_embedded = client.post(
+            f"/api/v1/road-test/scenarios/{unverified_rt_with_event['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "timed_demo"},
+        )
+        assert bad_embedded.status_code == 422
+
+        # 航点时刻与 frame_times_s 不一致时同样必须 422 拒绝
+        mismatched_frames = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": "mpdb-highway-2026-01",
+                "source_sha256": "a" * 64,
+                "source_frames": 38,
+                "frame_times_s": [0.0],
+            },
+            events=[],
+        )
+        bad_frames = client.post(
+            f"/api/v1/road-test/scenarios/{mismatched_frames['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_frames.status_code == 422
+        assert "航点时刻" in bad_frames.json()["detail"]
+
+        # 关联可核验 MPDB 工程、源帧数与帧时刻清单后，才允许 source_spatiotemporal 与 rt_embedded_propagation
+        real_rt = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": "mpdb-highway-2026-01",
+                "source_sha256": "a" * 64,
+                "source_frames": 38,
+                "frame_times_s": [0.0, 10.0, 20.0, 30.0],
+            },
+            events=rt_event,
+        )
         ok = client.post(
             f"/api/v1/road-test/scenarios/{real_rt['id']}/digital-twin/prepare",
             json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},

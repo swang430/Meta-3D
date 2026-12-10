@@ -331,6 +331,13 @@ def freeze_positioner_coordinate_profile(
     if loaded_driver is None:
         raise ValueError("loaded positioner driver is missing")
     simulated = is_mock_driver(loaded_driver)
+    from app.services.demo_lab_guard import assert_demo_lab_simulated
+    assert_demo_lab_simulated(
+        selected_lab_profile,
+        driver_simulated=simulated,
+        category_driver_mode=category.driver_mode,
+        binding_driver_mode=binding.get("driver_mode"),
+    )
     if (binding_model_id is None) != (selected_model_id is None):
         raise ValueError(
             "positioner binding and selected_model_id must both be configured"

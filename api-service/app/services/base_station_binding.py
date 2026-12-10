@@ -15,6 +15,7 @@ from app.hal.base_station_compatibility import (
 from app.hal.base_station_manifest import BaseStationAdapterManifest
 from app.models.instrument import InstrumentCategory, InstrumentConnection, InstrumentModel
 from app.models.lab_profile import LabProfile
+from app.services.demo_lab_guard import assert_demo_lab_simulated
 from app.services.instrument_hal_service import (
     get_base_station_adapter_registration,
     is_mock_driver,
@@ -374,6 +375,12 @@ def resolve_base_station_binding(
     if driver is None:
         raise ValueError("loaded driver is missing")
     simulated = is_mock_driver(driver)
+    assert_demo_lab_simulated(
+        lab,
+        driver_simulated=simulated,
+        category_driver_mode=category_driver_mode,
+        binding_driver_mode=binding_driver_mode,
+    )
 
     if (binding_model_id is None) != (selected_model_id is None):
         raise ValueError("baseStation binding and selected_model_id must both be configured")

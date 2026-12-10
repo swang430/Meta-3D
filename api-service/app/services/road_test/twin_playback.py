@@ -51,8 +51,49 @@ def _default_event_scope(event):
     return "annotation_only"
 
 
+def _has_verified_rt_source_evidence(route) -> tuple[bool, str | None]:
+    """核验路线是否关联了可追溯的原始 RT（MPDB）工程、源帧数与帧时刻清单。"""
+    ev = route.get("rt_source_evidence")
+    if not isinstance(ev, dict):
+        return False, "缺少关联的原始 RT 工程（MPDB）、源帧数与帧时刻清单"
+    project_id = ev.get("mpdb_project_id")
+    digest = ev.get("source_sha256")
+    source_frames = ev.get("source_frames")
+    frame_times = ev.get("frame_times_s")
+    if not isinstance(project_id, str) or not project_id.strip():
+        return False, "缺少原始 RT 工程标识（mpdb_project_id）"
+    if not isinstance(digest, str) or not digest.strip():
+        return False, "缺少原始 RT 工程或清单摘要（source_sha256）"
+    if type(source_frames) is not int or source_frames <= 0:
+        return False, "原始 RT 源帧总数（source_frames）须为正整数"
+    if not isinstance(frame_times, list) or not frame_times:
+        return False, "缺少原始 RT 帧时刻清单（frame_times_s）"
+    if not all(type(t) in (int, float) and math.isfinite(t) for t in frame_times):
+        return False, "原始 RT 帧时刻清单包含非法数值"
+    duration_s = route.get("duration_s")
+    if type(duration_s) not in (int, float) or not math.isfinite(duration_s) or duration_s <= 0:
+        return False, "路线时长无效，无法核验原始 RT 帧时刻清单"
+    if (
+        not all(0 <= t <= duration_s for t in frame_times)
+        or frame_times != sorted(set(frame_times))
+    ):
+        return False, "原始 RT 帧时刻清单须在路线时长内严格递增"
+    if len(frame_times) > source_frames:
+        return False, "原始 RT 帧时刻清单长度超出源帧总数"
+    waypoint_times = [wp.get("time_s") for wp in (route.get("waypoints") or []) if isinstance(wp, dict)]
+    if not waypoint_times or any(
+        type(t) not in (int, float) or not math.isfinite(t) for t in waypoint_times
+    ):
+        return False, "路线航点时刻缺失或无效，无法与原始 RT 帧时刻对齐"
+    frame_time_set = {float(t) for t in frame_times}
+    if any(float(t) not in frame_time_set for t in waypoint_times):
+        return False, "航点时刻与原始 RT 帧时刻清单不一致，手填航点不能混入原始射线轨迹回放"
+    return True, None
+
+
 def _build_trajectory_summary(route):
     origin = _resolve_trajectory_origin(route)
+    rt_verified, rt_reason = _has_verified_rt_source_evidence(route)
     speeds = [s for wp in route["waypoints"] if (s := _finite_speed(wp)) is not None]
     min_speed = min(speeds) if speeds else None
     max_speed = max(speeds) if speeds else None
@@ -60,6 +101,8 @@ def _build_trajectory_summary(route):
     return {
         "trajectory_origin": origin,
         "trajectory_origin_label": _ORIGIN_LABELS[origin],
+        "rt_source_verified": bool(origin == "rt_measured" and rt_verified),
+        "rt_source_unverified_reason": None if (origin == "rt_measured" and rt_verified) else rt_reason,
         "waypoint_count": len(route["waypoints"]),
         "duration_s": route["duration_s"],
         "min_speed_kmh": round(min_speed, 3) if min_speed is not None else None,
@@ -102,18 +145,18 @@ def _build_segments_and_participants(snapshot, duration_s):
     return segments, seen_segments, participants, seen_participants
 
 
-def _build_event_schedule(snapshot, duration_s, trajectory_origin, seen_segments, seen_participants):
+def _build_event_schedule(snapshot, duration_s, trajectory_origin, seen_segments, seen_participants, *, rt_source_verified: bool = False):
     schedule = []
     for idx, event in enumerate(snapshot.get("events") or []):
         trigger_s = event.get("trigger_time_s")
         if type(trigger_s) not in (int, float) or not math.isfinite(trigger_s):
             raise HTTPException(422, f"第 {idx + 1} 条道路事件的触发时刻无效。")
         scope = _default_event_scope(event)
-        if scope == "rt_embedded_propagation" and trajectory_origin != "rt_measured":
+        if scope == "rt_embedded_propagation" and (trajectory_origin != "rt_measured" or not rt_source_verified):
             raise HTTPException(
                 422,
-                "存在标注为“原 RT 传播已包含”的事件，但当前轨迹并非原始 RT 实测来源；"
-                "请核对轨迹来源，或将事件改为实际执行业务或纯注记。",
+                "存在标注为“原 RT 传播已包含”的事件，但当前轨迹缺少可核验的原始 RT 工程与帧时刻依据；"
+                "请关联原始 RT 工程，或将事件改为实际执行业务或纯注记。",
             )
         seg_id = event.get("segment_id")
         if seg_id is not None and seg_id not in seen_segments:
@@ -186,10 +229,12 @@ def freeze(scenario, config):
             or times != sorted(set(times))):
         raise HTTPException(422, "路线须有有效时长，航点时刻须在路线内按顺序递增。")
     trajectory_summary = _build_trajectory_summary(route)
-    if playback_basis == "source_spatiotemporal" and trajectory_summary["trajectory_origin"] != "rt_measured":
+    if playback_basis == "source_spatiotemporal" and not trajectory_summary["rt_source_verified"]:
+        detail_reason = trajectory_summary.get("rt_source_unverified_reason")
         raise HTTPException(
             422,
-            "当前场景缺少原始 RT 时空对应依据，不能作为物理重放；请改用定时演示（不冒充物理重放）。",
+            f"当前场景缺少可核验的原始 RT 时空对应依据（{detail_reason or '轨迹来源非原 RT 实测'}），"
+            "手填航点不能作为原始射线轨迹回放；请改用定时演示（timed_demo）。",
         )
     segments, seen_segments, participants, seen_participants = _build_segments_and_participants(
         snapshot, route["duration_s"]
@@ -200,6 +245,7 @@ def freeze(scenario, config):
         trajectory_summary["trajectory_origin"],
         seen_segments,
         seen_participants,
+        rt_source_verified=trajectory_summary["rt_source_verified"],
     )
     return dict(
         **({} if known_band else {"working_point_note": f"频段 {scenario.network.band} 的射频工作点未核验，仅运行软件模型。"}),
