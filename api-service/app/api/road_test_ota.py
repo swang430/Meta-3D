@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import re
 from typing import Annotated
 from datetime import datetime, timezone
 from pathlib import Path
@@ -115,8 +116,29 @@ _ROUTE_CAL_SOURCE_LABELS = {
 }
 
 
-def _resolve_system_route_calibration(db, lab, chamber, frequency_mhz):
-    """只读检索当前实验室、当前暗室启用拓扑在系统校准中已采用的通路校准覆盖。"""
+def _parse_ce_port_number(ce_port) -> int | None:
+    if type(ce_port) is int and ce_port >= 1:
+        return ce_port
+    if not isinstance(ce_port, str):
+        return None
+    m = re.match(r"^(?:B|OUT|RF|PORT)?\s*0*([1-9]\d*)$", ce_port.strip(), re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+def _resolve_system_route_calibration(
+    db,
+    lab,
+    chamber,
+    frequency_mhz,
+    *,
+    expected_mapping: list[dict] | None = None,
+    chamber_probes: list | None = None,
+):
+    """只读检索当前实验室、当前暗室启用拓扑在系统校准中已采用的通路校准覆盖。
+
+    必须按本次实际生效的 probe_mapping（探头编号、极化、物理输出端口）逐一核对，
+    不能把拓扑内局部通路覆盖误判为本次测试全部探头已覆盖。
+    """
     if lab is None or not lab.is_active or chamber is None or lab.chamber_config_id != chamber.id:
         return None
     if type(frequency_mhz) not in (int, float) or not math.isfinite(frequency_mhz) or frequency_mhz <= 0:
@@ -148,28 +170,57 @@ def _resolve_system_route_calibration(db, lab, chamber, frequency_mhz):
             "topology_name": topo.name,
             "operating_mode": mode,
             "frequency_mhz": float(frequency_mhz),
-            "total_routes": 0,
+            "total_routes": len(expected_mapping or []),
             "covered_routes": 0,
-            "missing_routes": 0,
+            "missing_routes": len(expected_mapping or []),
             "sources": [],
             "warnings": [str(exc)],
             "provenance": "real",
         }
     entries = frozen.get("route_entries") or []
-    total = len(entries)
-    covered = sum(
-        1
-        for entry in entries
-        if entry.get("source_kind") in _ROUTE_CAL_SOURCE_LABELS and entry.get("value_db") is not None
-    )
-    missing = total - covered
-    sources = sorted(
-        {
-            _ROUTE_CAL_SOURCE_LABELS[entry["source_kind"]]
-            for entry in entries
-            if entry.get("source_kind") in _ROUTE_CAL_SOURCE_LABELS and entry.get("value_db") is not None
+    warnings = list(frozen.get("warnings") or [])
+    covered_index: dict[tuple[int, str, int], str] = {}
+    for entry in entries:
+        src = entry.get("source_kind")
+        if src not in _ROUTE_CAL_SOURCE_LABELS or entry.get("value_db") is None:
+            continue
+        port_num = _parse_ce_port_number(entry.get("ce_port"))
+        probe_num = entry.get("probe_id")
+        pol = entry.get("polarization")
+        if type(probe_num) is int and pol in ("V", "H") and port_num is not None:
+            covered_index[(probe_num, pol, port_num)] = _ROUTE_CAL_SOURCE_LABELS[src]
+
+    if not expected_mapping:
+        return {
+            "available": False,
+            "topology_id": str(topo.id),
+            "topology_name": topo.name,
+            "operating_mode": mode,
+            "frequency_mhz": float(frequency_mhz),
+            "total_routes": 0,
+            "covered_routes": 0,
+            "missing_routes": 0,
+            "sources": sorted(set(covered_index.values())),
+            "warnings": warnings,
+            "provenance": "real",
         }
+
+    probes_list = chamber_probes if chamber_probes is not None else (
+        db.query(Probe).filter(Probe.chamber_config_id == chamber.id, Probe.is_active.is_(True)).all()
     )
+    probe_numbers = {str(p.id): p.probe_number for p in probes_list}
+    matched_sources: set[str] = set()
+    covered = 0
+    for row in expected_mapping:
+        probe_num = probe_numbers.get(str(row.get("probe_id")))
+        pol = row.get("polarization")
+        out_port = row.get("output_port")
+        key = (probe_num, pol, out_port) if (type(probe_num) is int and pol in ("V", "H") and type(out_port) is int) else None
+        if key is not None and key in covered_index:
+            covered += 1
+            matched_sources.add(covered_index[key])
+    total = len(expected_mapping)
+    missing = total - covered
     return {
         "available": total > 0 and missing == 0,
         "topology_id": str(topo.id),
@@ -179,8 +230,8 @@ def _resolve_system_route_calibration(db, lab, chamber, frequency_mhz):
         "total_routes": total,
         "covered_routes": covered,
         "missing_routes": missing,
-        "sources": sources,
-        "warnings": list(frozen.get("warnings") or []),
+        "sources": sorted(matched_sources),
+        "warnings": warnings,
         "provenance": "real",
     }
 
@@ -332,7 +383,9 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
                 add_reason("暗室工作频段未覆盖 " + "、".join(gaps) + "。", wp_issues)
         choice, options, issue = cdl_chamber.choose_calibration(
             registrations(lab), chamber, selection.direction, mapping, frequency, bw, selection.calibration_id)
-        sys_cal = _resolve_system_route_calibration(db, lab, chamber, frequency)
+        sys_cal = _resolve_system_route_calibration(
+            db, lab, chamber, frequency, expected_mapping=mapping if not errors else None, chamber_probes=probes
+        )
         sys_cal_resolved = True
         if preview:
             cal_opts = [{k:o[k] for k in ("id","name","reasons")} for o in options]
@@ -489,7 +542,11 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
         add_reason(err, wp_issues)
     if frequency is not None:
         ids["operating_frequency_mhz"] = frequency
-    system_route_cal = sys_cal if sys_cal_resolved else _resolve_system_route_calibration(db, lab, chamber, frequency)
+    system_route_cal = (
+        sys_cal
+        if sys_cal_resolved
+        else _resolve_system_route_calibration(db, lab, chamber, frequency, expected_mapping=mapping or None)
+    )
     if system_route_cal is not None:
         ids["system_route_calibration"] = system_route_cal
     if playback:

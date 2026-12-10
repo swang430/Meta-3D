@@ -50,7 +50,16 @@ def _seed_chamber_and_lab(db, name_prefix: str, freq_min=3400.0, freq_max=3600.0
     return str(lab.id), str(chamber.id), [str(p.id) for p in probes]
 
 
-def _seed_active_topology_and_legacy_cert(db, lab_id: str, chamber_id: str, frequency_mhz: float, *, cover_all: bool):
+def _seed_active_topology_and_legacy_cert(
+    db,
+    lab_id: str,
+    chamber_id: str,
+    frequency_mhz: float,
+    *,
+    num_routes: int = 8,
+    cover_all: bool = True,
+    mismatch_polarization: bool = False,
+):
     from uuid import UUID
     from app.models.instrument import InstrumentCategory
     from app.models.probe_calibration import CalibrationStatus, ProbePathLossCalibration
@@ -62,18 +71,18 @@ def _seed_active_topology_and_legacy_cert(db, lab_id: str, chamber_id: str, freq
         db.add(sw_cat)
         db.flush()
 
-    nodes = [
-        {"id": "ce-1", "type": "ce_port", "label": "F64 Out 1", "params": {"ce_port": "B1"}},
-        {"id": "ce-2", "type": "ce_port", "label": "F64 Out 2", "params": {"ce_port": "B2"}},
-        {"id": "p1", "type": "probe", "label": "Probe 1 V", "params": {"probe_id": 1, "polarization": "V"}},
-        {"id": "p2", "type": "probe", "label": "Probe 2 H", "params": {"probe_id": 2, "polarization": "H"}},
-    ]
-    connections = [
-        {"id": "c1", "source": "ce-1", "source_pin": "OUT", "target": "p1", "target_pin": "IN"},
-        {"id": "c2", "source": "ce-2", "source_pin": "OUT", "target": "p2", "target_pin": "IN"},
-    ]
+    nodes = []
+    connections = []
+    active_conns = []
+    for idx in range(1, num_routes + 1):
+        pol = "H" if (mismatch_polarization and idx == 2) else "V"
+        nodes.append({"id": f"ce-{idx}", "type": "ce_port", "label": f"F64 Out {idx}", "params": {"ce_port": f"B{idx}"}})
+        nodes.append({"id": f"p{idx}", "type": "probe", "label": f"Probe {idx} {pol}", "params": {"probe_id": idx, "polarization": pol}})
+        cid = f"c{idx}"
+        connections.append({"id": cid, "source": f"ce-{idx}", "source_pin": "OUT", "target": f"p{idx}", "target_pin": "IN"})
+        active_conns.append(cid)
     operating_modes = [
-        {"id": "mimo_ota", "name": "MIMO OTA", "active_connections": ["c1", "c2"]},
+        {"id": "mimo_ota", "name": "MIMO OTA", "active_connections": active_conns},
     ]
     topo = SwitchTopology(
         switch_category_id=sw_cat.id,
@@ -168,12 +177,17 @@ def test_vrt_ota_reuses_system_route_calibration_and_blocks_gaps_or_cross_chambe
         body = prep.json()
         assert body.get("system_route_calibration") is not None, (body.get("operating_frequency_mhz"), body.get("pending_checks"), body.get("reasons"))
         assert body["system_route_calibration"]["available"] is True
-        assert body["system_route_calibration"]["covered_routes"] == 2
-        assert body["system_route_calibration"]["total_routes"] == 2
+        assert body["system_route_calibration"]["covered_routes"] == 8
+        assert body["system_route_calibration"]["total_routes"] == 8
         assert body["calibration_id"] == "system_route_calibration"
         assert body["calibration"]["source"] == "system_route_calibration"
         assert any(opt["id"] == "system_route_calibration" for opt in body["calibration_options"])
         assert body["ready"] is True, body["reasons"]
+
+        # 旧执行记录不含 system_route_calibration 只读预览字段时，_preparation_matches 仍须兼容
+        from app.services.road_test.conducted_runner import _preparation_matches
+        legacy_saved = {k: v for k, v in body.items() if k != "system_route_calibration"}
+        assert _preparation_matches(body, legacy_saved) is True
 
         # 显式传入 calibration_id="system_route_calibration" 也必须通过校验
         prep_explicit = client.post(
@@ -209,10 +223,14 @@ def test_vrt_ota_reuses_system_route_calibration_and_blocks_gaps_or_cross_chambe
         assert cross_body.get("system_route_calibration") is None
         assert cross_body["ready"] is False
 
-        # 3. 系统校准存在通路缺口时不得放行
+        # 3. 系统校准存在通路缺口、拓扑仅声明局部探头或极化不匹配时均不得放行
         with _TestingSessionLocal() as db:
             lab_gap_id, chamber_gap_id, _ = _seed_chamber_and_lab(db, "P2-135缺口室")
-            _seed_active_topology_and_legacy_cert(db, lab_gap_id, chamber_gap_id, 3500.0, cover_all=False)
+            _seed_active_topology_and_legacy_cert(db, lab_gap_id, chamber_gap_id, 3500.0, num_routes=8, cover_all=False)
+            lab_partial_id, chamber_partial_id, _ = _seed_chamber_and_lab(db, "P2-135局部室")
+            _seed_active_topology_and_legacy_cert(
+                db, lab_partial_id, chamber_partial_id, 3500.0, num_routes=2, cover_all=True, mismatch_polarization=True
+            )
         prep_gap = client.post(
             ROOT + "/ota/prepare",
             json={
@@ -228,8 +246,28 @@ def test_vrt_ota_reuses_system_route_calibration_and_blocks_gaps_or_cross_chambe
         assert prep_gap.status_code == 200, prep_gap.text
         gap_body = prep_gap.json()
         assert gap_body["system_route_calibration"]["available"] is False
-        assert gap_body["system_route_calibration"]["missing_routes"] == 1
+        assert gap_body["system_route_calibration"]["missing_routes"] == 7
         assert gap_body["ready"] is False
+
+        prep_partial = client.post(
+            ROOT + "/ota/prepare",
+            json={
+                "scenario_id": scenario_id,
+                "lab_profile_id": lab_partial_id,
+                "chamber_id": chamber_partial_id,
+                "asset_id": cdl_asset_id,
+                "standard_station_id": station_id,
+                "calibration_id": "system_route_calibration",
+                "test_settings": settings,
+            },
+        )
+        assert prep_partial.status_code == 200, prep_partial.text
+        partial_body = prep_partial.json()
+        assert partial_body["system_route_calibration"]["available"] is False
+        assert partial_body["system_route_calibration"]["total_routes"] == 8
+        assert partial_body["system_route_calibration"]["covered_routes"] == 1
+        assert partial_body["system_route_calibration"]["missing_routes"] == 7
+        assert partial_body["ready"] is False
 
         # 4. 已停用实验室不得在 /ota/prepare 崩溃为 500
         with _TestingSessionLocal() as db:

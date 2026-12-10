@@ -241,6 +241,8 @@ def _preparation_matches(fresh, saved):
     current = fresh.get("playback")
     if isinstance(previous, dict) and isinstance(current, dict) and "source_frames" not in previous:
         fresh = {**fresh, "playback": {key: value for key, value in current.items() if key != "source_frames"}}
+    if "system_route_calibration" not in saved and "system_route_calibration" in fresh:
+        fresh = {k: v for k, v in fresh.items() if k != "system_route_calibration"}
     if "operating_frequency_mhz" not in saved and fresh.get("operating_frequency_mhz") is not None:
         preset = saved.get("scenario_snapshot") or {}
         old_network = (preset.get("step_configuration") or {}).get("network_config") or {}
