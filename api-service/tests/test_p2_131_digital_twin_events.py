@@ -215,8 +215,10 @@ def test_rt_embedded_propagation_requires_rt_measured_trajectory(tmp_path, monke
         # 在服务器道路场景库写入真实的已导入 MPDB 工程记录
         src_sha = "a" * 64
         ver_sha = "c" * 64
+        valid_project_id = "11111111-2222-3333-4444-555555555555"
         scene_dir = tmp_path / "road-scenes" / src_sha / ver_sha
         scene_dir.mkdir(parents=True)
+        (scene_dir / "references" / "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee").mkdir(parents=True)
         (scene_dir / "scene.json").write_text(
             json.dumps(
                 {
@@ -224,8 +226,9 @@ def test_rt_embedded_propagation_requires_rt_measured_trajectory(tmp_path, monke
                     "mode": "ota",
                     "source_sha256": src_sha,
                     "version": ver_sha,
-                    "project_id": "mpdb-highway-2026-01",
+                    "project_id": valid_project_id,
                     "source_frames": 38,
+                    "time_source": "compute-link-plan.manifest.json:rtSampleTimesSeconds",
                     "source_times_s": [0.0, 10.0, 20.0, 30.0],
                 },
                 ensure_ascii=False,
@@ -233,12 +236,70 @@ def test_rt_embedded_propagation_requires_rt_measured_trajectory(tmp_path, monke
             encoding="utf-8",
         )
 
+        # 路径穿越形式的工程标识（非 UUID）必须被拒绝
+        traversal_rt = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": "../../scene.json",
+                "source_sha256": src_sha,
+                "source_frames": 38,
+                "frame_times_s": [0.0, 10.0, 20.0, 30.0],
+            },
+            events=[],
+        )
+        bad_traversal = client.post(
+            f"/api/v1/road-test/scenarios/{traversal_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_traversal.status_code == 422
+
+        # 操作员编排时间（operator_constant_speed）的工程即使在服务器库里也不能认证为原始 RT 时空重放
+        op_sha = "d" * 64
+        op_ver = "e" * 64
+        op_project_id = "22222222-3333-4444-5555-666666666666"
+        op_dir = tmp_path / "road-scenes" / op_sha / op_ver
+        op_dir.mkdir(parents=True)
+        (op_dir / "scene.json").write_text(
+            json.dumps(
+                {
+                    "name": "操作员等速编排工程",
+                    "mode": "ota",
+                    "source_sha256": op_sha,
+                    "version": op_ver,
+                    "project_id": op_project_id,
+                    "source_frames": 38,
+                    "time_source": "operator_constant_speed",
+                    "source_times_s": [0.0, 10.0, 20.0, 30.0],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        op_rt = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": op_project_id,
+                "source_sha256": op_sha,
+                "source_frames": 38,
+                "frame_times_s": [0.0, 10.0, 20.0, 30.0],
+            },
+            events=[],
+        )
+        bad_op_clock = client.post(
+            f"/api/v1/road-test/scenarios/{op_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_op_clock.status_code == 422
+        assert "不是原始射线追踪时钟" in bad_op_clock.json()["detail"]
+
         # 航点时刻与 frame_times_s 不一致时同样必须 422 拒绝
         mismatched_frames = _variable_speed_scenario(
             client,
             trajectory_origin="rt_measured",
             rt_source_evidence={
-                "mpdb_project_id": "mpdb-highway-2026-01",
+                "mpdb_project_id": valid_project_id,
                 "source_sha256": src_sha,
                 "source_frames": 38,
                 "frame_times_s": [0.0],
@@ -257,7 +318,7 @@ def test_rt_embedded_propagation_requires_rt_measured_trajectory(tmp_path, monke
             client,
             trajectory_origin="rt_measured",
             rt_source_evidence={
-                "mpdb_project_id": "mpdb-highway-2026-01",
+                "mpdb_project_id": valid_project_id,
                 "source_sha256": src_sha,
                 "source_frames": 38,
                 "frame_times_s": [0.0, 10.0, 20.0, 30.0],

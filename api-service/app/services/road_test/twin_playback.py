@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 from datetime import datetime
+from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -51,9 +52,21 @@ def _default_event_scope(event):
     return "annotation_only"
 
 
+_OPERATOR_TIME_SOURCES = frozenset(
+    {
+        "operator_constant_speed",
+        "operator_segment_durations",
+    }
+)
+
+
 def _find_server_mpdb_scene_record(source_sha256: str, project_id: str) -> dict | None:
     """在服务器持久化道路场景库中核验已导入的原始 RT（MPDB）工程记录。"""
     if len(source_sha256) != 64 or any(c not in "0123456789abcdef" for c in source_sha256.lower()):
+        return None
+    try:
+        canonical_project_id = str(UUID(project_id))
+    except (ValueError, AttributeError, TypeError):
         return None
     from app.api.mpdb_projects import _scene_library
 
@@ -76,12 +89,18 @@ def _find_server_mpdb_scene_record(source_sha256: str, project_id: str) -> dict 
             continue
         if str(record.get("source_sha256") or "").lower() != source_sha256.lower():
             continue
-        if str(record.get("project_id") or "") == project_id:
+        if str(record.get("project_id") or "") == canonical_project_id:
             return record
         refs_dir = version_dir / "references"
         if refs_dir.is_dir():
             for src_dir in refs_dir.iterdir():
-                if src_dir.is_dir() and (src_dir / project_id).is_file():
+                if not src_dir.is_dir():
+                    continue
+                try:
+                    UUID(src_dir.name)
+                except ValueError:
+                    continue
+                if (src_dir / canonical_project_id).is_file():
                     return record
     return None
 
@@ -127,7 +146,18 @@ def _has_verified_rt_source_evidence(route) -> tuple[bool, str | None]:
     # 服务器端权威真值核对：必须命中服务器已导入的原始 MPDB 场景记录
     saved_scene = _find_server_mpdb_scene_record(digest.strip().lower(), project_id.strip())
     if saved_scene is None:
-        return False, "服务器端未找到与该工程标识和摘要一致的已导入原始 RT（MPDB）工程记录"
+        return False, "服务器端未找到与该工程标识（须为有效 UUID）和摘要一致的已导入原始 RT（MPDB）工程记录"
+    saved_time_source = saved_scene.get("time_source")
+    if (
+        not isinstance(saved_time_source, str)
+        or not saved_time_source.strip()
+        or saved_time_source in _OPERATOR_TIME_SOURCES
+        or saved_time_source.startswith("operator_")
+    ):
+        return False, (
+            f"服务器已导入工程的时间来源（{saved_time_source or '未知'}）不是原始射线追踪时钟，"
+            "不能作为原始 RT 时空对应重放"
+        )
     saved_frames = saved_scene.get("source_frames")
     if type(saved_frames) is not int or saved_frames != source_frames:
         return False, "声明的源帧总数与服务器已导入的原始 RT 工程不一致"
