@@ -7,6 +7,7 @@ Usage::
 
     cd api-service
     python -m scripts.bootstrap
+    python -m scripts.bootstrap --with-demo-lab  # include optional offline demo lab pack
     python -m scripts.bootstrap --dry-run    # plan only, no writes
     python -m scripts.bootstrap --force      # rerun even if up-to-date
     python -m scripts.bootstrap --only chamber_presets    # one seeder
@@ -22,7 +23,13 @@ import logging
 import sys
 
 from app.db.database import SessionLocal
-from app.services.bootstrap import ALL_SEEDERS, run_all
+from app.services.bootstrap import (
+    ALL_SEEDERS,
+    OPTIONAL_SEEDERS,
+    demo_lab_seed_enabled,
+    demo_lab_seeder,
+    run_all,
+)
 
 
 def main() -> int:
@@ -39,6 +46,14 @@ def main() -> int:
         "--only", action="append", metavar="SEEDER_NAME",
         help="Only run the named seeder(s); may be passed multiple times",
     )
+    parser.add_argument(
+        "--with-demo-lab", action="store_true",
+        help=(
+            "Also run optional demo_lab seeder (OTA & Conducted mock labs, "
+            "active OTA topology, example DUT & SIM). Equivalent to "
+            "META3D_SEED_DEMO_LAB=true."
+        ),
+    )
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -46,16 +61,26 @@ def main() -> int:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    selected = ALL_SEEDERS
+    all_known = list(ALL_SEEDERS) + list(OPTIONAL_SEEDERS)
+    if args.only and args.with_demo_lab:
+        print(
+            "ERROR: --only and --with-demo-lab cannot be combined "
+            "(use `--only demo_lab` to run only demo_lab).",
+            file=sys.stderr,
+        )
+        return 1
+    selected = list(ALL_SEEDERS)
+    if args.with_demo_lab or demo_lab_seed_enabled():
+        selected.append(demo_lab_seeder)
     if args.only:
-        unknown = set(args.only) - {s.name for s in ALL_SEEDERS}
+        unknown = set(args.only) - {s.name for s in all_known}
         if unknown:
             print(f"ERROR: unknown seeder(s): {', '.join(sorted(unknown))}",
                   file=sys.stderr)
-            print(f"Available: {', '.join(s.name for s in ALL_SEEDERS)}",
+            print(f"Available: {', '.join(s.name for s in all_known)}",
                   file=sys.stderr)
             return 1
-        selected = [s for s in ALL_SEEDERS if s.name in args.only]
+        selected = [s for s in all_known if s.name in args.only]
 
     db = SessionLocal()
     try:

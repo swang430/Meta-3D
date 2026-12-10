@@ -442,6 +442,36 @@ def list_topology_templates():
     return _list_template_ids()
 
 
+def prepare_template_topology_data(template_id: str) -> dict:
+    """加载、校验并规范化命名拓扑模板数据（供 API 导入与可选 bootstrap 共用）。"""
+    generate = _load_template(template_id)
+    topo_data = generate()
+    # 模板沿4a保留typed旧数值字符串；新增非法量值必须早于替换旧行/默认位写入。
+    for edge in topo_data.get('connections', []):
+        if 'cable_loss_db' in edge:
+            value = edge['cable_loss_db']
+            validate_number(float(value) if isinstance(value, str) else value,
+                            key='cable_loss_db', nonnegative=True)
+    _validate_structure(topo_data.get('nodes', []), topo_data.get('connections', []),
+                        topo_data.get('operating_modes', []))
+    _validate_nominal(topo_data.get('nodes', []), topo_data.get('connections', []))
+    # 模板不补默认；只规范化此次新说明的空白来源。
+    topo_data = deepcopy(topo_data)
+    topo_data['nodes'] = preserve_graph_rows(topo_data.get('nodes', []), topo_data.get('nodes', []))
+    for edge in topo_data.get('connections', []):
+        if 'nominal_metadata' in edge:
+            edge['nominal_metadata'] = normalize_nominal_metadata(edge['nominal_metadata'])
+    _validate_structure(topo_data.get('nodes', []), topo_data.get('connections', []),
+                        topo_data.get('operating_modes', []))
+    _validate_ports(topo_data.get('nodes', []), topo_data.get('connections', []),
+                    allow_legacy_missing=True)
+    _validate_internal_paths(topo_data.get('nodes', []), topo_data.get('connections', []),
+                             topo_data.get('operating_modes', []), allow_legacy_missing=True)
+    _validate_loss_owners(topo_data.get('nodes', []), topo_data.get('connections', []),
+                          topo_data.get('operating_modes', []))
+    return topo_data
+
+
 @router.post("/import/from-template", response_model=SwitchTopologyResponse)
 @topology_write
 def import_topology_from_template(
@@ -486,35 +516,10 @@ def import_topology_from_template(
     lock_chamber(db, chamber.id)
     _assert_chamber_consistent(chamber_id, chamber.id)
 
-    generate = _load_template(template_id)
-    topo_data = generate()
-    # 模板沿4a保留typed旧数值字符串；新增非法量值必须早于替换旧行/默认位写入。
     try:
-        for edge in topo_data.get('connections', []):
-            if 'cable_loss_db' in edge:
-                value = edge['cable_loss_db']
-                validate_number(float(value) if isinstance(value, str) else value,
-                                key='cable_loss_db', nonnegative=True)
+        topo_data = prepare_template_topology_data(template_id)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
-    _validate_structure(topo_data.get('nodes', []), topo_data.get('connections', []),
-                        topo_data.get('operating_modes', []))
-    _validate_nominal(topo_data.get('nodes', []), topo_data.get('connections', []))
-    # 模板不补默认；只规范化此次新说明的空白来源。
-    topo_data = deepcopy(topo_data)
-    topo_data['nodes'] = preserve_graph_rows(topo_data.get('nodes', []), topo_data.get('nodes', []))
-    for edge in topo_data.get('connections', []):
-        if 'nominal_metadata' in edge:
-            edge['nominal_metadata'] = normalize_nominal_metadata(edge['nominal_metadata'])
-    _validate_structure(topo_data.get('nodes', []), topo_data.get('connections', []),
-                        topo_data.get('operating_modes', []))
-    _validate_ports(topo_data.get('nodes', []), topo_data.get('connections', []),
-                    allow_legacy_missing=True)
-    _validate_internal_paths(topo_data.get('nodes', []), topo_data.get('connections', []),
-                             topo_data.get('operating_modes', []), allow_legacy_missing=True)
-
-    _validate_loss_owners(topo_data.get('nodes', []), topo_data.get('connections', []),
-                          topo_data.get('operating_modes', []))
     if replace_existing:
         existing = db.query(SwitchTopology.id).filter(
             SwitchTopology.switch_category_id == switch_category_id,
