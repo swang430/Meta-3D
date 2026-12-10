@@ -1083,7 +1083,27 @@ export interface CmwLteNetworkSource {
   rmc_version?: number | null
   settings: Pick<ConductedTestSettings, 'expected_network'|'band'|'center_frequency_mhz'|'bandwidth_mhz'|'lte_rs_epre_dbm'|'lte_window_subframes'>
 }
+export interface VrtDutProfileSnapshot {
+  id: string
+  name: string
+  manufacturer?: string | null
+  model_name?: string | null
+  ue_category?: string | null
+  supported_bands?: string[]
+}
+
+export interface VrtSimProfileSnapshot {
+  id: string
+  name: string
+  imsi?: string | null
+  iccid?: string | null
+  card_kind?: string | null
+  sim_form?: string | null
+}
+
 export interface ConductedSelection {
+  dut_profile_id?: string | null
+  sim_profile_id?: string | null
   diagnostic?: {four_cables_confirmed?:boolean;rf1c_confirmed?:boolean;power_file?:string|null;estimated_cable_losses_db?:(number|null)[]} | null
   device_configuration_key?: string | null
   use_lab_wiring?: true | null
@@ -1101,6 +1121,8 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  dut_profile_snapshot?: VrtDutProfileSnapshot | null
+  sim_profile_snapshot?: VrtSimProfileSnapshot | null
   diagnostic_mac_profile?: {
     profile?: {
       transmission_mode?: string | null
@@ -1275,6 +1297,8 @@ export interface ExecutionReport {
 
 
 export interface OtaSelection {
+  dut_profile_id?: string | null
+  sim_profile_id?: string | null
   device_configuration_key?: string | null
   calibration_id?: string|null
   channel_reference?: {kind:'cdl'|'smu'|'asc_manifest'|'ota_manifest'; sha256?:string | null} | null
@@ -1312,6 +1336,8 @@ export interface OtaSystemRouteCalibration {
 }
 
 export interface OtaPreparation extends OtaSelection {
+  dut_profile_snapshot?: VrtDutProfileSnapshot | null
+  sim_profile_snapshot?: VrtSimProfileSnapshot | null
   adaptation_checks?: OtaAdaptationCheck[]
   system_route_calibration?: OtaSystemRouteCalibration | null
   calibration_options?: {id:string; name:string; reasons:string[]}[]

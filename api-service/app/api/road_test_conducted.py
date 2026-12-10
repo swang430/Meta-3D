@@ -73,6 +73,8 @@ class Selection(BaseModel):
     road_project: RoadProjectReference | None = None
     device_configuration_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     use_lab_wiring: Literal[True] | None = None
+    dut_profile_id: UUID | None = None
+    sim_profile_id: UUID | None = None
 
 
 def _options(db, model):
@@ -135,10 +137,14 @@ class ConductedOptions(BaseModel):
     labs: list[LabOption]
     topologies: list[ConductedOption]
     assets: list[ConductedOption]
+    dut_profiles: list[dict] = Field(default_factory=list)
+    sim_profiles: list[dict] = Field(default_factory=list)
 
 
 @router.get("/options", response_model=ConductedOptions, response_model_exclude_unset=True)
 def options(db: Session = Depends(get_db)):
+    from app.services.road_test.asset_profiles import list_active_dut_and_sim_options
+
     assets = {a["id"]: a for a in _options(db, ChannelAsset)}
     for lab in db.query(LabProfile).filter(LabProfile.is_active.is_(True)):
         for r in _registrations(lab):
@@ -150,8 +156,9 @@ def options(db: Session = Depends(get_db)):
         lab = db.get(LabProfile, UUID(option["id"]))
         current = current_topology_id(lab)
         labs.append({**option, **({"current_topology_id":current} if current else {})})
+    asset_profiles = list_active_dut_and_sim_options(db)
     return {"labs": labs, "topologies": _options(db, Topology),
-            "assets": list(assets.values())}
+            "assets": list(assets.values()), **asset_profiles}
 
 
 class Path(BaseModel):
@@ -1164,6 +1171,18 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
         except (OSError, ValueError, KeyError, TypeError) as exc:
             reasons.append(f"接收功率计划未通过核对：{exc}")
     check_downlink_band(network, frequency, reasons)
+    from app.services.road_test.asset_profiles import resolve_dut_and_sim
+    for key in ("dut_profile_id", "sim_profile_id"):
+        if ids.get(key) is None:
+            ids.pop(key, None)
+    dut_snap, sim_snap, asset_profile_reasons = resolve_dut_and_sim(
+        db, selection.dut_profile_id, selection.sim_profile_id
+    )
+    reasons.extend(asset_profile_reasons)
+    if dut_snap is not None:
+        ids["dut_profile_snapshot"] = dut_snap
+    if sim_snap is not None:
+        ids["sim_profile_snapshot"] = sim_snap
     if frequency is not None:
         ids["operating_frequency_mhz"] = frequency
     if playback:
@@ -1219,6 +1238,8 @@ class ConductedPreparation(Selection):
     idle_cell_configuration_available: bool = False
     pending_checks: list[str] = Field(default_factory=list)
     operating_frequency_mhz: float | None = None
+    dut_profile_snapshot: dict | None = None
+    sim_profile_snapshot: dict | None = None
     playback: dict | None = None
     scenario_sha256: str
     scenario_version: str
