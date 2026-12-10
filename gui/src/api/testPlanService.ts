@@ -261,6 +261,8 @@ export interface CaseExecuteResponse {
   snapshot_test_case_id: string
   source_test_case_id: string
   status: string
+  effective_lab_profile_id?: string | null
+  lab_profile_overridden?: boolean
 }
 
 export interface CaseExecutionStatus {
@@ -331,8 +333,18 @@ export interface ExecutionScpiEvidence {
   reason: string
 }
 
-export async function executeTestCase(caseId: string): Promise<CaseExecuteResponse> {
-  const response = await testPlanClient.post(`/test-plans/cases/${caseId}/execute`)
+export async function executeTestCase(
+  caseId: string,
+  options?: { lab_profile_id?: string | null },
+): Promise<CaseExecuteResponse> {
+  const payload =
+    options && options.lab_profile_id
+      ? { lab_profile_id: options.lab_profile_id }
+      : undefined
+  const response = await testPlanClient.post(
+    `/test-plans/cases/${caseId}/execute`,
+    payload,
+  )
   return response.data
 }
 

@@ -203,10 +203,16 @@ class CaseNotExecutable(ValueError):
     """用例不可执行 (类型不支持等) — API 层转 422。"""
 
 
-def launch_test_case_execution(db, test_case_id: UUID) -> TestExecution:
+def launch_test_case_execution(
+    db,
+    test_case_id: UUID,
+    *,
+    lab_profile_id: Optional[UUID] = None,
+) -> TestExecution:
     """执行入口 (API 调用, 必须在事件循环内):
 
     校验 → 快照 → 建执行行 → 后台 task。返回已 commit 的 TestExecution。
+    支持通过 lab_profile_id 临时指定本次执行使用的实验室，不回写原 TestCase。
     db 用请求 session (建行即返回); 后台 task 自建 session。
     """
     conflict = _active_conflict()
@@ -230,6 +236,18 @@ def launch_test_case_execution(db, test_case_id: UUID) -> TestExecution:
             f"{MIMO_OTA_TYPE}; VRT 走虚拟路测面板) — 不假装执行"
         )
 
+    effective_lab_id = (
+        lab_profile_id if lab_profile_id is not None else source.lab_profile_id
+    )
+    lab_overridden = (
+        lab_profile_id is not None and lab_profile_id != source.lab_profile_id
+    )
+    # 临时切换实验室时不沿用原实验室绑定的校准证书，避免跨实验室误用校准数据；
+    # 交由 build_mimo_ota_test_case 按目标实验室的 active_calibration_certificate_id 解析。
+    effective_cert_id = (
+        None if lab_overridden else source.calibration_certificate_id
+    )
+
     # ── 执行快照: 参数固化 (factory 内含 MIMOOTAConfiguration 校验,
     #    非法参数在这里 fail-loud 直接 422, 不产生半截执行行) ──
     snap_name = (
@@ -243,8 +261,8 @@ def launch_test_case_execution(db, test_case_id: UUID) -> TestExecution:
             db,
             name=snap_name,
             description=f"用例 {source.id} 的执行快照 (ARCH-1)",
-            lab_profile_id=source.lab_profile_id,
-            calibration_certificate_id=source.calibration_certificate_id,
+            lab_profile_id=effective_lab_id,
+            calibration_certificate_id=effective_cert_id,
             config_overrides=dict(source.configuration or {}),
             created_by=RUNNER_MARKER,
             tags=["case_run"],
@@ -268,6 +286,13 @@ def launch_test_case_execution(db, test_case_id: UUID) -> TestExecution:
                 for d in descriptors
             ],
             "source_test_case_id": str(source.id),
+            "source_lab_profile_id": (
+                str(source.lab_profile_id) if source.lab_profile_id else None
+            ),
+            "effective_lab_profile_id": (
+                str(snapshot.lab_profile_id) if snapshot.lab_profile_id else None
+            ),
+            "lab_profile_overridden": lab_overridden,
             "report_parameter_sources": capture_report_sources(
                 source.name, dict(source.configuration or {})
             ),
