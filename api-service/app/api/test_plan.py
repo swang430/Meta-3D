@@ -1,7 +1,7 @@
 """Test Plan Management API endpoints"""
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from typing import List, Optional
@@ -262,11 +262,20 @@ def delete_test_case(
 # 路径挂在现有 /test-plans/cases 组下 — URL 前缀重构是另一件事 (设计稿 §4)。
 
 
+class CaseExecuteRequest(BaseModel):
+    lab_profile_id: Optional[UUID] = Field(
+        default=None,
+        description="本次执行临时指定的实验室配置 ID；省略时沿用用例默认绑定实验室。",
+    )
+
+
 class CaseExecuteResponse(BaseModel):
     execution_id: UUID
     snapshot_test_case_id: UUID
     source_test_case_id: UUID
     status: str
+    effective_lab_profile_id: Optional[UUID] = None
+    lab_profile_overridden: bool = False
 
 
 class CaseExecutionStatusResponse(BaseModel):
@@ -293,12 +302,14 @@ class CaseExecutionStatusResponse(BaseModel):
 )
 async def execute_test_case(
     test_case_id: UUID,
+    body: Optional[CaseExecuteRequest] = Body(default=None),
     db: Session = Depends(get_db),
 ):
     """TestCase 直接执行: 快照参数 → 后台 5 相位链。
 
+    可选在请求体传入 lab_profile_id 临时覆盖本次执行所用实验室（不回写原用例）。
     409 = 已有执行在跑 (全局单飞: 进程内任务表 + DB running 行双判据);
-    422 = 用例类型不支持 / 参数无法构成有效配置; 404 = 用例不存在。
+    422 = 用例类型不支持 / 实验室无效 / 参数无法构成有效配置; 404 = 用例不存在。
     进度轮询 GET /test-plans/cases/executions/{execution_id}。
     """
     from app.services.test_case_runner import (
@@ -307,19 +318,29 @@ async def execute_test_case(
         launch_test_case_execution,
     )
 
+    override_lab_id = body.lab_profile_id if body is not None else None
     try:
-        execution = launch_test_case_execution(db, test_case_id)
+        execution = launch_test_case_execution(
+            db,
+            test_case_id,
+            lab_profile_id=override_lab_id,
+        )
     except CaseRunBusy as e:
         raise HTTPException(status_code=409, detail=str(e))
     except CaseNotExecutable as e:
         raise HTTPException(status_code=422, detail=str(e))
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    cfg = execution.config or {}
+    raw_eff_lab = cfg.get("effective_lab_profile_id")
+    effective_lab_uuid = UUID(raw_eff_lab) if isinstance(raw_eff_lab, str) else None
     return CaseExecuteResponse(
         execution_id=execution.id,
         snapshot_test_case_id=execution.test_case_id,
         source_test_case_id=test_case_id,
         status=execution.status,
+        effective_lab_profile_id=effective_lab_uuid,
+        lab_profile_overridden=bool(cfg.get("lab_profile_overridden", False)),
     )
 
 

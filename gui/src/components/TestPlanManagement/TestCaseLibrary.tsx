@@ -53,6 +53,7 @@ import {
 } from '../../api/testPlanService';
 import { IconPlayerPlay, IconPlayerStop } from '@tabler/icons-react';
 import { TestCaseEditModal } from './TestCaseEditModal';
+import { TestCaseExecuteModal } from './TestCaseExecuteModal';
 
 // Category icon mapping
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
@@ -105,6 +106,9 @@ export function TestCaseLibrary({
   const [filterType, setFilterType] = useState<string | null>(null);
   // Phase 3b: edit dialog state
   const [editingId, setEditingId] = useState<string | null>(null);
+  // P2-138: execute confirmation modal state (allow per-run lab override)
+  const [executingCase, setExecutingCase] = useState<TestCaseSummary | null>(null);
+  const [startingExecution, setStartingExecution] = useState(false);
 
   // ── ARCH-1 S1: 用例直接执行 (正式测试正门) ──
   // activeRun 非空 = 有执行在跑; 单飞由后端 409 保证, 前端只是把按钮禁掉。
@@ -189,18 +193,25 @@ export function TestCaseLibrary({
     return () => clearInterval(timer);
   }, [activeRun?.executionId]);
 
-  const handleExecute = async (tc: TestCaseSummary) => {
+  const handleExecute = async (tc: TestCaseSummary, labProfileId?: string | null) => {
+    setStartingExecution(true);
     try {
-      const res = await executeTestCase(tc.id);
+      const res = await executeTestCase(
+        tc.id,
+        labProfileId ? { lab_profile_id: labProfileId } : undefined,
+      );
       setActiveRun({
         executionId: res.execution_id,
         sourceId: tc.id,
         status: res.status,
         phaseDone: 0,
       });
+      setExecutingCase(null);
       notifications.show({
         title: '执行已启动',
-        message: `${tc.name} — 5 相位链后台执行中`,
+        message: res.lab_profile_overridden
+          ? `${tc.name} — 已按本次指定实验室启动 5 相位链后台执行`
+          : `${tc.name} — 5 相位链后台执行中`,
         color: 'blue',
       });
     } catch (error: any) {
@@ -210,6 +221,8 @@ export function TestCaseLibrary({
         message: typeof detail === 'string' ? detail : '启动失败, 明细见后端日志',
         color: 'red',
       });
+    } finally {
+      setStartingExecution(false);
     }
   };
 
@@ -516,10 +529,10 @@ export function TestCaseLibrary({
                                     size="xs"
                                     variant="subtle"
                                     color="green"
-                                    disabled={!!activeRun}
+                                    disabled={!!activeRun || startingExecution}
                                     onClick={(e) => {
                                       e.stopPropagation()
-                                      handleExecute(tc)
+                                      setExecutingCase(tc)
                                     }}
                                   >
                                     <IconPlayerPlay size={14} />
@@ -593,6 +606,18 @@ export function TestCaseLibrary({
           // Refresh after edit
           loadTestCases()
           setEditingId(null)
+        }}
+      />
+
+      <TestCaseExecuteModal
+        opened={executingCase !== null}
+        testCase={executingCase}
+        submitting={startingExecution}
+        onClose={() => {
+          if (!startingExecution) setExecutingCase(null)
+        }}
+        onConfirm={async (tc, labId) => {
+          await handleExecute(tc, labId)
         }}
       />
     </Stack>
