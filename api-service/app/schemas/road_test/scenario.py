@@ -186,6 +186,14 @@ class Waypoint(BaseModel):
     velocity: Dict[str, float] = Field(description="Velocity {speed_kmh, heading_deg}")
 
 
+class RtSourceEvidence(BaseModel):
+    """原始 RT 射线追踪工程与帧时刻溯源证据（仅具此证据的轨迹才可标为原始 RT 时空重放）。"""
+    mpdb_project_id: str = Field(min_length=1, max_length=128, description="关联的 MPDB / RT 工程标识")
+    source_sha256: str = Field(min_length=1, max_length=128, description="原始工程或清单内容摘要")
+    source_frames: int = Field(gt=0, description="原始射线追踪源帧总数")
+    frame_times_s: List[float] = Field(min_length=1, description="严格递增的原始帧时刻清单（秒）")
+
+
 class Route(BaseModel):
     """Vehicle route"""
     type: RouteType = Field(description="Route type")
@@ -195,6 +203,9 @@ class Route(BaseModel):
     description: Optional[str] = Field(None, description="Route description")
     trajectory_origin: Optional[RoadDataOrigin] = Field(
         None, description="变速轨迹来源（原 RT 实测 / 统计模型 / 软件演示 / 人工编排 / 未核验）"
+    )
+    rt_source_evidence: Optional[RtSourceEvidence] = Field(
+        None, description="原始 RT 工程、源帧数与帧时刻清单（声明原始 RT 时空重放时必填）"
     )
 
 

@@ -597,6 +597,24 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
             add_reason(f'OTA校准不适用：{exc}', cal_issues)
     if not all(is_mock_driver(get_hal_service().drivers.get(k)) for k in ('baseStation','channelEmulator')):
         add_reason('当前 OTA 工程和校准仅限模拟，基站和信道仿真器必须同时使用模拟驱动。')
+    from app.services.demo_lab_guard import is_demo_lab_profile
+    if is_demo_lab_profile(lab):
+        from app.models.instrument import InstrumentCategory
+        has_real_binding = any(
+            isinstance(b, dict) and b.get("driver_mode") == "real"
+            for b in (lab.instrument_bindings or [])
+        )
+        has_real_category = (
+            db.query(InstrumentCategory.id)
+            .filter(
+                InstrumentCategory.category_key.in_(("baseStation", "channelEmulator", "positioner")),
+                InstrumentCategory.driver_mode == "real",
+            )
+            .first()
+            is not None
+        )
+        if has_real_binding or has_real_category:
+            add_reason("离线演示实验室仅允许在模拟驱动下运行，当前绑定或仪表品类包含 real 驱动模式，已停止准备以防误操作真实仪器。")
     if standard and asset and chamber:
         chamber_snapshot.update(num_probes=chamber.num_probes, num_polarizations=chamber.num_polarizations,
                                 probe_distribution=chamber.probe_distribution, chamber_radius_m=chamber.chamber_radius_m)

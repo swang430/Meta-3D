@@ -7,10 +7,12 @@ from app.main import app
 from tests.test_road_test_executions import _TestingSessionLocal, _isolated_db
 
 
-def _variable_speed_scenario(client, *, trajectory_origin="synthetic_demo", events=None, segments=None, participants=None):
+def _variable_speed_scenario(client, *, trajectory_origin="synthetic_demo", rt_source_evidence=None, events=None, segments=None, participants=None):
     base = client.get("/api/v1/road-test/scenarios/highway-high-speed-001").json()
     base["name"] = f"P2-131 变速道路场景 ({trajectory_origin})"
     base["route"]["trajectory_origin"] = trajectory_origin
+    if rt_source_evidence is not None:
+        base["route"]["rt_source_evidence"] = rt_source_evidence
     base["route"]["duration_s"] = 30.0
     base["route"]["waypoints"] = [
         {"time_s": 0.0, "position": {"lat": 39.9, "lon": 116.4, "alt": 0.0}, "velocity": {"speed_kmh": 60.0, "heading_deg": 90.0}},
@@ -133,8 +135,13 @@ def test_non_rt_scene_rejects_physical_replay_and_runs_timed_demo_deterministica
         assert timelines[0] == timelines[1]
 
 
-def test_rt_embedded_propagation_requires_rt_measured_trajectory():
-    """原 RT 已包含的传播事件只能在 rt_measured 轨迹上声明，防止软件模型重复叠加或冒充物理重放。"""
+def test_rt_embedded_propagation_requires_rt_measured_trajectory(tmp_path, monkeypatch):
+    """原 RT 已包含的传播事件与 source_spatiotemporal 必须对照服务器端已导入的原始 MPDB 工程核验。"""
+    import json
+    from app.api import mpdb_projects
+
+    monkeypatch.setattr(mpdb_projects, "_scene_library", lambda: tmp_path / "road-scenes")
+
     with TestClient(app) as client:
         rt_event = [
             {
@@ -159,8 +166,165 @@ def test_rt_embedded_propagation_requires_rt_measured_trajectory():
         assert bad.status_code == 422
         assert "原 RT 传播已包含" in bad.json()["detail"]
 
-        # 原始 RT 实测轨迹允许 source_spatiotemporal 和 rt_embedded_propagation，并明确标注不重复叠加
-        real_rt = _variable_speed_scenario(client, trajectory_origin="rt_measured", events=rt_event)
+        # 手填航点仅把 trajectory_origin 标为 rt_measured、缺少 MPDB/源帧/帧时刻清单时，
+        # 必须拒绝进入 source_spatiotemporal，但仍允许走 timed_demo
+        unverified_rt = _variable_speed_scenario(client, trajectory_origin="rt_measured", events=[])
+        bad_spatio = client.post(
+            f"/api/v1/road-test/scenarios/{unverified_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_spatio.status_code == 422
+        assert "手填航点" in bad_spatio.json()["detail"]
+
+        ok_demo = client.post(
+            f"/api/v1/road-test/scenarios/{unverified_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "timed_demo"},
+        )
+        assert ok_demo.status_code == 200, ok_demo.text
+        assert ok_demo.json()["trajectory_summary"]["rt_source_verified"] is False
+
+        # 无原始 RT 证据时，即使走 timed_demo 也不允许挂载 rt_embedded_propagation 事件
+        unverified_rt_with_event = _variable_speed_scenario(
+            client, trajectory_origin="rt_measured", events=rt_event
+        )
+        bad_embedded = client.post(
+            f"/api/v1/road-test/scenarios/{unverified_rt_with_event['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "timed_demo"},
+        )
+        assert bad_embedded.status_code == 422
+
+        # 客户端手填不存在的 MPDB 工程或摘要，服务器端核验不到必须 422 拒绝
+        forged_rt = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": "nonexistent-project",
+                "source_sha256": "b" * 64,
+                "source_frames": 38,
+                "frame_times_s": [0.0, 10.0, 20.0, 30.0],
+            },
+            events=[],
+        )
+        bad_forged = client.post(
+            f"/api/v1/road-test/scenarios/{forged_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_forged.status_code == 422
+        assert "服务器端未找到" in bad_forged.json()["detail"]
+
+        # 在服务器道路场景库写入真实的已导入 MPDB 工程记录
+        src_sha = "a" * 64
+        ver_sha = "c" * 64
+        valid_project_id = "11111111-2222-3333-4444-555555555555"
+        scene_dir = tmp_path / "road-scenes" / src_sha / ver_sha
+        scene_dir.mkdir(parents=True)
+        (scene_dir / "references" / "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee").mkdir(parents=True)
+        (scene_dir / "scene.json").write_text(
+            json.dumps(
+                {
+                    "name": "已导入高速实测 MPDB",
+                    "mode": "ota",
+                    "source_sha256": src_sha,
+                    "version": ver_sha,
+                    "project_id": valid_project_id,
+                    "source_frames": 38,
+                    "time_source": "compute-link-plan.manifest.json:rtSampleTimesSeconds",
+                    "source_times_s": [0.0, 10.0, 20.0, 30.0],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        # 路径穿越形式的工程标识（非 UUID）必须被拒绝
+        traversal_rt = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": "../../scene.json",
+                "source_sha256": src_sha,
+                "source_frames": 38,
+                "frame_times_s": [0.0, 10.0, 20.0, 30.0],
+            },
+            events=[],
+        )
+        bad_traversal = client.post(
+            f"/api/v1/road-test/scenarios/{traversal_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_traversal.status_code == 422
+
+        # 操作员编排时间（operator_constant_speed）的工程即使在服务器库里也不能认证为原始 RT 时空重放
+        op_sha = "d" * 64
+        op_ver = "e" * 64
+        op_project_id = "22222222-3333-4444-5555-666666666666"
+        op_dir = tmp_path / "road-scenes" / op_sha / op_ver
+        op_dir.mkdir(parents=True)
+        (op_dir / "scene.json").write_text(
+            json.dumps(
+                {
+                    "name": "操作员等速编排工程",
+                    "mode": "ota",
+                    "source_sha256": op_sha,
+                    "version": op_ver,
+                    "project_id": op_project_id,
+                    "source_frames": 38,
+                    "time_source": "operator_constant_speed",
+                    "source_times_s": [0.0, 10.0, 20.0, 30.0],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        op_rt = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": op_project_id,
+                "source_sha256": op_sha,
+                "source_frames": 38,
+                "frame_times_s": [0.0, 10.0, 20.0, 30.0],
+            },
+            events=[],
+        )
+        bad_op_clock = client.post(
+            f"/api/v1/road-test/scenarios/{op_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_op_clock.status_code == 422
+        assert "不是原始射线追踪时钟" in bad_op_clock.json()["detail"]
+
+        # 航点时刻与 frame_times_s 不一致时同样必须 422 拒绝
+        mismatched_frames = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": valid_project_id,
+                "source_sha256": src_sha,
+                "source_frames": 38,
+                "frame_times_s": [0.0],
+            },
+            events=[],
+        )
+        bad_frames = client.post(
+            f"/api/v1/road-test/scenarios/{mismatched_frames['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_frames.status_code == 422
+        assert "航点时刻" in bad_frames.json()["detail"]
+
+        # 关联服务器已导入的 MPDB 工程、源帧数与帧时刻清单且完全一致后，才允许 source_spatiotemporal
+        real_rt = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": valid_project_id,
+                "source_sha256": src_sha,
+                "source_frames": 38,
+                "frame_times_s": [0.0, 10.0, 20.0, 30.0],
+            },
+            events=rt_event,
+        )
         ok = client.post(
             f"/api/v1/road-test/scenarios/{real_rt['id']}/digital-twin/prepare",
             json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},

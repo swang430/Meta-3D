@@ -32,6 +32,7 @@ from app.hal.channel_emulator_manifest import (
 )
 from app.models.instrument import InstrumentCategory, InstrumentConnection, InstrumentModel
 from app.models.lab_profile import LabProfile
+from app.services.demo_lab_guard import assert_demo_lab_simulated
 from app.services.instrument_hal_service import get_real_driver_class, is_mock_driver
 
 #: 品类键唯一拼写。⚠️ 不要在这里加 `"channel_emulator"` 兼容 —— 那正是本片要治的
@@ -455,6 +456,12 @@ def resolve_channel_emulator_binding(
     if driver is None:
         raise ValueError("HAL 未装载 channelEmulator 驱动")
     simulated = is_mock_driver(driver)
+    assert_demo_lab_simulated(
+        lab,
+        driver_simulated=simulated,
+        category_driver_mode=category_driver_mode,
+        binding_driver_mode=binding_driver_mode,
+    )
     # fail-closed：装载的驱动（mock 或真）必须声明 manifest，否则能力无从判断。
     # `channel_emulator_manifest_of` 对 MagicMock 的自动属性判 None，替身混不进来。
     loaded_manifest = channel_emulator_manifest_of(driver)

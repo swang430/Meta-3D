@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 from datetime import datetime
+from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -51,8 +52,133 @@ def _default_event_scope(event):
     return "annotation_only"
 
 
+_OPERATOR_TIME_SOURCES = frozenset(
+    {
+        "operator_constant_speed",
+        "operator_segment_durations",
+    }
+)
+
+
+def _find_server_mpdb_scene_record(source_sha256: str, project_id: str) -> dict | None:
+    """在服务器持久化道路场景库中核验已导入的原始 RT（MPDB）工程记录。"""
+    if len(source_sha256) != 64 or any(c not in "0123456789abcdef" for c in source_sha256.lower()):
+        return None
+    try:
+        canonical_project_id = str(UUID(project_id))
+    except (ValueError, AttributeError, TypeError):
+        return None
+    from app.api.mpdb_projects import _scene_library
+
+    source_dir = _scene_library() / source_sha256.lower()
+    if not source_dir.is_dir():
+        return None
+    for version_dir in sorted(source_dir.iterdir()):
+        if not version_dir.is_dir() or len(version_dir.name) != 64:
+            continue
+        scene_file = version_dir / "scene.json"
+        if not scene_file.is_file():
+            continue
+        try:
+            record = json.loads(scene_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        if record.get("source_kind") == "standard_cdl_conducted":
+            continue
+        if str(record.get("source_sha256") or "").lower() != source_sha256.lower():
+            continue
+        if str(record.get("project_id") or "") == canonical_project_id:
+            return record
+        refs_dir = version_dir / "references"
+        if refs_dir.is_dir():
+            for src_dir in refs_dir.iterdir():
+                if not src_dir.is_dir():
+                    continue
+                try:
+                    UUID(src_dir.name)
+                except ValueError:
+                    continue
+                if (src_dir / canonical_project_id).is_file():
+                    return record
+    return None
+
+
+def _has_verified_rt_source_evidence(route) -> tuple[bool, str | None]:
+    """对照服务器已导入的原始 RT（MPDB）工程核验轨迹依据，不轻信客户端自填声明。"""
+    ev = route.get("rt_source_evidence")
+    if not isinstance(ev, dict):
+        return False, "缺少关联的原始 RT 工程（MPDB）、源帧数与帧时刻清单"
+    project_id = ev.get("mpdb_project_id")
+    digest = ev.get("source_sha256")
+    source_frames = ev.get("source_frames")
+    frame_times = ev.get("frame_times_s")
+    if not isinstance(project_id, str) or not project_id.strip():
+        return False, "缺少原始 RT 工程标识（mpdb_project_id）"
+    if not isinstance(digest, str) or len(digest.strip()) != 64 or any(c not in "0123456789abcdef" for c in digest.strip().lower()):
+        return False, "原始 RT 工程摘要（source_sha256）须为 64 位十六进制 SHA-256"
+    if type(source_frames) is not int or source_frames <= 0:
+        return False, "原始 RT 源帧总数（source_frames）须为正整数"
+    if not isinstance(frame_times, list) or not frame_times:
+        return False, "缺少原始 RT 帧时刻清单（frame_times_s）"
+    if not all(type(t) in (int, float) and math.isfinite(t) for t in frame_times):
+        return False, "原始 RT 帧时刻清单包含非法数值"
+    duration_s = route.get("duration_s")
+    if type(duration_s) not in (int, float) or not math.isfinite(duration_s) or duration_s <= 0:
+        return False, "路线时长无效，无法核验原始 RT 帧时刻清单"
+    if (
+        not all(0 <= t <= duration_s for t in frame_times)
+        or frame_times != sorted(set(frame_times))
+    ):
+        return False, "原始 RT 帧时刻清单须在路线时长内严格递增"
+    if len(frame_times) > source_frames:
+        return False, "原始 RT 帧时刻清单长度超出源帧总数"
+    waypoint_times = [wp.get("time_s") for wp in (route.get("waypoints") or []) if isinstance(wp, dict)]
+    if not waypoint_times or any(
+        type(t) not in (int, float) or not math.isfinite(t) for t in waypoint_times
+    ):
+        return False, "路线航点时刻缺失或无效，无法与原始 RT 帧时刻对齐"
+    frame_time_set = {float(t) for t in frame_times}
+    if any(float(t) not in frame_time_set for t in waypoint_times):
+        return False, "航点时刻与原始 RT 帧时刻清单不一致，手填航点不能混入原始射线轨迹回放"
+
+    # 服务器端权威真值核对：必须命中服务器已导入的原始 MPDB 场景记录
+    saved_scene = _find_server_mpdb_scene_record(digest.strip().lower(), project_id.strip())
+    if saved_scene is None:
+        return False, "服务器端未找到与该工程标识（须为有效 UUID）和摘要一致的已导入原始 RT（MPDB）工程记录"
+    saved_time_source = saved_scene.get("time_source")
+    if (
+        not isinstance(saved_time_source, str)
+        or not saved_time_source.strip()
+        or saved_time_source in _OPERATOR_TIME_SOURCES
+        or saved_time_source.startswith("operator_")
+    ):
+        return False, (
+            f"服务器已导入工程的时间来源（{saved_time_source or '未知'}）不是原始射线追踪时钟，"
+            "不能作为原始 RT 时空对应重放"
+        )
+    saved_frames = saved_scene.get("source_frames")
+    if type(saved_frames) is not int or saved_frames != source_frames:
+        return False, "声明的源帧总数与服务器已导入的原始 RT 工程不一致"
+    saved_times = saved_scene.get("source_times_s")
+    if (
+        not isinstance(saved_times, list)
+        or not saved_times
+        or not all(type(t) in (int, float) and math.isfinite(t) for t in saved_times)
+    ):
+        return False, "服务器已导入的原始 RT 工程缺少有效的源帧时间清单（source_times_s）"
+    saved_time_set = {float(t) for t in saved_times}
+    if any(float(t) not in saved_time_set for t in frame_times) or any(
+        float(t) not in saved_time_set for t in waypoint_times
+    ):
+        return False, "航点或声明帧时刻与服务器已导入原始 RT 工程的源帧时间清单不一致"
+    return True, None
+
+
 def _build_trajectory_summary(route):
     origin = _resolve_trajectory_origin(route)
+    rt_verified, rt_reason = _has_verified_rt_source_evidence(route)
     speeds = [s for wp in route["waypoints"] if (s := _finite_speed(wp)) is not None]
     min_speed = min(speeds) if speeds else None
     max_speed = max(speeds) if speeds else None
@@ -60,6 +186,8 @@ def _build_trajectory_summary(route):
     return {
         "trajectory_origin": origin,
         "trajectory_origin_label": _ORIGIN_LABELS[origin],
+        "rt_source_verified": bool(origin == "rt_measured" and rt_verified),
+        "rt_source_unverified_reason": None if (origin == "rt_measured" and rt_verified) else rt_reason,
         "waypoint_count": len(route["waypoints"]),
         "duration_s": route["duration_s"],
         "min_speed_kmh": round(min_speed, 3) if min_speed is not None else None,
@@ -102,18 +230,18 @@ def _build_segments_and_participants(snapshot, duration_s):
     return segments, seen_segments, participants, seen_participants
 
 
-def _build_event_schedule(snapshot, duration_s, trajectory_origin, seen_segments, seen_participants):
+def _build_event_schedule(snapshot, duration_s, trajectory_origin, seen_segments, seen_participants, *, rt_source_verified: bool = False):
     schedule = []
     for idx, event in enumerate(snapshot.get("events") or []):
         trigger_s = event.get("trigger_time_s")
         if type(trigger_s) not in (int, float) or not math.isfinite(trigger_s):
             raise HTTPException(422, f"第 {idx + 1} 条道路事件的触发时刻无效。")
         scope = _default_event_scope(event)
-        if scope == "rt_embedded_propagation" and trajectory_origin != "rt_measured":
+        if scope == "rt_embedded_propagation" and (trajectory_origin != "rt_measured" or not rt_source_verified):
             raise HTTPException(
                 422,
-                "存在标注为“原 RT 传播已包含”的事件，但当前轨迹并非原始 RT 实测来源；"
-                "请核对轨迹来源，或将事件改为实际执行业务或纯注记。",
+                "存在标注为“原 RT 传播已包含”的事件，但当前轨迹缺少可核验的原始 RT 工程与帧时刻依据；"
+                "请关联原始 RT 工程，或将事件改为实际执行业务或纯注记。",
             )
         seg_id = event.get("segment_id")
         if seg_id is not None and seg_id not in seen_segments:
@@ -186,10 +314,12 @@ def freeze(scenario, config):
             or times != sorted(set(times))):
         raise HTTPException(422, "路线须有有效时长，航点时刻须在路线内按顺序递增。")
     trajectory_summary = _build_trajectory_summary(route)
-    if playback_basis == "source_spatiotemporal" and trajectory_summary["trajectory_origin"] != "rt_measured":
+    if playback_basis == "source_spatiotemporal" and not trajectory_summary["rt_source_verified"]:
+        detail_reason = trajectory_summary.get("rt_source_unverified_reason")
         raise HTTPException(
             422,
-            "当前场景缺少原始 RT 时空对应依据，不能作为物理重放；请改用定时演示（不冒充物理重放）。",
+            f"当前场景缺少可核验的原始 RT 时空对应依据（{detail_reason or '轨迹来源非原 RT 实测'}），"
+            "手填航点不能作为原始射线轨迹回放；请改用定时演示（timed_demo）。",
         )
     segments, seen_segments, participants, seen_participants = _build_segments_and_participants(
         snapshot, route["duration_s"]
@@ -200,6 +330,7 @@ def freeze(scenario, config):
         trajectory_summary["trajectory_origin"],
         seen_segments,
         seen_participants,
+        rt_source_verified=trajectory_summary["rt_source_verified"],
     )
     return dict(
         **({} if known_band else {"working_point_note": f"频段 {scenario.network.band} 的射频工作点未核验，仅运行软件模型。"}),
