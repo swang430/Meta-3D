@@ -547,11 +547,11 @@ export function MIMOOTAConfigForm({
               searchable
             />
             <Select
-              label="自定义 CDL (可选)"
+              label="自定义 CDL（旧版兼容，可选）"
               description={
                 isAscEngine
-                  ? '选「自定义 CDL」页建的簇档案 → input_mode=custom; 留空=用上面标称 CDL'
-                  : '仅 MIMO-First ASC 引擎支持; GCM 引擎用标称 CDL / .smu (Codex P2 #171)'
+                  ? '仅用于兼容选择历史存量自定义 CDL 档案；新建与维护请前往「信道工作台」，并在上方「统一信道资产」中选用。留空则使用标称 CDL。'
+                  : '仅内置 ASC 信道引擎支持；GCM 引擎请使用标称 CDL 或 .smu 工程文件。'
               }
               data={cdlSelectOptions}
               value={value.cdl_profile_id ?? null}
@@ -560,7 +560,9 @@ export function MIMOOTAConfigForm({
               clearable
               searchable
               placeholder={
-                cdlSelectOptions.length === 0 ? '无自定义 CDL — 去「自定义 CDL」页建' : '(用标称 CDL)'
+                cdlSelectOptions.length === 0
+                  ? '无历史存量自定义 CDL（新模型请在「信道工作台」维护）'
+                  : '（使用标称 CDL）'
               }
             />
             <Select
@@ -726,13 +728,13 @@ export function MIMOOTAConfigForm({
             />
             <Select
               label="MIMO 端口路由 (preset)"
-              description="留空=用 Topology Profile 默认 (不覆盖)"
+              description="留空时沿用基站小区参数模板默认设置（不覆盖）"
               data={MIMO_PORT_PRESET_OPTIONS}
               value={value.mimo_port_preset ?? null}
               onChange={(v) => update('mimo_port_preset', v ?? undefined)}
               disabled={readOnly}
               clearable
-              placeholder="(用 profile 默认)"
+              placeholder="（沿用模板默认）"
             />
             {radioTechnology === 'nr5g' && macProfileDraft.kind === 'nr_throughput' ? (
               <Select
