@@ -1,5 +1,5 @@
 import { VnaDirectCapture } from './VnaDirectCapture'
-import { useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { Alert, Button, FileInput, Group, Select, Stack, Table, Text, TextInput } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
@@ -16,17 +16,22 @@ function message(e: Error) {
   return typeof detail === 'string' ? detail : e.message
 }
 
-export function VnaSweepPanel({labId, graph, selectedPart}:{labId:string; graph:SwitchTopology; selectedPart:string}) {
+export function VnaSweepPanel({labId, graph, selectedPart, onBusyChange}:{labId:string; graph:SwitchTopology; selectedPart:string; onBusyChange?:(busy:boolean)=>void}) {
   const [edge, setEdge] = useState(selectedPart.startsWith('edge:') ? selectedPart.slice(5) : '')
+  const [captureBusy, setCaptureBusy] = useState(false)
+  const handleBusyChange = useCallback((next: boolean) => {
+    setCaptureBusy(next)
+    onBusyChange?.(next)
+  }, [onBusyChange])
   const connections = graph.connections.map(e => ({value:e.id, label:
     [e.source, e.source_pin || '接头待填', '→', e.target, e.target_pin || '接头待填', '·', e.id].join(' ')}))
   return <details><summary>网络分析仪扫频：直接采集或导入（无需 F64）</summary><Stack mt="sm">
-    <Select label="本次测量的物理接线" searchable data={connections} value={edge || null} onChange={v=>setEdge(v||'')}/>
-    {edge && <SweepForm key={edge} labId={labId} graph={graph} edge={edge}/>}
+    <Select label="本次测量的物理接线" searchable disabled={captureBusy} data={connections} value={edge || null} onChange={v=>{if(!captureBusy)setEdge(v||'')}}/>
+    {edge && <SweepForm key={edge} labId={labId} graph={graph} edge={edge} onBusyChange={handleBusyChange}/>}
   </Stack></details>
 }
 
-function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:string}) {
+function SweepForm({labId,graph,edge,onBusyChange}:{labId:string;graph:SwitchTopology;edge:string;onBusyChange?:(busy:boolean)=>void}) {
   const [file,setFile]=useState<File|null>(null)
   const [direction,setDirection]=useState('forward')
   const [source,setSource]=useState('unknown')
@@ -68,7 +73,7 @@ function SweepForm({labId,graph,edge}:{labId:string;graph:SwitchTopology;edge:st
       <Select label="仪器端口 1 到端口 2 的测量方向" value={direction} allowDeselect={false}
         onChange={v=>v&&setDirection(v)} data={[{value:'forward',label:'沿所选接线箭头'},{value:'reverse',label:'与所选接线箭头相反'}]}/>
     {graph.id && <VnaDirectCapture labId={labId} topologyId={graph.id} revision={graph.revision} connection={edge}
-      direction={direction} openSweep={id=>{setSelected(id);setBefore('');setTarget(null);setSkip(0);void cache.invalidateQueries({queryKey:key})}}/>}
+      direction={direction} onBusyChange={onBusyChange} openSweep={id=>{setSelected(id);setBefore('');setTarget(null);setSkip(0);void cache.invalidateQueries({queryKey:key})}}/>}
     <form onSubmit={submit}><Stack gap="xs">
       <FileInput required label="原始扫频文件" description="两端口 .s2p，或 CSV 表头 frequency_hz,s21_db，可另加 phase_deg。" accept=".s2p,.csv" value={file} onChange={setFile}/>
       <Select label="原始数据来源" value={source} allowDeselect={false} onChange={v=>v&&setSource(v)}

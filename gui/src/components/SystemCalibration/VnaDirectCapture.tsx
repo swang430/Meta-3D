@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Alert, Button, Checkbox, Group, Select, Stack, Text, TextInput } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
@@ -15,6 +15,7 @@ type Props = {
   connection: string
   direction: string
   openSweep: (id: string) => void
+  onBusyChange?: (busy: boolean) => void
 }
 
 function errorText(err: Error) {
@@ -22,7 +23,7 @@ function errorText(err: Error) {
   return typeof detail === 'string' ? detail : err.message
 }
 
-export function VnaDirectCapture({ labId, topologyId, revision, connection, direction, openSweep }: Props) {
+export function VnaDirectCapture({ labId, topologyId, revision, connection, direction, openSweep, onBusyChange }: Props) {
   const [mode, setMode] = useState<Request['mode']>('simulated')
   const [confirmed, setConfirmed] = useState(false)
   const [checkedStopped, setCheckedStopped] = useState(false)
@@ -42,6 +43,11 @@ export function VnaDirectCapture({ labId, topologyId, revision, connection, dire
   const start = useMutation({mutationFn: async (request: Request) => (await api.post<Capture>(base, request)).data,
     onSuccess: update})
   const action = useMutation({mutationFn: async (path: string) => (await api.post<Capture>(path)).data, onSuccess: update})
+  const isBusy = Boolean(outstanding || start.isPending || action.isPending)
+  useEffect(() => {
+    onBusyChange?.(isBusy)
+    return () => { onBusyChange?.(false) }
+  }, [isBusy, onBusyChange])
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!confirmed || outstanding) return

@@ -146,6 +146,7 @@ export interface SwitchTopology {
   total_probes?: number;
   total_channels?: number;
   created_at?: string;
+  updated_at?: string;
 }
 
 export const switchTopologyService = {

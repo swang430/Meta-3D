@@ -31,6 +31,7 @@ def verify_emquest_import(page, url: str):
     _select_mantine(page, page, "本次采用的接线图", "显式路径甲")
     page.get_by_text("在已保存的接线图中匹配到 2 条通路。").wait_for()
 
+    page.get_by_role("tab", name="采集与导入数据", exact=True).click()
     panel = page.get_by_test_id("emquest-import-panel")
     panel.locator("summary").click()
 
@@ -101,8 +102,7 @@ def verify_emquest_import(page, url: str):
     expect(panel.get_by_text("已确认采用 EMQuest 外部增益（净损耗 26.2956 dB", exact=False)).to_be_visible()
 
     # 5. 在目标频点校准来源卡查询 1842.5 MHz，核对两路均为 EMQuest 历史导入
-    avail_details = page.locator("details", has_text="核对当前实验室的目标频点校准来源")
-    avail_details.locator("summary").click()
+    page.get_by_role("tab", name="目标频点校准来源", exact=True).click()
     avail = page.get_by_test_id("route-availability")
     avail.get_by_label("目标频率（MHz）").fill("1842.5")
     avail.get_by_role("button", name="查询目标来源").click()
