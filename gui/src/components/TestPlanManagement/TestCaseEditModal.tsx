@@ -42,6 +42,7 @@ import {
   updateTestCaseExecutionPolicy,
   type TestCase,
 } from '../../api/testPlanService'
+import { TestCaseLabSummaryCard } from './TestCaseLabSummaryCard'
 import {
   MIMOOTAConfigForm,
   type MIMOOTAConfiguration,
@@ -377,6 +378,18 @@ export function TestCaseEditModal({
             allowDeselect={false}
             disabled={labSelectionIsDisabled}
             rightSection={labsLoading ? <Loader size="xs" /> : undefined}
+          />
+          <TestCaseLabSummaryCard
+            labProfileId={selectedLabId === UNBOUND_LAB ? null : selectedLabId}
+            switchModeId={useTypedForm && typeof mimoConfig.switch_mode_id === 'string' ? mimoConfig.switch_mode_id : undefined}
+            frequencyMhz={
+              useTypedForm
+                ? (() => {
+                    const hz = mimoConfig.component_carriers?.[0]?.frequency_hz ?? mimoConfig.frequency_hz
+                    return typeof hz === 'number' && Number.isFinite(hz) && hz > 0 ? hz / 1e6 : null
+                  })()
+                : null
+            }
           />
 
           {labsError && (

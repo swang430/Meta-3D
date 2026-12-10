@@ -73,7 +73,8 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   const stop = useMutation({ mutationFn: () => controlExecution(id, 'stop'), onSettled: refreshExecution })
   const mode = snapshot?.binding?.execution_mode
   const canStart = snapshot?.ready === true && snapshot.asset?.mock_only === true
-    && mode === 'simulated' && snapshot.calibration?.mock_only === true
+    && mode === 'simulated'
+    && (snapshot.calibration?.mock_only === true || snapshot.calibration?.source === 'system_route_calibration')
   const controlling = start.isPending || stop.isPending
   const archive = useMutation({ mutationFn: () => archiveExecutionReport(id) })
   function retry() {

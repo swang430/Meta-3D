@@ -65,9 +65,9 @@ export function CdlChamberSetup({snapshot, selectCalibration}:{
   }
   const records = snapshot.calibration_options ?? []
   return <Stack gap="xs">
-    {records.length>0 && <Select label="本次使用的模拟校准" clearable
+    {records.length>0 && <Select label="本次使用的暗室校准" clearable
       value={snapshot.calibration_id ?? null}
-      data={records.map(r=>({value:r.id,label:r.name+' · '+r.id.slice(0,8),disabled:r.reasons.length>0}))}
+      data={records.map(r=>({value:r.id,label:r.id==='system_route_calibration'?r.name:r.name+' · '+r.id.slice(0,8),disabled:r.reasons.length>0}))}
       onChange={selectCalibration} />}
     {records.filter(r=>r.reasons.length>0).map(r=><Text size="sm" key={r.id}>{r.name} · {r.reasons.join(' ')}</Text>)}
     <details open={edit} onToggle={e=>setEdit(e.currentTarget.open)}><summary>核对或修改暗室探头接线</summary>

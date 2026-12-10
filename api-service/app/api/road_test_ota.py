@@ -44,7 +44,7 @@ class Selection(BaseModel):
     channel_reference: TestChannelReference | None = None
     road_project: RoadProjectReference | None = None
     device_configuration_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
-    calibration_id: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    calibration_id: str | None = Field(default=None, pattern=r'^(?:[0-9a-f]{64}|system_route_calibration)$')
     standard_station_id: str | None = None
     target_field_v_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
@@ -108,6 +108,83 @@ def manifest_asset(registration, playback_files, playback_clock):
                 mock_only=True, kind='ota_manifest', mock_ref='mock-ota:'+digest)
 
 
+_ROUTE_CAL_SOURCE_LABELS = {
+    "confirmed_route": "逐路实测采用",
+    "emquest_output_import": "EMQuest 历史导入",
+    "legacy_certificate": "既有路径损耗证书",
+}
+
+
+def _resolve_system_route_calibration(db, lab, chamber, frequency_mhz):
+    """只读检索当前实验室、当前暗室启用拓扑在系统校准中已采用的通路校准覆盖。"""
+    if lab is None or not lab.is_active or chamber is None or lab.chamber_config_id != chamber.id:
+        return None
+    if type(frequency_mhz) not in (int, float) or not math.isfinite(frequency_mhz) or frequency_mhz <= 0:
+        return None
+    from app.models.switch_topology import SwitchTopology
+    from app.services.mimo_ota.route_calibration_freeze import resolve_effective_route_compensation
+
+    topo = (
+        db.query(SwitchTopology)
+        .filter(SwitchTopology.chamber_id == chamber.id, SwitchTopology.is_active.is_(True))
+        .order_by(SwitchTopology.updated_at.desc())
+        .first()
+    )
+    if topo is None:
+        return None
+    modes = topo.operating_modes if isinstance(topo.operating_modes, list) else []
+    mode = next(
+        (m.get("id") for m in modes if isinstance(m, dict) and m.get("id") and m.get("id") != "calibration"),
+        "mimo_ota",
+    )
+    try:
+        frozen = resolve_effective_route_compensation(
+            db, lab.id, mode, float(frequency_mhz), lock_sources=False
+        )
+    except ValueError as exc:
+        return {
+            "available": False,
+            "topology_id": str(topo.id),
+            "topology_name": topo.name,
+            "operating_mode": mode,
+            "frequency_mhz": float(frequency_mhz),
+            "total_routes": 0,
+            "covered_routes": 0,
+            "missing_routes": 0,
+            "sources": [],
+            "warnings": [str(exc)],
+            "provenance": "real",
+        }
+    entries = frozen.get("route_entries") or []
+    total = len(entries)
+    covered = sum(
+        1
+        for entry in entries
+        if entry.get("source_kind") in _ROUTE_CAL_SOURCE_LABELS and entry.get("value_db") is not None
+    )
+    missing = total - covered
+    sources = sorted(
+        {
+            _ROUTE_CAL_SOURCE_LABELS[entry["source_kind"]]
+            for entry in entries
+            if entry.get("source_kind") in _ROUTE_CAL_SOURCE_LABELS and entry.get("value_db") is not None
+        }
+    )
+    return {
+        "available": total > 0 and missing == 0,
+        "topology_id": str(topo.id),
+        "topology_name": topo.name,
+        "operating_mode": mode,
+        "frequency_mhz": float(frequency_mhz),
+        "total_routes": total,
+        "covered_routes": covered,
+        "missing_routes": missing,
+        "sources": sources,
+        "warnings": list(frozen.get("warnings") or []),
+        "provenance": "real",
+    }
+
+
 def _is_other_lab_or_chamber_calibration(db, lab, chamber, calibration_id: str) -> bool:
     for other in db.query(LabProfile).filter(LabProfile.is_active.is_(True)).all():
         for entry in registrations(other):
@@ -132,6 +209,8 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
     asset_issues: list[str] = []
     probe_issues: list[str] = []
     cal_issues: list[str] = []
+    sys_cal_resolved = False
+    sys_cal = None
 
     def add_reason(message: str, *buckets: list[str]) -> None:
         reasons.append(message)
@@ -253,14 +332,46 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
                 add_reason("暗室工作频段未覆盖 " + "、".join(gaps) + "。", wp_issues)
         choice, options, issue = cdl_chamber.choose_calibration(
             registrations(lab), chamber, selection.direction, mapping, frequency, bw, selection.calibration_id)
+        sys_cal = _resolve_system_route_calibration(db, lab, chamber, frequency)
+        sys_cal_resolved = True
         if preview:
-            ids["calibration_options"] = [{k:o[k] for k in ("id","name","reasons")} for o in options]
+            cal_opts = [{k:o[k] for k in ("id","name","reasons")} for o in options]
+            if sys_cal and sys_cal["available"]:
+                cal_opts.insert(0, {
+                    "id": "system_route_calibration",
+                    "name": f"复用系统校准（{sys_cal['topology_name']} · {sys_cal['covered_routes']}/{sys_cal['total_routes']} 路）",
+                    "reasons": [],
+                })
+            ids["calibration_options"] = cal_opts
             ids["chamber_probes"] = [cdl_chamber.editable_probe(p) for p in probes]
             if not errors:
                 ids["wiring_sha256"] = cdl_chamber.mapping_key(mapping)
         if not errors and not pending:
-            if issue:
-                if selection.calibration_id and _is_other_lab_or_chamber_calibration(db, lab, chamber, selection.calibration_id):
+            use_system_cal = (
+                sys_cal is not None
+                and sys_cal["available"]
+                and (
+                    selection.calibration_id == "system_route_calibration"
+                    or (selection.calibration_id is None and issue is not None)
+                )
+            )
+            if use_system_cal:
+                ids["calibration_id"] = "system_route_calibration"
+                calibration = {
+                    "source": "system_route_calibration",
+                    "topology_id": sys_cal["topology_id"],
+                    "topology_name": sys_cal["topology_name"],
+                    "operating_mode": sys_cal["operating_mode"],
+                    "frequency_mhz": sys_cal["frequency_mhz"],
+                    "covered_routes": sys_cal["covered_routes"],
+                    "total_routes": sys_cal["total_routes"],
+                    "sources": sys_cal["sources"],
+                    "mock_only": False,
+                }
+            elif issue:
+                if selection.calibration_id == "system_route_calibration":
+                    issue = "当前实验室暗室启用拓扑在系统校准中尚无完整覆盖该频率的通路校准，请先在「系统校准」补齐。"
+                elif selection.calibration_id and _is_other_lab_or_chamber_calibration(db, lab, chamber, selection.calibration_id):
                     issue = "所选校准记录属于其他实验室或非当前暗室，不能跨实验室放行，请选择本实验室当前暗室的校准。"
                 add_reason(issue, cal_issues)
             else:
@@ -378,6 +489,9 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
         add_reason(err, wp_issues)
     if frequency is not None:
         ids["operating_frequency_mhz"] = frequency
+    system_route_cal = sys_cal if sys_cal_resolved else _resolve_system_route_calibration(db, lab, chamber, frequency)
+    if system_route_cal is not None:
+        ids["system_route_calibration"] = system_route_cal
     if playback:
         if "full_duration_s" in playback:
             playback.update(start_s=0, duration_s=playback["full_duration_s"])
@@ -385,6 +499,27 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
     if pending:
         ids["pending_checks"] = pending
     net_type_label = getattr(network.type, "value", network.type)
+    if cal_issues:
+        cal_detail = "；".join(cal_issues)
+    elif calibration and calibration.get("source") == "system_route_calibration":
+        src_text = "、".join(calibration.get("sources") or []) or "系统校准"
+        cal_detail = (
+            f"复用系统校准（{calibration['topology_name']} · {calibration['frequency_mhz']:g} MHz · "
+            f"{calibration['covered_routes']}/{calibration['total_routes']} 路 · {src_text}）"
+        )
+    elif calibration:
+        cal_detail = (
+            f"{calibration['frequency_min_mhz']}–{calibration['frequency_max_mhz']} MHz · "
+            f"{'仅模拟校准' if calibration.get('mock_only') else '真实校准待现场验收'}"
+        )
+    else:
+        cal_detail = "待核对本实验室当前暗室校准"
+    if system_route_cal is not None and not (calibration and calibration.get("source") == "system_route_calibration"):
+        if system_route_cal["available"]:
+            src_text = "、".join(system_route_cal["sources"]) or "系统校准"
+            cal_detail += f"；系统校准已覆盖 {system_route_cal['covered_routes']}/{system_route_cal['total_routes']} 路（{src_text}）"
+        elif system_route_cal["total_routes"] > 0:
+            cal_detail += f"；系统校准当前覆盖 {system_route_cal['covered_routes']}/{system_route_cal['total_routes']} 路"
     adaptation_checks = [
         dict(
             key="working_point",
@@ -416,11 +551,7 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
             key="calibration",
             label="本实验室本暗室校准（不可跨实验室放行）",
             status="blocked" if cal_issues else ("pending" if not calibration else "passed"),
-            detail="；".join(cal_issues) if cal_issues else (
-                f"{calibration['frequency_min_mhz']}–{calibration['frequency_max_mhz']} MHz · "
-                f"{'仅模拟校准' if calibration.get('mock_only') else '真实校准待现场验收'}"
-                if calibration else "待核对本实验室当前暗室校准"
-            ),
+            detail=cal_detail,
         ),
     ]
     return dict(**ids,scenario_version=scenario.version,scenario_sha256=digest,scenario_snapshot=snapshot,
@@ -431,6 +562,7 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
 
 class Preparation(Selection):
     adaptation_checks: list[dict] = Field(default_factory=list)
+    system_route_calibration: dict | None = None
     calibration_options: list[dict] = Field(default_factory=list)
     chamber_probes: list[dict] = Field(default_factory=list)
     wiring_sha256: str | None = None
