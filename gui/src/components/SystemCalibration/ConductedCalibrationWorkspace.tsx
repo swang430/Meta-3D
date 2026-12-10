@@ -43,7 +43,10 @@ export function ConductedCalibrationWorkspace({
   const topology = useQuery({
     queryKey: ['conducted-rf-topology', topologyId],
     enabled: !!topologyId,
-    queryFn: async () => (await client.get<components['schemas']['NetworkTopology']>(`/road-test/topologies/${topologyId}`)).data,
+    queryFn: async () => {
+      const response = await client.get<components['schemas']['NetworkTopology']>(`/road-test/topologies/${topologyId}`)
+      return { ...response.data, digest: response.headers['x-wiring-digest'] }
+    },
     retry: false,
   })
   const records = useQuery({

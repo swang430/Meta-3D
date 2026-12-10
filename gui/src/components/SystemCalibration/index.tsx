@@ -23,7 +23,7 @@ import {
 } from '@tabler/icons-react';
 import { CalibrationWorkspace } from './CalibrationWorkspace';
 import { ConductedCalibrationWorkspace } from './ConductedCalibrationWorkspace';
-import type { CalibrationEntry } from './calibrationTask';
+import { resolveCalibrationWorkspaceMode, type CalibrationEntry, type CalibrationWorkspaceMode } from './calibrationTask';
 import { CalibrationWizard } from './CalibrationWizard';
 import { CalibrationHistory } from './CalibrationHistory';
 import { CertificateViewer } from './CertificateViewer';
@@ -39,7 +39,7 @@ interface SystemCalibrationProps { onOpenPathCalibration: () => void; entry:Cali
 export function SystemCalibration({ onOpenPathCalibration,entry,consume }: SystemCalibrationProps) {
   const [activeTab, setActiveTab] = useState<string | null>('dashboard');
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [workspaceMode, setWorkspaceMode] = useState<'ota' | 'conducted'>('ota');
+  const [workspaceMode, setWorkspaceMode] = useState<CalibrationWorkspaceMode>('ota');
   const [otaBusy, setOtaBusy] = useState(false);
   const [conductedBusy, setConductedBusy] = useState(false);
   const workspaceBusy = otaBusy || conductedBusy;
@@ -58,7 +58,7 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
     }
   }, [entry, lab.loading, lab.selectedLabProfileId, lab.chamberId, pathUnavailableReason, consume]);
 
-  const effectiveMode: 'ota' | 'conducted' = lab.chamberId ? workspaceMode : 'conducted';
+  const effectiveMode = resolveCalibrationWorkspaceMode(lab.chamberId, workspaceMode);
 
   const openPath = () => {
     if (pathUnavailableReason || workspaceBusy) return;

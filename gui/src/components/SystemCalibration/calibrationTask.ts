@@ -31,6 +31,15 @@ export function loadDraft(storage:DraftStorage,lab:string,chamber:string):Calibr
     return draft
   } catch { return null }
 }
+export type CalibrationWorkspaceMode = 'ota' | 'conducted'
+
+export function resolveCalibrationWorkspaceMode(
+  chamberId: string | null | undefined,
+  requested: CalibrationWorkspaceMode,
+): CalibrationWorkspaceMode {
+  return chamberId ? requested : 'conducted'
+}
+
 export function storeDraft(storage:DraftStorage,lab:string,chamber:string,draft:CalibrationDraft) {
   storage.setItem(draftKey(lab,chamber),JSON.stringify(draft))
 }
