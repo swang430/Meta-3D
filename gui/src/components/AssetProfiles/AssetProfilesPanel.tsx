@@ -24,7 +24,7 @@ export function AssetProfilesPanel() {
           SIM 卡池
         </Tabs.Tab>
         <Tabs.Tab value="cdl" leftSection={<IconWaveSine size={16} />}>
-          自定义 CDL
+          自定义 CDL（旧版兼容）
         </Tabs.Tab>
       </Tabs.List>
       <Tabs.Panel value="dut" pt="md">

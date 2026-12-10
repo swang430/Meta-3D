@@ -185,7 +185,7 @@ export function TopologyProfileEditor({
         queryKey: ['instruments', 'topologyProfiles', categoryKey],
       })
       notifications.show({
-        title: '已创建拓扑 Profile',
+        title: '已创建基站小区参数模板',
         message: `${saved.name} (${saved.profile_id})`,
         color: 'teal',
       })
@@ -297,19 +297,19 @@ export function TopologyProfileEditor({
       onClose={onClose}
       title={
         mode === 'create'
-          ? '新建拓扑 Profile'
+          ? '新建基站小区参数模板'
           : isPreset
-            ? `查看系统预设：${initialData?.name}（只读）`
-            : `编辑拓扑 Profile：${initialData?.name}`
+            ? `查看系统预设基站小区参数模板：${initialData?.name}（只读）`
+            : `编辑基站小区参数模板：${initialData?.name}`
       }
       size="xl"
       closeOnClickOutside={false}
     >
       <Stack gap="md">
-        <Alert color="blue" title="仪表启动参数，不是测试执行 MAC profile">
+        <Alert color="blue" title="用于基站仿真器启动与现场维护（与射频连线拓扑无关）">
           <Text size="sm">
-            此处参数只用于仪表 Topology Profile 启动与现场维护。TestCase 的 NR / LTE
-            MAC profile、兼容性判定及执行冻结由测试用例页面和服务器共同真值管理；这里的值不会替代它。
+            此处仅用于设置 UXM 基站仿真器启动时的小区参数预设。正式测试执行时的 NR / LTE
+            小区参数、兼容性核对及配置冻结由测试用例页面与后端统一管理，这里的默认值不会覆盖测试用例设置。
           </Text>
         </Alert>
         {readOnly ? (

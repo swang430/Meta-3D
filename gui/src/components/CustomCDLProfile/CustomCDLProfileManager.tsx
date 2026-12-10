@@ -203,15 +203,15 @@ export function CustomCDLProfileManager() {
         icon={<IconAlertTriangle size={18} />}
         color="orange"
         variant="light"
-        title="此为 legacy 编辑器 — 请改用「信道工作台」"
+        title="旧版自定义 CDL 兼容入口 — 新建与维护请前往「信道工作台」"
       >
-        自定义 CDL 已统一为信道工作台的 <b>ChannelAsset（自定义 CDL / custom_static）</b>，测试执行
-        的消费也已收敛到 ChannelAsset。请去 <b>侧栏「信道工作台」</b> 新建 / 编辑 custom_static 资产，
-        并在测试步骤用「统一信道资产」引用。此处仅供存量档案兼容（尚未迁移的旧档案仍可在此编辑）。
+        全系统的信道模型与自定义 CDL 已统一归口到左侧栏的 <b>「信道工作台」</b> 作为唯一数据源，
+        测试用例和虚拟路测均优先从信道工作台引用。此处仅保留给历史存量自定义 CDL 档案查阅与兼容维护，
+        请勿在两处重复创建同类模型。
       </Alert>
       <Text size="sm" c="dimmed">
-        编辑自定义 CDL 的簇级参数 (每簇时延/角度/功率/角度扩展/子径数), 持久化可复用。标称
-        CDL-A~E 是 38.901 固定表; 测试例选自定义 CDL → 后端 input_mode=custom → ChannelEgine 合成。
+        编辑历史自定义 CDL 模型的簇级参数（每簇时延、到达/离开角度、功率、角度扩展与子径数）。标称
+        CDL-A~E 沿用 3GPP TR 38.901 固定参数表；新项目建议直接在「信道工作台」统一维护。
       </Text>
 
       <Paper withBorder pos="relative">

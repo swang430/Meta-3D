@@ -295,7 +295,7 @@ const sections: Array<{
   {
     key: 'channelWorkbench',
     label: '信道工作台',
-    description: '统一管理多态信道资产 (ChannelAsset)：标准 3GPP / 自定义 CDL / RT 动态 / 厂商文件四源，供测试例按 source_type 引用注入。',
+    description: '全系统信道模型的唯一统一管理入口：集中维护标准 3GPP、自定义 CDL、RT 动态与厂商工程文件，供测试用例与虚拟路测复用。',
   },
   {
     key: 'testManagement',
@@ -1192,7 +1192,7 @@ function TopologyProfileCard({ categoryKey }: { categoryKey: string }) {
       setEditorOpen(true)
     } catch (err) {
       setOpError(
-        err instanceof Error ? err.message : '加载拓扑详情失败',
+        err instanceof Error ? err.message : '加载基站小区参数模板详情失败',
       )
     } finally {
       setEditorLoading(false)
@@ -1261,19 +1261,19 @@ function TopologyProfileCard({ categoryKey }: { categoryKey: string }) {
       setOpError(null)
       if (result.applied_now) {
         setOpMessage(
-          `已选择并立即应用到运行中的 ${result.test_app ?? 'Test App'}`,
+          `已选择并立即应用到运行中的 ${result.test_app ?? '基站测试应用'}`,
         )
       } else if (result.profile_id === null) {
-        setOpMessage('已清除拓扑选择（HAL 重载时不会自动应用）')
+        setOpMessage('已清除基站小区参数模板选择（仪表重载时不会自动应用）')
       } else {
         const skip = result.apply_skipped_reason
         const skipLabel: Record<string, string> = {
-          no_live_driver: 'HAL 未加载驱动，HAL 重载时生效',
-          driver_does_not_support_topology_profiles: '该驱动不支持拓扑应用',
-          incompatible_test_app: '驱动层兼容性拒绝（请检查 Test App）',
+          no_live_driver: '仪表驱动未加载，下次重载时生效',
+          driver_does_not_support_topology_profiles: '该驱动不支持基站小区参数模板应用',
+          incompatible_test_app: '驱动层兼容性拒绝（请检查当前基站测试应用）',
         }
         setOpMessage(
-          `已保存（${skipLabel[skip ?? ''] ?? `apply_skipped_reason=${skip}`}）`,
+          `已保存（${skipLabel[skip ?? ''] ?? `跳过原因：${skip}`}）`,
         )
       }
     },
@@ -1287,7 +1287,7 @@ function TopologyProfileCard({ categoryKey }: { categoryKey: string }) {
           (data.profile_compatible_with as string[] | undefined)?.join(', ') ??
           '?'
         setOpError(
-          `拒绝：拓扑 ${data.profile_id} 与当前 Test App "${data.test_app}" ` +
+          `拒绝：基站小区参数模板 ${data.profile_id} 与当前基站测试应用 "${data.test_app}" ` +
             `不兼容（兼容范围：${compatList}）`,
         )
       } else {
@@ -1308,9 +1308,9 @@ function TopologyProfileCard({ categoryKey }: { categoryKey: string }) {
   const selectData = items.map((item) => {
     const compatTag =
       item.compatible_with_current_test_app === false
-        ? ' (不兼容当前 Test App)'
+        ? '（不兼容当前基站测试应用）'
         : item.compatible_with_current_test_app === null
-          ? ' (HAL 未加载)'
+          ? '（仪表驱动未加载）'
           : ''
     return {
       value: item.profile_id,
@@ -1333,11 +1333,11 @@ function TopologyProfileCard({ categoryKey }: { categoryKey: string }) {
       <Stack gap="sm">
         <Group justify="space-between" align="center">
           <Stack gap={2}>
-            <Text fw={600}>拓扑 Profile (P2-1)</Text>
+            <Text fw={600}>基站小区参数模板（UXM）</Text>
             <Text size="xs" c="gray.6">
               {currentTestApp
-                ? `当前 Test App: ${currentTestApp}（不兼容选项已禁用）`
-                : 'HAL 未加载或 Test App 未检测到 — 选择会在下次 HAL 重载生效'}
+                ? `用于 UXM 启动时的小区参数预设（与暗室射频连线拓扑无关）· 当前测试应用：${currentTestApp}（不兼容选项已禁用）`
+                : '用于 UXM 启动时的小区参数预设（与暗室射频连线拓扑无关）· 驱动未加载或未检测到测试应用，选择将在下次重载时生效'}
             </Text>
           </Stack>
           <Group gap="xs">
@@ -1370,13 +1370,13 @@ function TopologyProfileCard({ categoryKey }: { categoryKey: string }) {
           </Text>
         ) : items.length === 0 ? (
           <Text size="sm" c="gray.6">
-            (该 category 无可选拓扑 profile)
+            （该仪表类别暂无可选基站小区参数模板）
           </Text>
         ) : (
           <>
             <Select
-              label="选择拓扑"
-              placeholder="(未选择 — HAL 重载时不会自动应用)"
+              label="选择基站小区参数模板"
+              placeholder="（未选择 — 仪表重载时不会自动应用）"
               data={selectData}
               value={selectedId}
               clearable
@@ -1415,7 +1415,7 @@ function TopologyProfileCard({ categoryKey }: { categoryKey: string }) {
                   onClick={() => {
                     if (
                       window.confirm(
-                        `删除拓扑 ${selectedItem.name}？此操作不可撤销。`,
+                        `删除基站小区参数模板「${selectedItem.name}」？此操作不可撤销。`,
                       )
                     ) {
                       deleteMutation.mutate(selectedItem.profile_id)

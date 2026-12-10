@@ -179,7 +179,7 @@ export function ChannelWorkbench({onPrepare}:{onPrepare?:(choice:Choice)=>void}=
             <Group gap="xs"><IconBroadcast size={22} /> 信道工作台</Group>
           </Title>
           <Text size="sm" c="dimmed">
-            在这里管理测试用的标准模型、自定义模型和仪器工程。
+            全系统信道模型的唯一统一入口，集中管理标准 3GPP、自定义 CDL、RT 动态与厂商工程文件，供测试用例与虚拟路测复用。
           </Text>
         </div>
         <Group gap="sm">
