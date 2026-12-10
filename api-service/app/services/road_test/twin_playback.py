@@ -51,8 +51,43 @@ def _default_event_scope(event):
     return "annotation_only"
 
 
+def _find_server_mpdb_scene_record(source_sha256: str, project_id: str) -> dict | None:
+    """在服务器持久化道路场景库中核验已导入的原始 RT（MPDB）工程记录。"""
+    if len(source_sha256) != 64 or any(c not in "0123456789abcdef" for c in source_sha256.lower()):
+        return None
+    from app.api.mpdb_projects import _scene_library
+
+    source_dir = _scene_library() / source_sha256.lower()
+    if not source_dir.is_dir():
+        return None
+    for version_dir in sorted(source_dir.iterdir()):
+        if not version_dir.is_dir() or len(version_dir.name) != 64:
+            continue
+        scene_file = version_dir / "scene.json"
+        if not scene_file.is_file():
+            continue
+        try:
+            record = json.loads(scene_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        if record.get("source_kind") == "standard_cdl_conducted":
+            continue
+        if str(record.get("source_sha256") or "").lower() != source_sha256.lower():
+            continue
+        if str(record.get("project_id") or "") == project_id:
+            return record
+        refs_dir = version_dir / "references"
+        if refs_dir.is_dir():
+            for src_dir in refs_dir.iterdir():
+                if src_dir.is_dir() and (src_dir / project_id).is_file():
+                    return record
+    return None
+
+
 def _has_verified_rt_source_evidence(route) -> tuple[bool, str | None]:
-    """核验路线是否关联了可追溯的原始 RT（MPDB）工程、源帧数与帧时刻清单。"""
+    """对照服务器已导入的原始 RT（MPDB）工程核验轨迹依据，不轻信客户端自填声明。"""
     ev = route.get("rt_source_evidence")
     if not isinstance(ev, dict):
         return False, "缺少关联的原始 RT 工程（MPDB）、源帧数与帧时刻清单"
@@ -62,8 +97,8 @@ def _has_verified_rt_source_evidence(route) -> tuple[bool, str | None]:
     frame_times = ev.get("frame_times_s")
     if not isinstance(project_id, str) or not project_id.strip():
         return False, "缺少原始 RT 工程标识（mpdb_project_id）"
-    if not isinstance(digest, str) or not digest.strip():
-        return False, "缺少原始 RT 工程或清单摘要（source_sha256）"
+    if not isinstance(digest, str) or len(digest.strip()) != 64 or any(c not in "0123456789abcdef" for c in digest.strip().lower()):
+        return False, "原始 RT 工程摘要（source_sha256）须为 64 位十六进制 SHA-256"
     if type(source_frames) is not int or source_frames <= 0:
         return False, "原始 RT 源帧总数（source_frames）须为正整数"
     if not isinstance(frame_times, list) or not frame_times:
@@ -88,6 +123,26 @@ def _has_verified_rt_source_evidence(route) -> tuple[bool, str | None]:
     frame_time_set = {float(t) for t in frame_times}
     if any(float(t) not in frame_time_set for t in waypoint_times):
         return False, "航点时刻与原始 RT 帧时刻清单不一致，手填航点不能混入原始射线轨迹回放"
+
+    # 服务器端权威真值核对：必须命中服务器已导入的原始 MPDB 场景记录
+    saved_scene = _find_server_mpdb_scene_record(digest.strip().lower(), project_id.strip())
+    if saved_scene is None:
+        return False, "服务器端未找到与该工程标识和摘要一致的已导入原始 RT（MPDB）工程记录"
+    saved_frames = saved_scene.get("source_frames")
+    if type(saved_frames) is not int or saved_frames != source_frames:
+        return False, "声明的源帧总数与服务器已导入的原始 RT 工程不一致"
+    saved_times = saved_scene.get("source_times_s")
+    if (
+        not isinstance(saved_times, list)
+        or not saved_times
+        or not all(type(t) in (int, float) and math.isfinite(t) for t in saved_times)
+    ):
+        return False, "服务器已导入的原始 RT 工程缺少有效的源帧时间清单（source_times_s）"
+    saved_time_set = {float(t) for t in saved_times}
+    if any(float(t) not in saved_time_set for t in frame_times) or any(
+        float(t) not in saved_time_set for t in waypoint_times
+    ):
+        return False, "航点或声明帧时刻与服务器已导入原始 RT 工程的源帧时间清单不一致"
     return True, None
 
 

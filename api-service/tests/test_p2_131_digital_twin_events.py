@@ -135,8 +135,13 @@ def test_non_rt_scene_rejects_physical_replay_and_runs_timed_demo_deterministica
         assert timelines[0] == timelines[1]
 
 
-def test_rt_embedded_propagation_requires_rt_measured_trajectory():
-    """原 RT 已包含的传播事件只能在 rt_measured 轨迹上声明，防止软件模型重复叠加或冒充物理重放。"""
+def test_rt_embedded_propagation_requires_rt_measured_trajectory(tmp_path, monkeypatch):
+    """原 RT 已包含的传播事件与 source_spatiotemporal 必须对照服务器端已导入的原始 MPDB 工程核验。"""
+    import json
+    from app.api import mpdb_projects
+
+    monkeypatch.setattr(mpdb_projects, "_scene_library", lambda: tmp_path / "road-scenes")
+
     with TestClient(app) as client:
         rt_event = [
             {
@@ -188,13 +193,53 @@ def test_rt_embedded_propagation_requires_rt_measured_trajectory():
         )
         assert bad_embedded.status_code == 422
 
+        # 客户端手填不存在的 MPDB 工程或摘要，服务器端核验不到必须 422 拒绝
+        forged_rt = _variable_speed_scenario(
+            client,
+            trajectory_origin="rt_measured",
+            rt_source_evidence={
+                "mpdb_project_id": "nonexistent-project",
+                "source_sha256": "b" * 64,
+                "source_frames": 38,
+                "frame_times_s": [0.0, 10.0, 20.0, 30.0],
+            },
+            events=[],
+        )
+        bad_forged = client.post(
+            f"/api/v1/road-test/scenarios/{forged_rt['id']}/digital-twin/prepare",
+            json={"model_parameters": {"seed": 1}, "playback_basis": "source_spatiotemporal"},
+        )
+        assert bad_forged.status_code == 422
+        assert "服务器端未找到" in bad_forged.json()["detail"]
+
+        # 在服务器道路场景库写入真实的已导入 MPDB 工程记录
+        src_sha = "a" * 64
+        ver_sha = "c" * 64
+        scene_dir = tmp_path / "road-scenes" / src_sha / ver_sha
+        scene_dir.mkdir(parents=True)
+        (scene_dir / "scene.json").write_text(
+            json.dumps(
+                {
+                    "name": "已导入高速实测 MPDB",
+                    "mode": "ota",
+                    "source_sha256": src_sha,
+                    "version": ver_sha,
+                    "project_id": "mpdb-highway-2026-01",
+                    "source_frames": 38,
+                    "source_times_s": [0.0, 10.0, 20.0, 30.0],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
         # 航点时刻与 frame_times_s 不一致时同样必须 422 拒绝
         mismatched_frames = _variable_speed_scenario(
             client,
             trajectory_origin="rt_measured",
             rt_source_evidence={
                 "mpdb_project_id": "mpdb-highway-2026-01",
-                "source_sha256": "a" * 64,
+                "source_sha256": src_sha,
                 "source_frames": 38,
                 "frame_times_s": [0.0],
             },
@@ -207,13 +252,13 @@ def test_rt_embedded_propagation_requires_rt_measured_trajectory():
         assert bad_frames.status_code == 422
         assert "航点时刻" in bad_frames.json()["detail"]
 
-        # 关联可核验 MPDB 工程、源帧数与帧时刻清单后，才允许 source_spatiotemporal 与 rt_embedded_propagation
+        # 关联服务器已导入的 MPDB 工程、源帧数与帧时刻清单且完全一致后，才允许 source_spatiotemporal
         real_rt = _variable_speed_scenario(
             client,
             trajectory_origin="rt_measured",
             rt_source_evidence={
                 "mpdb_project_id": "mpdb-highway-2026-01",
-                "source_sha256": "a" * 64,
+                "source_sha256": src_sha,
                 "source_frames": 38,
                 "frame_times_s": [0.0, 10.0, 20.0, 30.0],
             },
