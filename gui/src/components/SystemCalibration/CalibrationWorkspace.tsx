@@ -31,7 +31,9 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
   const [manualSelection,setManualSelection]=useState(false)
   const [section,setSection]=useState<string|null>('scope')
   const [dataSource,setDataSource]=useState<string>('emquest')
-  const [busy,setBusy]=useState(false)
+  const [routeBusy,setRouteBusy]=useState(false)
+  const [vnaBusy,setVnaBusy]=useState(false)
+  const busy = routeBusy || vnaBusy
   useOperationalLabSwitchGuard('calibration-workspace', busy ? '校准操作尚未确认结束' : null)
   const [storageError,setStorageError]=useState('')
   const [collect,setCollect]=useState(false)
@@ -176,7 +178,7 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
               {dataSource==='emquest'&&(verified&&graph?.id
                 ? <EmquestImportPanel key={JSON.stringify(['emquest',graph.id,graph.revision,mode])} labId={labId} topologyId={graph.id} mode={mode} routes={paths.data}/>
                 : <Alert color="yellow">请先确认接线图与测试模式已完成通路核对，再导入 EMQuest 校准文件。</Alert>)}
-              {dataSource==='vna'&&<VnaSweepPanel key={JSON.stringify([graph.id,graph.revision,draft.part])} labId={labId} graph={graph} selectedPart={draft.part}/>}
+              {dataSource==='vna'&&<VnaSweepPanel key={JSON.stringify([graph.id,graph.revision,draft.part])} labId={labId} graph={graph} selectedPart={draft.part} onBusyChange={setVnaBusy}/>}
               {dataSource==='external_source'&&(verified&&graph?.id
                 ? <ExternalSourceCalibrationPanel key={JSON.stringify(['ext-src',graph.id,graph.revision,mode])} labId={labId} topologyId={graph.id} mode={mode} routes={paths.data}/>
                 : <Alert color="yellow">请先确认接线图与测试模式已完成通路核对，再启动外接信号源校准任务。</Alert>)}
@@ -184,7 +186,7 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
                 ? (collect
                   ? <RouteCalibrationPanel key={graph.id+mode} labId={labId} topologyId={graph.id!} mode={mode} dirty={!verified} saving={false}
                       allowedDigests={maintenance?included:undefined} showGraphHighlight={false} revision={JSON.stringify([graph.nodes,graph.connections,graph.operating_modes])} graph={graph}
-                      onSelectRoute={noChange} onRunningRoute={noChange} onBusyChange={setBusy}/>
+                      onSelectRoute={noChange} onRunningRoute={noChange} onBusyChange={setRouteBusy}/>
                   : <Button disabled={busy||!verified||(maintenance&&!rows.length)} variant="light" onClick={()=>setCollect(true)}>{draft.kind==='initial'?'打开接线、采集与采用':'打开受影响通路的复测与采用'}</Button>)
                 : <Alert color="yellow">{maintenance?'请先选择更换部件并确认存在受影响通路。':'请先确认接线图与测试模式已完成通路核对。'}</Alert>)}
             </Stack>
