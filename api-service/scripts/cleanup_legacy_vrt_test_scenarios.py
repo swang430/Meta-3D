@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from typing import Iterable
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -47,7 +48,7 @@ def find_legacy_vrt_test_scenarios(
     if not candidates:
         return [], []
     candidate_ids = [row.id for row in candidates]
-    candidate_id_strs = [str(cid) for cid in candidate_ids]
+    candidate_id_set = set(candidate_ids)
     referenced_ids = {
         row[0]
         for row in db.query(TestExecution.test_case_id)
@@ -64,24 +65,20 @@ def find_legacy_vrt_test_scenarios(
         .all()
         if row[0] is not None
     )
-    referenced_scenario_ids = {
-        row[0]
-        for row in db.query(TestExecution.scenario_id)
-        .filter(TestExecution.scenario_id.in_(candidate_id_strs))
+    for (raw_scenario_id,) in (
+        db.query(TestExecution.scenario_id)
+        .filter(TestExecution.scenario_id.isnot(None))
         .distinct()
         .all()
-        if row[0] is not None
-    }
-    removable = [
-        row
-        for row in candidates
-        if row.id not in referenced_ids and str(row.id) not in referenced_scenario_ids
-    ]
-    skipped = [
-        row
-        for row in candidates
-        if row.id in referenced_ids or str(row.id) in referenced_scenario_ids
-    ]
+    ):
+        try:
+            parsed = UUID(str(raw_scenario_id).strip())
+        except (ValueError, AttributeError, TypeError):
+            continue
+        if parsed in candidate_id_set:
+            referenced_ids.add(parsed)
+    removable = [row for row in candidates if row.id not in referenced_ids]
+    skipped = [row for row in candidates if row.id in referenced_ids]
     return removable, skipped
 
 

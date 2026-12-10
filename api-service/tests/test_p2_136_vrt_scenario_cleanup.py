@@ -34,8 +34,8 @@ def test_cleanup_legacy_vrt_test_scenarios_dry_run_apply_and_fk_guard():
         ref_scenario_id = UUID(created_junk_ids["Minimal Test Scenario"])
         ref_repeat_id = UUID(created_junk_ids["Test Scenario - Urban Handover"])
         with _TestingSessionLocal() as db:
-            # 1) VRT 实际生效路径：TestExecution.scenario_id 引用（test_case_id 为 NULL）
-            db.add(TestExecution(scenario_id=str(ref_scenario_id), test_case_id=None, status="completed"))
+            # 1) VRT 实际生效路径：TestExecution.scenario_id 引用（大写无连字符 UUID，test_case_id 为 NULL）
+            db.add(TestExecution(scenario_id=ref_scenario_id.hex.upper(), test_case_id=None, status="completed"))
             # 2) 外键表 RepeatabilityTest.test_case_id 引用
             db.add(RepeatabilityTest(test_type="TRP", test_case_id=ref_repeat_id, num_runs=3, measurements=[], execution_ids=[]))
             # 3) 非 VRT 类型同名常规用例，不得误删
