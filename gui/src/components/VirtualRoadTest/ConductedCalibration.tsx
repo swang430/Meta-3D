@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, TextInput, Select, Stack, Table, Text } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { fetchConductedCalibration, fetchConductedCalibrations, registerConductedCalibration } from '../../api/roadTestService'
 import type { ConductedCalibrationCheck } from '../../types/roadTest'
 
-export function ConductedCalibration({ value, onSelect, disabled }: {
+export function ConductedCalibration({ value, onSelect, disabled, onBusyChange }: {
   value: string | null
   onSelect: (id: string | null) => void
   disabled: boolean
+  onBusyChange?: (busy: boolean) => void
 }) {
   const cache = useQueryClient()
   const records = useQuery({ queryKey: ['vrt-calibrations'], queryFn: fetchConductedCalibrations })
@@ -29,6 +30,10 @@ export function ConductedCalibration({ value, onSelect, disabled }: {
       setFile('')
     },
   })
+  useEffect(() => {
+    onBusyChange?.(register.isPending)
+    return () => { onBusyChange?.(false) }
+  }, [register.isPending, onBusyChange])
   const error = register.error || detailQuery.error || records.error
   const detail = isAxiosError(error) && error.response?.data?.detail
   return <Stack gap="xs">
@@ -44,7 +49,7 @@ export function ConductedCalibration({ value, onSelect, disabled }: {
       <Text component="a" href={`data:text/csv;base64,${selected.readings_b64}`}
         download={'仪器原始读数-' + selected.id + '.csv'}>下载仪器原始读数</Text>
     </Stack>}
-    <TextInput description="局部复校报告可引用原报告摘要，只提交重测路径的原始读数。" label="实验室已审核目录中的报告文件名" placeholder="报告编号.json" value={file}
+    <TextInput description="局部复校报告可引用原报告摘要，只提交重测路径的原始读数；也可在「系统校准 → 传导直连逐端口校准」统一管理、查看换线影响及撤销记录。" label="实验室已审核目录中的报告文件名" placeholder="报告编号.json" value={file}
       onChange={event => setFile(event.currentTarget.value)} disabled={disabled || register.isPending} />
     <Button variant="light" disabled={!validName || disabled} loading={register.isPending}
       onClick={() => file && register.mutate(file)}>登记逐端口校准</Button>

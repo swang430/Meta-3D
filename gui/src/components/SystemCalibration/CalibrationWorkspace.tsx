@@ -26,7 +26,7 @@ function pickDefaultTopology(items: SwitchTopology[], chamberId: string): Switch
   return [...pool].sort((a, b) => ts(b) - ts(a))[0]
 }
 
-export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:string;chamberId:string;entry?:CalibrationDraft;consume:()=>void}) {
+export function CalibrationWorkspace({labId,chamberId,entry,consume,onBusyChange}:{labId:string;chamberId:string;entry?:CalibrationDraft;consume:()=>void;onBusyChange?:(busy:boolean)=>void}) {
   const [draft,setDraft]=useState<CalibrationDraft|null>(null)
   const [manualSelection,setManualSelection]=useState(false)
   const [section,setSection]=useState<string|null>('scope')
@@ -35,6 +35,10 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume}:{labId:stri
   const [vnaBusy,setVnaBusy]=useState(false)
   const busy = routeBusy || vnaBusy
   useOperationalLabSwitchGuard('calibration-workspace', busy ? '校准操作尚未确认结束' : null)
+  useEffect(()=>{
+    onBusyChange?.(busy)
+    return ()=>{ onBusyChange?.(false) }
+  },[busy,onBusyChange])
   const [storageError,setStorageError]=useState('')
   const [collect,setCollect]=useState(false)
   const [notice,setNotice]=useState('')

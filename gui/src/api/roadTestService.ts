@@ -234,6 +234,13 @@ export async function registerConductedCalibration(evidence: { report_file: stri
   return (await apiClient.post<ConductedCalibrationRecord>(`${BASE_URL}/conducted/calibrations`, evidence)).data
 }
 
+export async function revokeConductedCalibration(id: string, reason: string) {
+  return (await apiClient.post<ConductedCalibrationRecord>(
+    `${BASE_URL}/conducted/calibrations/${encodeURIComponent(id)}/revoke`,
+    { reason },
+  )).data
+}
+
 export async function prepareConducted(selection: ConductedSelection) {
   return (await apiClient.post<ConductedPreparation>(`${BASE_URL}/conducted/prepare`, selection)).data
 }
