@@ -13,6 +13,7 @@ import {
   Group,
   Stack,
   Alert,
+  SegmentedControl,
 } from '@mantine/core';
 import {
   IconCertificate,
@@ -21,7 +22,8 @@ import {
   IconInfoCircle,
 } from '@tabler/icons-react';
 import { CalibrationWorkspace } from './CalibrationWorkspace';
-import type { CalibrationEntry } from './calibrationTask';
+import { ConductedCalibrationWorkspace } from './ConductedCalibrationWorkspace';
+import { resolveCalibrationWorkspaceMode, type CalibrationEntry, type CalibrationWorkspaceMode } from './calibrationTask';
 import { CalibrationWizard } from './CalibrationWizard';
 import { CalibrationHistory } from './CalibrationHistory';
 import { CertificateViewer } from './CertificateViewer';
@@ -37,18 +39,29 @@ interface SystemCalibrationProps { onOpenPathCalibration: () => void; entry:Cali
 export function SystemCalibration({ onOpenPathCalibration,entry,consume }: SystemCalibrationProps) {
   const [activeTab, setActiveTab] = useState<string | null>('dashboard');
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [workspaceMode, setWorkspaceMode] = useState<CalibrationWorkspaceMode>('ota');
+  const [otaBusy, setOtaBusy] = useState(false);
+  const [conductedBusy, setConductedBusy] = useState(false);
+  const workspaceBusy = otaBusy || conductedBusy;
   const lab = useOperationalLab();
-  const pathUnavailableReason = lab.loading ? '正在加载当前实验室'
+  const labUnavailableReason = lab.loading ? '正在加载当前实验室'
     : lab.error ? '当前实验室读取失败'
-    : !lab.selectedLabProfileId ? '请先选择当前 LabProfile'
-    : !lab.chamberId ? '当前 LabProfile 未绑定暗室' : null;
+    : !lab.selectedLabProfileId ? '请先选择当前 LabProfile' : null;
+  const pathUnavailableReason = labUnavailableReason
+    ?? (!lab.chamberId ? '当前 LabProfile 未绑定暗室' : null);
+
   useEffect(() => {
     if (entry && !lab.loading && (pathUnavailableReason || entry.labId !== lab.selectedLabProfileId || entry.chamberId !== lab.chamberId)) {
       consume();
+    } else if (entry && !pathUnavailableReason && entry.labId === lab.selectedLabProfileId && entry.chamberId === lab.chamberId) {
+      setWorkspaceMode('ota');
     }
   }, [entry, lab.loading, lab.selectedLabProfileId, lab.chamberId, pathUnavailableReason, consume]);
+
+  const effectiveMode = resolveCalibrationWorkspaceMode(lab.chamberId, workspaceMode);
+
   const openPath = () => {
-    if (pathUnavailableReason) return;
+    if (pathUnavailableReason || workspaceBusy) return;
     setWizardOpen(false);
     onOpenPathCalibration();
   };
@@ -61,7 +74,7 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
           <div>
             <Title order={2}>系统校准</Title>
             <Text size="sm" c="dimmed" mt={4}>
-              按当前实验室接线直接核对通路覆盖、导入或实测校准数据，以及换件后局部复校。
+              按当前实验室配置自动分流空口暗室通路校准与传导直连逐端口校准，核对通路覆盖、导入或实测数据，以及换件后局部复校。
             </Text>
           </div>
           <Group gap="xs">
@@ -72,16 +85,57 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
             >
               方法与边界说明
             </Button>
-            <Button variant="light" disabled={pathUnavailableReason !== null} onClick={openPath}>
+            <Button variant="light" disabled={pathUnavailableReason !== null || workspaceBusy} onClick={openPath}>
               进入当前实验室射频拓扑
             </Button>
           </Group>
         </Group>
 
-        {pathUnavailableReason && <Alert color="yellow">{pathUnavailableReason}</Alert>}
-        {lab.selectedLabProfileId && lab.chamberId && !pathUnavailableReason && <CalibrationWorkspace
-          key={lab.selectedLabProfileId+lab.chamberId} labId={lab.selectedLabProfileId} chamberId={lab.chamberId}
-          entry={entry?.labId===lab.selectedLabProfileId && entry.chamberId===lab.chamberId ? entry.draft : undefined} consume={consume}/>}
+        {labUnavailableReason && <Alert color="yellow">{labUnavailableReason}</Alert>}
+        {!labUnavailableReason && lab.selectedLabProfileId && (
+          <Stack gap="sm">
+            <Group justify="space-between" align="center" wrap="wrap">
+              <SegmentedControl
+                aria-label="校准工作台类型"
+                disabled={workspaceBusy}
+                value={effectiveMode}
+                onChange={(val) => {
+                  if (workspaceBusy) return;
+                  if (val === 'ota' && !lab.chamberId) return;
+                  setWorkspaceMode(val === 'conducted' ? 'conducted' : 'ota');
+                }}
+                data={[
+                  { value: 'ota', label: '空口暗室通路校准', disabled: !lab.chamberId },
+                  { value: 'conducted', label: '传导直连逐端口校准' },
+                ]}
+              />
+              {!lab.chamberId && (
+                <Text size="xs" c="dimmed">
+                  当前 LabProfile 未绑定暗室，已自动进入传导直连校准视图。
+                </Text>
+              )}
+            </Group>
+            {pathUnavailableReason && !lab.chamberId && <Alert color="yellow">{pathUnavailableReason}</Alert>}
+
+            {effectiveMode === 'ota' && lab.chamberId && (
+              <CalibrationWorkspace
+                key={lab.selectedLabProfileId + lab.chamberId}
+                labId={lab.selectedLabProfileId}
+                chamberId={lab.chamberId}
+                entry={entry?.labId === lab.selectedLabProfileId && entry.chamberId === lab.chamberId ? entry.draft : undefined}
+                consume={consume}
+                onBusyChange={setOtaBusy}
+              />
+            )}
+            {effectiveMode === 'conducted' && (
+              <ConductedCalibrationWorkspace
+                key={lab.selectedLabProfileId}
+                labId={lab.selectedLabProfileId}
+                onBusyChange={setConductedBusy}
+              />
+            )}
+          </Stack>
+        )}
 
         {/* Secondary Tabs: 诚实系统级状态、历史记录与证书 */}
         <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false}>
@@ -117,6 +171,7 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
         onClose={() => setWizardOpen(false)}
         onOpenPathCalibration={openPath}
         pathUnavailableReason={pathUnavailableReason}
+        busy={workspaceBusy}
       />
     </Container>
   );

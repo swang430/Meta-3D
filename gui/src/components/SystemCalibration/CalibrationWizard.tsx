@@ -8,10 +8,11 @@ interface CalibrationWizardProps {
   onClose: () => void;
   onOpenPathCalibration: () => void;
   pathUnavailableReason: string | null;
+  busy?: boolean;
 }
 
 export function CalibrationWizard({
-  opened, onClose, onOpenPathCalibration, pathUnavailableReason,
+  opened, onClose, onOpenPathCalibration, pathUnavailableReason, busy,
 }: CalibrationWizardProps) {
   return (
     <Modal opened={opened} onClose={onClose} title="系统校准方法说明" size="lg">
@@ -23,7 +24,8 @@ export function CalibrationWizard({
         <Text>相对基线：仅保留原记录查询，不执行旧模拟 quick/drift</Text>
         <Text>参考件：参考天线/接收线缆来源在原拓扑填写；证书有效性、适用频率和不确定度仍需独立核验</Text>
         {pathUnavailableReason && <Alert color="yellow">{pathUnavailableReason}</Alert>}
-        <Button disabled={pathUnavailableReason !== null} onClick={onOpenPathCalibration}>
+        {busy && <Alert color="yellow">当前校准操作尚未确认结束，暂不能离开本页面。</Alert>}
+        <Button disabled={pathUnavailableReason !== null || Boolean(busy)} onClick={onOpenPathCalibration}>
           进入当前实验室射频拓扑
         </Button>
       </Stack>
