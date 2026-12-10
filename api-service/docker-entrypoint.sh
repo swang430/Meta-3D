@@ -6,6 +6,11 @@
 # any host-side intervention. Both steps are idempotent: re-running them
 # on a previously-initialized DB is a no-op.
 #
+# Optional demo / offline verification pack (P2-140):
+#   Pass `-e META3D_SEED_DEMO_LAB=true` to also seed clearly-marked mock OTA &
+#   Conducted labs, an active OTA switch topology, and example DUT/SIM profiles.
+#   Default is OFF so real-chamber deployments always stay clean.
+#
 # Override the final command by passing arguments to `docker run` /
 # `docker compose run`; this script `exec`s "$@" if any args are given,
 # otherwise it falls back to the default uvicorn invocation.

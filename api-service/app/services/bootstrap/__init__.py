@@ -150,6 +150,7 @@ def run_all(
 # independent and could in principle run in any order, but a stable
 # order makes the bootstrap report easier to scan.
 from app.services.bootstrap.chamber_presets import chamber_presets_seeder
+from app.services.bootstrap.demo_lab import demo_lab_seeder
 from app.services.bootstrap.instruments import instruments_seeder
 from app.services.bootstrap.probes import probes_seeder
 from app.services.bootstrap.report_templates import report_templates_seeder
@@ -164,6 +165,21 @@ ALL_SEEDERS: List[Seeder] = [
     test_case_templates_seeder,
     topology_profiles_seeder,
 ]
+
+# Opt-in seeders: NEVER run in default production startup unless explicitly enabled.
+OPTIONAL_SEEDERS: List[Seeder] = [
+    demo_lab_seeder,
+]
+
+DEMO_LAB_ENV_VAR = "META3D_SEED_DEMO_LAB"
+
+
+def demo_lab_seed_enabled() -> bool:
+    """Return True only when META3D_SEED_DEMO_LAB is explicitly truthy."""
+    import os
+
+    raw = (os.getenv(DEMO_LAB_ENV_VAR) or "").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +252,14 @@ def run_bootstrap_on_startup(session_factory: Callable[[], Session]) -> bool:
                 "concurrent worker startup",
                 hex(_PG_BOOTSTRAP_LOCK_KEY),
             )
-        report = run_all(db, ALL_SEEDERS)
+        seeders = list(ALL_SEEDERS)
+        if demo_lab_seed_enabled():
+            logger.info(
+                "[bootstrap] %s is enabled — appending optional demo_lab seeder",
+                DEMO_LAB_ENV_VAR,
+            )
+            seeders.append(demo_lab_seeder)
+        report = run_all(db, seeders)
     finally:
         if lock_acquired:
             try:
