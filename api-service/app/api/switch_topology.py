@@ -447,14 +447,11 @@ def prepare_template_topology_data(template_id: str) -> dict:
     generate = _load_template(template_id)
     topo_data = generate()
     # 模板沿4a保留typed旧数值字符串；新增非法量值必须早于替换旧行/默认位写入。
-    try:
-        for edge in topo_data.get('connections', []):
-            if 'cable_loss_db' in edge:
-                value = edge['cable_loss_db']
-                validate_number(float(value) if isinstance(value, str) else value,
-                                key='cable_loss_db', nonnegative=True)
-    except ValueError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
+    for edge in topo_data.get('connections', []):
+        if 'cable_loss_db' in edge:
+            value = edge['cable_loss_db']
+            validate_number(float(value) if isinstance(value, str) else value,
+                            key='cable_loss_db', nonnegative=True)
     _validate_structure(topo_data.get('nodes', []), topo_data.get('connections', []),
                         topo_data.get('operating_modes', []))
     _validate_nominal(topo_data.get('nodes', []), topo_data.get('connections', []))
@@ -519,7 +516,10 @@ def import_topology_from_template(
     lock_chamber(db, chamber.id)
     _assert_chamber_consistent(chamber_id, chamber.id)
 
-    topo_data = prepare_template_topology_data(template_id)
+    try:
+        topo_data = prepare_template_topology_data(template_id)
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
     if replace_existing:
         existing = db.query(SwitchTopology.id).filter(
             SwitchTopology.switch_category_id == switch_category_id,

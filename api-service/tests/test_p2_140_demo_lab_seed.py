@@ -1,17 +1,23 @@
 """P2-140: 显式开关触发的 Meta-3D 离线验证演示配置包（demo_lab seeder）测试。"""
 from __future__ import annotations
 
+import sys
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db.database import Base
+from app.hal import MockChannelEmulator
+from app.models.chamber import ChamberConfiguration, ChamberType
 from app.models.dut_profile import DUTProfile
+from app.models.instrument import InstrumentCategory
 from app.models.lab_profile import LabProfile
 from app.models.sim_profile import SIMProfile
 from app.models.switch_topology import SwitchTopology
 from app.models.switch_topology_revision import SwitchTopologyRevision
+from app.services.base_station_binding import resolve_base_station_binding
 from app.services.bootstrap import (
     ALL_SEEDERS,
     DEMO_LAB_ENV_VAR,
@@ -28,33 +34,48 @@ from app.services.bootstrap.demo_lab import (
     DEMO_SIM_NAME,
     demo_lab_seeder,
 )
+from app.services.channel_emulator_binding import resolve_channel_emulator_binding
 from app.services.road_test.asset_profiles import list_active_dut_and_sim_options
-
-engine = create_engine(
-    "sqlite://",
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-)
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+from tests.base_station_mock_factory import registered_mock_base_station
 
 
-@pytest.fixture(autouse=True)
-def _schema(monkeypatch):
+@pytest.fixture()
+def session_factory(monkeypatch):
+    """每个测试用例独立的内存 SQLite 会话工厂，避免并行测试共享状态。"""
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(bind=engine)
+    factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     monkeypatch.delenv(DEMO_LAB_ENV_VAR, raising=False)
-    yield
-    Base.metadata.drop_all(bind=engine)
+    try:
+        yield factory
+    finally:
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
-def test_default_bootstrap_never_seeds_demo_lab():
+class _StubHal:
+    def __init__(self) -> None:
+        self.drivers = {
+            "baseStation": registered_mock_base_station(
+                "mock-bs", {"model": "UXM 5G E7515B"}
+            ),
+            "channelEmulator": MockChannelEmulator("mock-ce", {}),
+        }
+
+
+def test_default_bootstrap_never_seeds_demo_lab(session_factory):
     assert demo_lab_seeder not in ALL_SEEDERS
     assert demo_lab_seeder in OPTIONAL_SEEDERS
     assert demo_lab_seed_enabled() is False
 
-    ok = run_bootstrap_on_startup(TestingSessionLocal)
+    ok = run_bootstrap_on_startup(session_factory)
     assert ok is True
 
-    db = TestingSessionLocal()
+    db = session_factory()
     try:
         assert db.query(LabProfile).count() == 0
         assert db.query(SwitchTopology).count() == 0
@@ -64,25 +85,35 @@ def test_default_bootstrap_never_seeds_demo_lab():
         db.close()
 
 
-def test_opt_in_env_var_seeds_complete_mock_demo_pack_and_is_idempotent(monkeypatch):
+def test_opt_in_env_var_seeds_resolvable_demo_pack_and_is_idempotent(
+    session_factory, monkeypatch
+):
     monkeypatch.setenv(DEMO_LAB_ENV_VAR, "true")
     assert demo_lab_seed_enabled() is True
 
-    ok = run_bootstrap_on_startup(TestingSessionLocal)
+    ok = run_bootstrap_on_startup(session_factory)
     assert ok is True
 
-    db = TestingSessionLocal()
+    db = session_factory()
     try:
         ota_lab = db.query(LabProfile).filter_by(name=DEMO_OTA_LAB_NAME).first()
         cond_lab = db.query(LabProfile).filter_by(name=DEMO_CONDUCTED_LAB_NAME).first()
         assert ota_lab is not None and ota_lab.is_active is True
         assert ota_lab.chamber_config_id is not None
         assert len(ota_lab.instrument_bindings or []) >= 6
-        assert all(b["driver_mode"] == "mock" for b in ota_lab.instrument_bindings)
 
         assert cond_lab is not None and cond_lab.is_active is True
         assert cond_lab.chamber_config_id is None
-        assert all(b["driver_mode"] == "mock" for b in cond_lab.instrument_bindings)
+
+        # 端到端验证：两个演示实验室都能通过真实的基站与信道仿真器绑定解析契约
+        hal = _StubHal()
+        for lab in (ota_lab, cond_lab):
+            bs_resolved = resolve_base_station_binding(db, hal, lab)
+            ce_resolved = resolve_channel_emulator_binding(db, hal, lab)
+            assert bs_resolved.status in {"configured", "not_applicable"}
+            assert bs_resolved.execution_mode == "simulated"
+            assert ce_resolved.status in {"configured", "not_applicable"}
+            assert ce_resolved.execution_mode == "simulated"
 
         topo = db.query(SwitchTopology).filter_by(name=DEMO_OTA_TOPOLOGY_NAME).first()
         assert topo is not None
@@ -124,8 +155,8 @@ def test_opt_in_env_var_seeds_complete_mock_demo_pack_and_is_idempotent(monkeypa
         db.close()
 
 
-def test_demo_lab_seeder_fails_loudly_when_base_seeders_missing():
-    db = TestingSessionLocal()
+def test_demo_lab_seeder_fails_loudly_when_base_seeders_missing(session_factory):
+    db = session_factory()
     try:
         report = run_all(db, [demo_lab_seeder])
         _, _, status = report[0]
@@ -134,15 +165,13 @@ def test_demo_lab_seeder_fails_loudly_when_base_seeders_missing():
         db.close()
 
 
-def test_demo_topology_stays_inactive_when_chamber_already_has_user_active_topology(monkeypatch):
-    # 先跑基础种子
-    assert run_bootstrap_on_startup(TestingSessionLocal) is True
+def test_demo_topology_stays_inactive_when_chamber_already_has_user_active_topology(
+    session_factory, monkeypatch
+):
+    assert run_bootstrap_on_startup(session_factory) is True
 
-    db = TestingSessionLocal()
+    db = session_factory()
     try:
-        from app.models.chamber import ChamberConfiguration, ChamberType
-        from app.models.instrument import InstrumentCategory
-
         chamber = (
             db.query(ChamberConfiguration)
             .filter_by(chamber_type=ChamberType.TYPE_C.value)
@@ -169,25 +198,29 @@ def test_demo_topology_stays_inactive_when_chamber_already_has_user_active_topol
 
         # 开启 demo_lab 后不应劫持已有用户活跃拓扑
         monkeypatch.setenv(DEMO_LAB_ENV_VAR, "true")
-        assert run_bootstrap_on_startup(TestingSessionLocal) is True
+        assert run_bootstrap_on_startup(session_factory) is True
 
         demo_topo = db.query(SwitchTopology).filter_by(name=DEMO_OTA_TOPOLOGY_NAME).first()
         assert demo_topo is not None
         assert demo_topo.is_active is False
 
-        refreshed_user = db.query(SwitchTopology).filter_by(name="User-Real-Chamber-Topology").first()
+        refreshed_user = db.query(SwitchTopology).filter_by(
+            name="User-Real-Chamber-Topology"
+        ).first()
         assert refreshed_user is not None and refreshed_user.is_active is True
     finally:
         db.close()
 
 
-def test_demo_lab_skips_topology_gracefully_when_template_missing(monkeypatch):
-    assert run_bootstrap_on_startup(TestingSessionLocal) is True
-    monkeypatch.setattr("app.api.switch_topology._list_template_ids", lambda: [])
+def test_demo_lab_skips_topology_gracefully_when_template_missing(
+    session_factory, monkeypatch
+):
+    assert run_bootstrap_on_startup(session_factory) is True
+    monkeypatch.setattr("app.api.switch_topology.list_topology_templates", lambda: [])
     monkeypatch.setenv(DEMO_LAB_ENV_VAR, "true")
 
-    assert run_bootstrap_on_startup(TestingSessionLocal) is True
-    db = TestingSessionLocal()
+    assert run_bootstrap_on_startup(session_factory) is True
+    db = session_factory()
     try:
         assert db.query(LabProfile).count() == 2
         assert db.query(SwitchTopology).count() == 0
@@ -198,10 +231,48 @@ def test_demo_lab_skips_topology_gracefully_when_template_missing(monkeypatch):
 
 
 def test_bootstrap_cli_rejects_conflicting_only_and_with_demo_lab(monkeypatch):
-    import sys
     from scripts import bootstrap as bootstrap_cli
 
     monkeypatch.setattr(
         sys, "argv", ["bootstrap.py", "--only", "chamber_presets", "--with-demo-lab"]
     )
     assert bootstrap_cli.main() == 1
+
+
+def test_existing_user_global_instrument_config_is_never_mutated(
+    session_factory, monkeypatch
+):
+    assert run_bootstrap_on_startup(session_factory) is True
+
+    db = session_factory()
+    try:
+        from app.models.instrument import InstrumentConnection
+
+        bs_cat = db.query(InstrumentCategory).filter_by(category_key="baseStation").first()
+        assert bs_cat is not None
+        bs_cat.driver_mode = "auto"
+        bs_conn = (
+            db.query(InstrumentConnection).filter_by(category_id=bs_cat.id).first()
+        )
+        assert bs_conn is not None
+        bs_conn.endpoint = "TCPIP0::192.168.10.50::5025::SOCKET"
+
+        db.add(
+            LabProfile(
+                name="User-Existing-Lab",
+                is_active=True,
+                instrument_bindings=[],
+                created_by="operator",
+            )
+        )
+        db.commit()
+
+        monkeypatch.setenv(DEMO_LAB_ENV_VAR, "true")
+        assert run_bootstrap_on_startup(session_factory) is True
+
+        db.refresh(bs_cat)
+        db.refresh(bs_conn)
+        assert bs_cat.driver_mode == "auto"
+        assert bs_conn.endpoint == "TCPIP0::192.168.10.50::5025::SOCKET"
+    finally:
+        db.close()

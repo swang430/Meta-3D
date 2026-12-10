@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.models.chamber import ChamberConfiguration, ChamberType
 from app.models.dut_profile import DUTProfile
-from app.models.instrument import InstrumentCategory
+from app.models.instrument import InstrumentCategory, InstrumentConnection
 from app.models.lab_profile import LabProfile
 from app.models.sim_profile import SIMProfile
 from app.models.switch_topology import SwitchTopology
@@ -58,18 +58,92 @@ _DEMO_TEST_KI = "00112233445566778899AABBCCDDEEFF"
 _DEMO_TEST_OPC = "0123456789ABCDEF0123456789ABCDEF"
 
 
-def _build_mock_bindings(categories: Dict[str, InstrumentCategory]) -> List[dict]:
+_DEMO_LOOPBACK_DEFAULT_PORTS = {
+    "baseStation": 5025,
+    "channelEmulator": 3334,
+}
+
+
+def _demo_loopback_endpoint(role: str, conn: InstrumentConnection | None) -> str:
+    params = conn.connection_params if (conn is not None and isinstance(conn.connection_params, dict)) else {}
+    port = params.get("port") or _DEMO_LOOPBACK_DEFAULT_PORTS[role]
+    return f"TCPIP0::127.0.0.1::{port}::SOCKET"
+
+
+def _connection_has_host(conn: InstrumentConnection | None) -> bool:
+    if conn is None:
+        return False
+    if isinstance(conn.endpoint, str) and conn.endpoint.strip():
+        return True
+    params = conn.connection_params or {}
+    return bool(
+        isinstance(params, dict)
+        and isinstance(params.get("host"), str)
+        and params["host"].strip()
+    )
+
+
+def _build_demo_bindings(
+    db: Session,
+    categories: Dict[str, InstrumentCategory],
+) -> List[dict]:
+    """按当前数据库中的品类真值生成绑定列表，满足基站与信道仿真器绑定解析契约。
+
+    安全规则：
+    - 若库中已存在任意用户 LabProfile，或该品类已配置连接地址/显式 real 模式，
+      则**只读镜像**当前全局配置，绝不改写已有用户的全局仪器配置。
+    - 仅在全新空库（尚无任何 LabProfile）且品类尚未配置连接地址且非 real 模式时，
+      初始化为 ``driver_mode="mock"`` + 回环占位端点（仅用于模拟驱动，不触发真实网络 I/O），
+      确保新环境一键启用演示包后即可通过绑定预览与执行冻结检查。
+    """
+    is_fresh_db = db.query(LabProfile.id).first() is None
+    connections_by_cat: Dict[object, InstrumentConnection] = {}
+    for conn in (
+        db.query(InstrumentConnection)
+        .order_by(InstrumentConnection.updated_at.desc(), InstrumentConnection.created_at.desc())
+        .all()
+    ):
+        connections_by_cat.setdefault(conn.category_id, conn)
+
     bindings: List[dict] = []
     for role in _EXPECTED_ROLES:
         cat = categories.get(role)
         if cat is None:
             continue
+        conn = connections_by_cat.get(cat.id)
+        if (
+            is_fresh_db
+            and role in _DEMO_LOOPBACK_DEFAULT_PORTS
+            and (cat.driver_mode or "auto") != "real"
+            and not _connection_has_host(conn)
+        ):
+            cat.driver_mode = "mock"
+            loopback_endpoint = _demo_loopback_endpoint(role, conn)
+            if conn is None:
+                conn = InstrumentConnection(
+                    category_id=cat.id,
+                    endpoint=loopback_endpoint,
+                    connection_params={"host": "127.0.0.1", "port": _DEMO_LOOPBACK_DEFAULT_PORTS[role]},
+                    created_by="bootstrap:demo_lab",
+                )
+                db.add(conn)
+                db.flush()
+                connections_by_cat[cat.id] = conn
+            else:
+                conn.endpoint = loopback_endpoint
+                db.flush()
         bindings.append(
             {
                 "category_id": str(cat.id),
-                "instrument_model_id": None,
-                "connection_endpoint": None,
-                "driver_mode": "mock",
+                "instrument_model_id": (
+                    str(cat.selected_model_id)
+                    if cat.selected_model_id is not None
+                    else None
+                ),
+                "connection_endpoint": (
+                    (conn.endpoint or "") if conn is not None else None
+                ),
+                "driver_mode": cat.driver_mode or "auto",
                 "role": role,
             }
         )
@@ -123,11 +197,11 @@ def _seed_demo_ota_topology(
 
     from app.api.switch_topology import (
         SwitchTopologyResponse,
-        _list_template_ids,
+        list_topology_templates,
         prepare_template_topology_data,
     )
 
-    if "caict_v4" not in _list_template_ids():
+    if "caict_v4" not in list_topology_templates():
         logger.warning(
             "[bootstrap:demo_lab] topology template 'caict_v4' not found on disk — "
             "skipping demo OTA topology"
@@ -171,6 +245,7 @@ def _seed_demo_ota_topology(
     topology.update_statistics()
     db.add(topology)
     db.flush()
+    # 落库前执行与 API 导入相同的 Pydantic 强校验，防止不兼容模板静默写入
     SwitchTopologyResponse.model_validate(topology).model_dump(mode="json")
     add_revision(db, topology, "import")
     return 1, 0
@@ -188,7 +263,7 @@ def _seed_demo_lab(db: Session) -> SeedResult:
         )
 
     chamber = _find_demo_chamber(db)
-    bindings = _build_mock_bindings(categories)
+    bindings = _build_demo_bindings(db, categories)
 
     inserted = 0
     skipped = 0

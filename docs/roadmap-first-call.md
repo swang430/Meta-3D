@@ -4,7 +4,7 @@
 
 | 顺序 | Feature / 范围 | 交付与关闭依据 |
 |---|---|---|
-| 1 · 已实现（软件） | **P2-140 提供显式开关触发的 Meta-3D 离线验证演示配置包** | 保持默认生产启动纯净（绝不静默写入假实验室/假拓扑）；新增可选种子 `demo_lab`（`python -m scripts.bootstrap --with-demo-lab` 或 `META3D_SEED_DEMO_LAB=true`），幂等生成模拟 OTA 实验室、已启用标准 OTA 射频开关拓扑、模拟传导实验室以及明确标注演示用途的示例 DUT/SIM 档案，支持新环境与 Docker 一键离线验证。 |
+| 1 · 已实现（软件） | **P2-140 提供显式开关触发的 Meta-3D 离线验证演示配置包** | 保持默认生产启动纯净（绝不静默写入假实验室/假拓扑）；新增可选种子 `demo_lab`（`python -m scripts.bootstrap --with-demo-lab` 或 `META3D_SEED_DEMO_LAB=true`），幂等生成与当前仪表品类真值对齐的 OTA 演示实验室、传导演示实验室与示例 DUT/SIM 档案（在包含 `caict_v4` 模板的源码/开发环境中同时生成标准 OTA 射频开关拓扑，精简商业镜像中优雅跳过拓扑）。 |
 
 ### 资产层收敛与配置解耦（P2-136 ～ P2-139）
 
