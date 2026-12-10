@@ -41,8 +41,16 @@ export function OtaSetup({ snapshot }: { snapshot: OtaPreparation }) {
       <Table.Td style={{ overflowWrap: 'anywhere' }}>{probe.probe_id}</Table.Td><Table.Td>{probe.output_port}</Table.Td>
       <Table.Td>{probe.polarization}</Table.Td><Table.Td>{probe.position.azimuth}° / {probe.position.elevation}° / {probe.position.radius} m</Table.Td>
     </Table.Tr>)}</Table.Tbody></Table>}
-    {calibration && <Text>校准范围（{calibration.mock_only ? '仅模拟' : '资格待核验'}）：{calibration.frequency_min_mhz}–{calibration.frequency_max_mhz} MHz，
-      带宽 {calibration.bandwidth_mhz} MHz，测试区域直径 {calibration.quiet_zone_diameter_m} m；有效至 {calibration.valid_until}</Text>}
+    {snapshot.system_route_calibration && <Alert color={snapshot.system_route_calibration.available ? 'blue' : 'yellow'} variant="light">
+      系统校准通路复用（{snapshot.system_route_calibration.topology_name ?? '当前启用拓扑'} · {snapshot.system_route_calibration.frequency_mhz} MHz）：
+      已覆盖 {snapshot.system_route_calibration.covered_routes}/{snapshot.system_route_calibration.total_routes} 路
+      {snapshot.system_route_calibration.sources.length ? `（${snapshot.system_route_calibration.sources.join('、')}）` : ''}
+      {snapshot.system_route_calibration.available ? '。可直接复用系统校准记录，真机正式验收仍另行核验。' : '，仍有缺口，请前往「系统校准」补齐。'}
+    </Alert>}
+    {calibration && (calibration.source === 'system_route_calibration'
+      ? <Text>已采用系统校准（{calibration.topology_name ?? '启用拓扑'} · {calibration.frequency_mhz} MHz）：覆盖 {calibration.covered_routes}/{calibration.total_routes} 路{calibration.sources?.length ? `（${calibration.sources.join('、')}）` : ''}</Text>
+      : <Text>校准范围（{calibration.mock_only ? '仅模拟' : '资格待核验'}）：{calibration.frequency_min_mhz}–{calibration.frequency_max_mhz} MHz，
+          带宽 {calibration.bandwidth_mhz} MHz，测试区域直径 {calibration.quiet_zone_diameter_m} m；有效至 {calibration.valid_until}</Text>)}
     {snapshot.pending_checks?.map(reason=><Text key={reason} c="dimmed">{reason}</Text>)}
     {snapshot.reasons?.map((reason, index) => <Text c="red" key={index}>{reason}</Text>)}
   </Stack>

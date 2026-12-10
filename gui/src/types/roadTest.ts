@@ -1297,8 +1297,23 @@ export interface OtaAdaptationCheck {
   detail: string
 }
 
+export interface OtaSystemRouteCalibration {
+  available: boolean
+  topology_id: string | null
+  topology_name: string | null
+  operating_mode: string | null
+  frequency_mhz: number
+  total_routes: number
+  covered_routes: number
+  missing_routes: number
+  sources: string[]
+  warnings: string[]
+  provenance: string
+}
+
 export interface OtaPreparation extends OtaSelection {
   adaptation_checks?: OtaAdaptationCheck[]
+  system_route_calibration?: OtaSystemRouteCalibration | null
   calibration_options?: {id:string; name:string; reasons:string[]}[]
   chamber_probes?: {id:string; probe_number:number; polarization:string; ring:number; channel_port:number|null
     position:{azimuth?:number; elevation?:number; radius?:number}; is_active:boolean}[]
@@ -1314,7 +1329,22 @@ export interface OtaPreparation extends OtaSelection {
   asset: { id: string; name: string; sha256: string | null; kind?: string; model?: string; condition?: string; tx_count?: number; station_id?: string; mock_only: boolean; links: { file: string; sha256: string }[] } | null
   binding: { execution_mode: string; mock_only: boolean }
   probe_mapping: { probe_id: string; output_port: number; polarization: string; position: { azimuth: number; elevation: number; radius: number } }[]
-  calibration: { mock_only: boolean; frequency_min_mhz: number; frequency_max_mhz: number; bandwidth_mhz: number; quiet_zone_diameter_m: number; valid_until: string } | null
+  calibration: {
+    source?: string
+    topology_id?: string
+    topology_name?: string
+    operating_mode?: string
+    frequency_mhz?: number
+    covered_routes?: number
+    total_routes?: number
+    sources?: string[]
+    mock_only: boolean
+    frequency_min_mhz?: number
+    frequency_max_mhz?: number
+    bandwidth_mhz?: number
+    quiet_zone_diameter_m?: number
+    valid_until?: string
+  } | null
   ready: boolean
   reasons: string[]
 }
