@@ -80,7 +80,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
   function retry() {
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
-      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, road_project:snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m, standard_station_id:snapshot.standard_station_id, calibration_id:snapshot.calibration_id })
+      chamber_id: snapshot.chamber_id, asset_id: snapshot.asset_id, device_configuration_key:snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, road_project:snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings:snapshot.test_settings, target_field_v_m:snapshot.target_field_v_m, standard_station_id:snapshot.standard_station_id, calibration_id:snapshot.calibration_id, dut_profile_id:snapshot.dut_profile_id ?? null, sim_profile_id:snapshot.sim_profile_id ?? null })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset()
@@ -113,6 +113,18 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
             ? { ...previous, chamber_id: value, calibration_id: null, ...resetAsset }
             : { ...previous, asset_id: value, calibration_id: null, channel_reference: null, standard_station_id: null }
         }) }} />)}
+      <Group grow>
+        <Select label="被测设备（DUT，可选）" placeholder="可选：绑定 DUT 档案用于追溯" clearable searchable
+          disabled={!!id || save.isPending}
+          value={id ? snapshot?.dut_profile_id || null : selection.dut_profile_id || null}
+          data={(options.data?.dut_profiles || []).map(d => ({ value: d.id, label: [d.name, d.model_name].filter(Boolean).join(' · ') }))}
+          onChange={value => setSelection(previous => ({ ...previous, dut_profile_id: value }))} />
+        <Select label="SIM 卡（可选）" placeholder="可选：绑定 SIM 卡档案用于追溯" clearable searchable
+          disabled={!!id || save.isPending}
+          value={id ? snapshot?.sim_profile_id || null : selection.sim_profile_id || null}
+          data={(options.data?.sim_profiles || []).map(s => ({ value: s.id, label: [s.name, s.imsi].filter(Boolean).join(' · ') }))}
+          onChange={value => setSelection(previous => ({ ...previous, sim_profile_id: value }))} />
+      </Group>
       {!id && snapshot?.asset?.kind === 'standard_cdl' && <Select label="标准 CDL 发射基站"
         value={selection.standard_station_id ?? snapshot.asset.station_id ?? null}
         data={(snapshot.scenario_snapshot.base_stations ?? []).map(bs => ({value:bs.bs_id,label:bs.name+' · '+bs.antenna_config}))}

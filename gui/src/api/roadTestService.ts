@@ -11,6 +11,8 @@ import type {
   ConductedSelection,
   ConductedCalibrationRecord,
   ConductedPreparation,
+  VrtDutProfileSnapshot,
+  VrtSimProfileSnapshot,
   CmwLteNetworkSource,
   CmwLteTestCaseTemplate,
   RunnerObservation,
@@ -209,8 +211,13 @@ export async function fetchCapabilities(): Promise<SystemCapabilities> {
 type ResourceOption = { current_topology_id?: string | null; id: string; name: string; mock_only?: boolean }
 
 export async function fetchConductedOptions() {
-  return (await apiClient.get<Record<'labs' | 'topologies' | 'assets', ResourceOption[]>>(
-    `${BASE_URL}/conducted/options`)).data
+  return (await apiClient.get<{
+    labs: ResourceOption[]
+    topologies: ResourceOption[]
+    assets: ResourceOption[]
+    dut_profiles?: VrtDutProfileSnapshot[]
+    sim_profiles?: VrtSimProfileSnapshot[]
+  }>(`${BASE_URL}/conducted/options`)).data
 }
 
 export async function fetchConductedCalibrations() {
@@ -283,6 +290,8 @@ export async function fetchOtaOptions() {
     labs: (ResourceOption & { chamber_id?: string | null })[]
     chambers: ResourceOption[]
     assets: ResourceOption[]
+    dut_profiles?: VrtDutProfileSnapshot[]
+    sim_profiles?: VrtSimProfileSnapshot[]
   }>(`${BASE_URL}/ota/options`)).data
 }
 

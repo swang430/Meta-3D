@@ -48,6 +48,8 @@ class Selection(BaseModel):
     calibration_id: str | None = Field(default=None, pattern=r'^(?:[0-9a-f]{64}|system_route_calibration)$')
     standard_station_id: str | None = None
     target_field_v_m: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    dut_profile_id: UUID | None = None
+    sim_profile_id: UUID | None = None
 
 
 def registrations(lab):
@@ -70,9 +72,13 @@ def options(db: Session = Depends(get_db)):
             assets[key] = dict(id=key, name=r.get("name") or "OTA 工程", mock_only=simulated)
     for model in db.query(ChannelAsset).filter_by(is_active=True, source_type="standard_3gpp"):
         assets[str(model.id)] = dict(id=str(model.id), name="标准 CDL · " + model.name, mock_only=True)
+    from app.services.road_test.asset_profiles import list_active_dut_and_sim_options
+
+    asset_profiles = list_active_dut_and_sim_options(db)
     return dict(labs=[dict(id=str(x.id), name=x.name, chamber_id=str(x.chamber_config_id) if x.chamber_config_id else None) for x in labs],
                 chambers=[dict(id=str(x.id), name=x.name) for x in db.query(ChamberConfiguration).all()],
-                assets=list(assets.values()))
+                assets=list(assets.values()),
+                **asset_profiles)
 
 
 def manifest_asset(registration, playback_files, playback_clock):
@@ -275,7 +281,7 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
         add_reason(f"设备工程配置无法核对：{exc}", asset_issues)
     ids = selection.model_dump(mode='json')
     freeze_settings(ids, selection.test_settings)
-    for key in ("device_configuration_key", "calibration_id", "road_project", "target_field_v_m", "standard_station_id", "channel_reference"):
+    for key in ("device_configuration_key", "calibration_id", "road_project", "target_field_v_m", "standard_station_id", "channel_reference", "dut_profile_id", "sim_profile_id"):
         if ids[key] is None:
             ids.pop(key)
     scenario = get_scenario_by_id(selection.scenario_id) or _get_custom_scenario(db, selection.scenario_id)
@@ -540,6 +546,16 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
     check_downlink_band(network, frequency, band_errs)
     for err in band_errs:
         add_reason(err, wp_issues)
+    from app.services.road_test.asset_profiles import resolve_dut_and_sim
+    dut_snap, sim_snap, asset_profile_reasons = resolve_dut_and_sim(
+        db, selection.dut_profile_id, selection.sim_profile_id
+    )
+    for err in asset_profile_reasons:
+        add_reason(err)
+    if dut_snap is not None:
+        ids["dut_profile_snapshot"] = dut_snap
+    if sim_snap is not None:
+        ids["sim_profile_snapshot"] = sim_snap
     if frequency is not None:
         ids["operating_frequency_mhz"] = frequency
     system_route_cal = (
@@ -625,6 +641,8 @@ class Preparation(Selection):
     wiring_sha256: str | None = None
     pending_checks: list[str] = Field(default_factory=list)
     operating_frequency_mhz: float | None = None
+    dut_profile_snapshot: dict | None = None
+    sim_profile_snapshot: dict | None = None
     playback: dict | None = None
     scenario_version: str
     scenario_sha256: str

@@ -26,6 +26,13 @@ export function OtaSetup({ snapshot }: { snapshot: OtaPreparation }) {
       })}
     </Stack>}
     <Text>场景版本 {snapshot.scenario_version || '未知'} · 实验室 {snapshot.lab_name || '尚未选择'} · 暗室 {snapshot.chamber?.name || '尚未选择'}</Text>
+    {(snapshot.dut_profile_snapshot || snapshot.sim_profile_snapshot) && (
+      <Text size="sm">
+        {snapshot.dut_profile_snapshot ? `被测设备（DUT）：${snapshot.dut_profile_snapshot.name}${snapshot.dut_profile_snapshot.model_name ? `（${snapshot.dut_profile_snapshot.model_name}）` : ''}` : ''}
+        {snapshot.dut_profile_snapshot && snapshot.sim_profile_snapshot ? ' · ' : ''}
+        {snapshot.sim_profile_snapshot ? `SIM 卡：${snapshot.sim_profile_snapshot.name}${snapshot.sim_profile_snapshot.imsi ? `（IMSI ${snapshot.sim_profile_snapshot.imsi}）` : ''}` : ''}
+      </Text>
+    )}
     <Text size="sm" style={{ overflowWrap: 'anywhere' }}>场景内容摘要（SHA-256） {snapshot.scenario_sha256}</Text>
     <Text>本次测试区目标场强 {snapshot.target_field_v_m == null ? '未指定' : snapshot.target_field_v_m+' V/m（仅记录）'}</Text>
     <RoadRunSummary snapshot={snapshot} />

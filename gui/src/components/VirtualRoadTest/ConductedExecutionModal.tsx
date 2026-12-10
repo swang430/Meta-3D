@@ -95,7 +95,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
     if (!snapshot && detail.data) setSelection(previous => ({ ...previous, scenario_id: detail.data!.scenario_id }))
     if (snapshot) setSelection({ scenario_id: snapshot.scenario_id, direction: 'downlink', lab_profile_id: snapshot.lab_profile_id,
       diagnostic:snapshot.diagnostic ? {} : null,
-      topology_id: current || snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: changed ? null : snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key: changed ? null : snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings })
+      topology_id: current || snapshot.topology_id, asset_id: snapshot.asset_id, calibration_id: changed ? null : snapshot.calibration_id, receiver_power: snapshot.receiver_power, device_configuration_key: changed ? null : snapshot.device_configuration_key, channel_reference:snapshot.channel_reference, use_lab_wiring:snapshot.use_lab_wiring, road_project: snapshot.road_project, scene_edits:snapshot.scene_edits,test_settings: snapshot.test_settings, dut_profile_id: snapshot.dut_profile_id ?? null, sim_profile_id: snapshot.sim_profile_id ?? null })
     const storedKey = key
     if (sessionStorage.getItem(storedKey) === id) sessionStorage.removeItem(storedKey)
     setId(''); archive.reset(); start.reset(); stop.reset(); save.reset(); idle.reset()
@@ -124,6 +124,18 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
           ...(field === "lab_profile_id" ? {topology_id:options.data?.labs.find(item=>item.id===value)?.current_topology_id || null, calibration_id:null} : {}),
           ...(field==='topology_id'&&previous.diagnostic ? {device_configuration_key:null,use_lab_wiring:null} : {diagnostic:null}),
           ...(field === "asset_id" ? {channel_reference:null} : {}) }))} />)}
+      <Group grow>
+        <Select label="被测设备（DUT，可选）" placeholder="可选：绑定 DUT 档案用于追溯" clearable searchable
+          disabled={!!id || save.isPending}
+          value={id ? snapshot?.dut_profile_id || null : selection.dut_profile_id || null}
+          data={(options.data?.dut_profiles || []).map(d => ({ value: d.id, label: [d.name, d.model_name].filter(Boolean).join(' · ') }))}
+          onChange={value => setSelection(previous => ({ ...previous, dut_profile_id: value }))} />
+        <Select label="SIM 卡（可选）" placeholder="可选：绑定 SIM 卡档案用于追溯" clearable searchable
+          disabled={!!id || save.isPending}
+          value={id ? snapshot?.sim_profile_id || null : selection.sim_profile_id || null}
+          data={(options.data?.sim_profiles || []).map(s => ({ value: s.id, label: [s.name, s.imsi].filter(Boolean).join(' · ') }))}
+          onChange={value => setSelection(previous => ({ ...previous, sim_profile_id: value }))} />
+      </Group>
       {!id && mode === "real" && (selection.test_settings?.expected_network ?? snapshot?.scenario_snapshot?.network?.type) === 'LTE' && <Checkbox label="真机传导诊断（仅 LTE B41 两发两收，不出正式结论）"
         checked={!!diagnostic} onChange={e=>setSelection({...selection,calibration_id:null,receiver_power:null,diagnostic:e.currentTarget.checked?
           {}:null})}/>}
