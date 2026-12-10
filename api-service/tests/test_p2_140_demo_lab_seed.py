@@ -276,3 +276,36 @@ def test_existing_user_global_instrument_config_is_never_mutated(
         assert bs_conn.endpoint == "TCPIP0::192.168.10.50::5025::SOCKET"
     finally:
         db.close()
+
+
+def test_structured_controller_ip_without_labs_is_never_overwritten(
+    session_factory, monkeypatch
+):
+    """空库无 LabProfile 但已配 controller_ip（endpoint 为空）时，绝不改写为 mock/回环。"""
+    assert run_bootstrap_on_startup(session_factory) is True
+
+    db = session_factory()
+    try:
+        from app.models.instrument import InstrumentConnection
+
+        bs_cat = db.query(InstrumentCategory).filter_by(category_key="baseStation").first()
+        assert bs_cat is not None
+        bs_cat.driver_mode = "auto"
+        bs_conn = (
+            db.query(InstrumentConnection).filter_by(category_id=bs_cat.id).first()
+        )
+        assert bs_conn is not None
+        bs_conn.endpoint = None
+        bs_conn.controller_ip = "10.20.30.40"
+        db.commit()
+
+        monkeypatch.setenv(DEMO_LAB_ENV_VAR, "true")
+        assert run_bootstrap_on_startup(session_factory) is True
+
+        db.refresh(bs_cat)
+        db.refresh(bs_conn)
+        assert bs_cat.driver_mode == "auto"
+        assert bs_conn.controller_ip == "10.20.30.40"
+        assert bs_conn.endpoint is None
+    finally:
+        db.close()

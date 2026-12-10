@@ -33,6 +33,7 @@ from app.models.lab_profile import LabProfile
 from app.models.sim_profile import SIMProfile
 from app.models.switch_topology import SwitchTopology
 from app.services.bootstrap import SeedResult, Seeder
+from app.services.instrument_hal_service import resolve_configured_tcpip_connection
 from app.services.topology_revisions import add_revision
 
 logger = logging.getLogger(__name__)
@@ -66,21 +67,32 @@ _DEMO_LOOPBACK_DEFAULT_PORTS = {
 
 def _demo_loopback_endpoint(role: str, conn: InstrumentConnection | None) -> str:
     params = conn.connection_params if (conn is not None and isinstance(conn.connection_params, dict)) else {}
-    port = params.get("port") or _DEMO_LOOPBACK_DEFAULT_PORTS[role]
+    port = (
+        (conn.port if conn is not None else None)
+        or params.get("port")
+        or _DEMO_LOOPBACK_DEFAULT_PORTS[role]
+    )
     return f"TCPIP0::127.0.0.1::{port}::SOCKET"
 
 
-def _connection_has_host(conn: InstrumentConnection | None) -> bool:
+def _connection_has_configured_address(conn: InstrumentConnection | None) -> bool:
+    """复用与 HAL / binding resolver 相同的权威连接解析器判断是否已配置地址。
+
+    覆盖 endpoint、controller_ip、port、protocol 及 connection_params；若已配置
+    host/resource 或存在冲突错误（表明用户填过地址），一律保守视为已配置，不覆盖。
+    """
     if conn is None:
         return False
-    if isinstance(conn.endpoint, str) and conn.endpoint.strip():
-        return True
-    params = conn.connection_params or {}
-    return bool(
-        isinstance(params, dict)
-        and isinstance(params.get("host"), str)
-        and params["host"].strip()
-    )
+    config = {
+        "endpoint": conn.endpoint,
+        "ip": conn.controller_ip,
+        "port": conn.port,
+        "protocol": conn.protocol,
+    }
+    if isinstance(conn.connection_params, dict):
+        config.update(conn.connection_params)
+    host, _port, resource, error = resolve_configured_tcpip_connection(config)
+    return bool(host or resource or error)
 
 
 def _build_demo_bindings(
@@ -115,7 +127,7 @@ def _build_demo_bindings(
             is_fresh_db
             and role in _DEMO_LOOPBACK_DEFAULT_PORTS
             and (cat.driver_mode or "auto") != "real"
-            and not _connection_has_host(conn)
+            and not _connection_has_configured_address(conn)
         ):
             cat.driver_mode = "mock"
             loopback_endpoint = _demo_loopback_endpoint(role, conn)
