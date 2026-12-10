@@ -18,6 +18,8 @@ def verify_external_source_calibration(page, url: str):
     _select_mantine(page, page, "本次采用的接线图", "显式路径甲")
     page.get_by_text("在已保存的接线图中匹配到 2 条通路。").wait_for()
 
+    page.get_by_role("tab", name="采集与导入数据", exact=True).click()
+    page.get_by_text("外接信号源实测", exact=True).click()
     panel = page.get_by_test_id("external-source-calibration-panel")
     panel.locator("summary").click()
 

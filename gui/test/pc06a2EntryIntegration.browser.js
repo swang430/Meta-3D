@@ -140,6 +140,7 @@ async page => {
       await raw.waitFor();
       checks.push('证书真实详情JSON/原日期/无PDF生成', '证书列表与详情真实离线隐藏旧数据并恢复');
     }
+    await page.getByRole('tab', {name:'概览',exact:true}).click();
     ensure(await page.getByTestId('system-calibration-summary').getByText('未知',{exact:true}).count() === 4, '旧记录升级了顶部正式资格');
     ensure(requests.every(row => row.method === 'GET'), '管理读取期间出现写请求');
     ensure(!requests.some(row => /\/download|\/calibration\/(?:history|stats)/.test(row.url)), '调用了下载或虚构接口');
@@ -153,7 +154,7 @@ async page => {
   });
   await page.reload();
   await page.getByRole('tab', {name:'系统校准',exact:true}).click();
-  await page.getByRole('button',{name:'新建校准',exact:true}).click();
+  await page.getByRole('button',{name:'方法与边界说明',exact:true}).click();
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   ensure(await dialog.getByRole('button',{name:'进入当前实验室射频拓扑',exact:true}).count() === 1,
@@ -181,7 +182,7 @@ async page => {
   };
   await choose(unbound);
   ensure(await entry(page).isDisabled(), '无暗室仍能导航');
-  await page.getByRole('button',{name:'新建校准',exact:true}).click();
+  await page.getByRole('button',{name:'方法与边界说明',exact:true}).click();
   await dialog.waitFor(); ensure(await entry(dialog).isDisabled(), 'Modal无暗室仍能导航');
   await dialog.getByText('当前 LabProfile 未绑定暗室',{exact:true}).waitFor();
   await page.keyboard.press('Escape'); await dialog.waitFor({state:'hidden'});
@@ -205,7 +206,7 @@ async page => {
     baselineReads.push({lab_id:lab.id,chamber_id:lab.chamber_config_id,body});
     ensure(!await page.getByRole('button',{name:/^(快速校准|漂移检测|开始校准)$/}).count(), '管理页仍有旧执行按钮');
     if (modal) {
-      await page.getByRole('button',{name:'新建校准',exact:true}).click();
+      await page.getByRole('button',{name:'方法与边界说明',exact:true}).click();
       await dialog.waitFor(); await entry(dialog).click(); await dialog.waitFor({state:'hidden'});
     } else await entry(page).click();
     await page.getByTestId('route-calibration-panel').waitFor();

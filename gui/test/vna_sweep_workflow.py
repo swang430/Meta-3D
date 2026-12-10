@@ -13,6 +13,8 @@ def verify_sweeps(page, fixture_database):
     select("当前 LabProfile", "PC06A2入口乙")
     page.get_by_role("button", name="首次校准系统").click()
     select("本次采用的接线图", "显式路径乙")
+    page.get_by_role("tab", name="采集与导入数据", exact=True).click()
+    page.get_by_text("网分（VNA）扫频", exact=True).click()
     page.get_by_text("网络分析仪扫频：直接采集或导入（无需 F64）", exact=True).click()
     select("本次测量的物理接线", "fixed-v")
     select("原始数据来源", "模拟演练")
@@ -89,6 +91,8 @@ def verify_sweeps(page, fixture_database):
 
 
 def verify_direct_capture(page):
+    page.get_by_role("tab", name="采集与导入数据", exact=True).click()
+    page.get_by_text("网分（VNA）扫频", exact=True).click()
     panel = page.locator("details").filter(has=page.get_by_text("网络分析仪扫频：直接采集或导入（无需 F64）", exact=True)).last
     if not panel.locator("summary").first.evaluate("node => node.parentElement.open"):
         panel.locator("summary").first.click()

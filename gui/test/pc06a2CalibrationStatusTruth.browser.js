@@ -32,7 +32,7 @@ async page => {
   for (const name of ['校准记录', '证书管理', '概览']) {
     await page.getByRole('tab', { name, exact: true }).click();
   }
-  await page.getByRole('button', { name: '新建校准', exact: true }).click();
+  await page.getByRole('button', { name: '方法与边界说明', exact: true }).click();
   await page.getByRole('dialog').waitFor();
   await page.keyboard.press('Escape');
   page.off('request', onRequest);

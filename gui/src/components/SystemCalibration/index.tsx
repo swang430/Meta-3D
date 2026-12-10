@@ -8,20 +8,17 @@ import {
   Container,
   Title,
   Tabs,
-  Grid,
   Text,
   Button,
   Group,
   Stack,
-  Paper,
-  ThemeIcon,
   Alert,
 } from '@mantine/core';
 import {
   IconCertificate,
   IconChartLine,
   IconFileCheck,
-  IconPlus,
+  IconInfoCircle,
 } from '@tabler/icons-react';
 import { CalibrationWorkspace } from './CalibrationWorkspace';
 import type { CalibrationEntry } from './calibrationTask';
@@ -58,122 +55,35 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
 
   return (
     <Container size="xl" py="xl">
-      <Stack gap="xl">
+      <Stack gap="lg">
         {/* Header */}
-        <Group justify="apart">
+        <Group justify="space-between" align="flex-start" wrap="wrap">
           <div>
             <Title order={2}>系统校准</Title>
-            <Text size="sm" color="dimmed" mt={4}>
-              按当前实验室接线确定校准范围，保存和继续本机草稿。
+            <Text size="sm" c="dimmed" mt={4}>
+              按当前实验室接线直接核对通路覆盖、导入或实测校准数据，以及换件后局部复校。
             </Text>
           </div>
-          <Button
-            leftSection={<IconPlus size={16} />}
-            onClick={() => setWizardOpen(true)}
-          >
-            新建校准
-          </Button>
+          <Group gap="xs">
+            <Button
+              variant="subtle"
+              leftSection={<IconInfoCircle size={16} />}
+              onClick={() => setWizardOpen(true)}
+            >
+              方法与边界说明
+            </Button>
+            <Button variant="light" disabled={pathUnavailableReason !== null} onClick={openPath}>
+              进入当前实验室射频拓扑
+            </Button>
+          </Group>
         </Group>
 
+        {pathUnavailableReason && <Alert color="yellow">{pathUnavailableReason}</Alert>}
         {lab.selectedLabProfileId && lab.chamberId && !pathUnavailableReason && <CalibrationWorkspace
           key={lab.selectedLabProfileId+lab.chamberId} labId={lab.selectedLabProfileId} chamberId={lab.chamberId}
           entry={entry?.labId===lab.selectedLabProfileId && entry.chamberId===lab.chamberId ? entry.draft : undefined} consume={consume}/>}
-        <Stack gap="xs">
-          <Text size="sm">需要查看或修改接线时，可打开当前实验室的射频拓扑。</Text>
-          {pathUnavailableReason && <Alert color="yellow">{pathUnavailableReason}</Alert>}
-          <Button disabled={pathUnavailableReason !== null} onClick={openPath}>
-            进入当前实验室射频拓扑
-          </Button>
-        </Stack>
 
-        {/* Status Cards */}
-        <Grid data-testid="system-calibration-summary">
-          <Grid.Col span={3}>
-            <Paper p="md" withBorder>
-              <Group justify="apart">
-                <div>
-                  <Text size="xs" color="dimmed" tt="uppercase" fw={700}>
-                    最新证书状态
-                  </Text>
-                  <Text size="xl" fw={700} mt={4}>
-                    未知
-                  </Text>
-                </div>
-                <ThemeIcon size={44} radius="md" variant="light" color="gray">
-                  <IconCertificate size={24} />
-                </ThemeIcon>
-              </Group>
-              <Text size="xs" color="dimmed" mt="md">
-                当前首页未接入可验证的证书来源
-              </Text>
-            </Paper>
-          </Grid.Col>
-
-          <Grid.Col span={3}>
-            <Paper p="md" withBorder>
-              <Group justify="apart">
-                <div>
-                  <Text size="xs" color="dimmed" tt="uppercase" fw={700}>
-                    TRP 精度
-                  </Text>
-                  <Text size="xl" fw={700} mt={4}>
-                    未知
-                  </Text>
-                </div>
-                <ThemeIcon size={44} radius="md" variant="light" color="gray">
-                  <IconChartLine size={24} />
-                </ThemeIcon>
-              </Group>
-              <Text size="xs" color="dimmed" mt="md">
-                当前首页未接入可验证的 TRP 验证结果
-              </Text>
-            </Paper>
-          </Grid.Col>
-
-          <Grid.Col span={3}>
-            <Paper p="md" withBorder>
-              <Group justify="apart">
-                <div>
-                  <Text size="xs" color="dimmed" tt="uppercase" fw={700}>
-                    TIS 精度
-                  </Text>
-                  <Text size="xl" fw={700} mt={4}>
-                    未知
-                  </Text>
-                </div>
-                <ThemeIcon size={44} radius="md" variant="light" color="gray">
-                  <IconChartLine size={24} />
-                </ThemeIcon>
-              </Group>
-              <Text size="xs" color="dimmed" mt="md">
-                当前首页未接入可验证的 TIS 验证结果
-              </Text>
-            </Paper>
-          </Grid.Col>
-
-          <Grid.Col span={3}>
-            <Paper p="md" withBorder>
-              <Group justify="apart">
-                <div>
-                  <Text size="xs" color="dimmed" tt="uppercase" fw={700}>
-                    可重复性
-                  </Text>
-                  <Text size="xl" fw={700} mt={4}>
-                    未知
-                  </Text>
-                </div>
-                <ThemeIcon size={44} radius="md" variant="light" color="gray">
-                  <IconChartLine size={24} />
-                </ThemeIcon>
-              </Group>
-              <Text size="xs" color="dimmed" mt="md">
-                当前首页未接入可验证的重复性结果
-              </Text>
-            </Paper>
-          </Grid.Col>
-        </Grid>
-
-        {/* Main Content Tabs */}
+        {/* Secondary Tabs: 诚实系统级状态、历史记录与证书 */}
         <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false}>
           <Tabs.List>
             <Tabs.Tab value="dashboard" leftSection={<IconChartLine size={16} />}>
@@ -187,21 +97,21 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
             </Tabs.Tab>
           </Tabs.List>
 
-          <Tabs.Panel value="dashboard" pt="xl">
+          <Tabs.Panel value="dashboard" pt="md">
             <CalibrationDashboard />
           </Tabs.Panel>
 
-          <Tabs.Panel value="history" pt="xl">
+          <Tabs.Panel value="history" pt="md">
             <CalibrationHistory />
           </Tabs.Panel>
 
-          <Tabs.Panel value="certificates" pt="xl">
+          <Tabs.Panel value="certificates" pt="md">
             <CertificateViewer />
           </Tabs.Panel>
         </Tabs>
       </Stack>
 
-      {/* Calibration Wizard Modal */}
+      {/* Calibration Method Boundary Modal */}
       <CalibrationWizard
         opened={wizardOpen}
         onClose={() => setWizardOpen(false)}
