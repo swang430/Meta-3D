@@ -285,10 +285,23 @@ def _compute_net_loss_and_missing(
     events: list,
     *,
     import_measured_at: datetime | None = None,
+    import_role: str | None = None,
 ) -> tuple[float | None, list[str], list[str], dict]:
     """服务端权威计算净损耗、缺项与换件阻断；绝不轻信客户端状态。"""
     missing: list[str] = []
     replacement_blockers: list[str] = []
+
+    # 极化一致性硬门禁：明确登记为单极化（output_v / output_h）的原件，必须与目标通路极化一致；
+    # output_mixed 保留人工逐端口核对。
+    route_pol = (selection.polarization or "").strip().upper()
+    if import_role == "output_v" and route_pol not in ("V", "VERTICAL"):
+        missing.append(
+            f"导入原件已明确登记为垂直极化（output_v），不能匹配到极化为 {selection.polarization or '未知'} 的通路 {selection.chain_id}"
+        )
+    elif import_role == "output_h" and route_pol not in ("H", "HORIZONTAL"):
+        missing.append(
+            f"导入原件已明确登记为水平极化（output_h），不能匹配到极化为 {selection.polarization or '未知'} 的通路 {selection.chain_id}"
+        )
 
     if not req.link_endpoints_verified or not (req.link_endpoints_note or "").strip():
         missing.append("未核对链路两端（起点物理输出口到参考天线输出接头）及依据")
@@ -336,7 +349,9 @@ def _compute_net_loss_and_missing(
                     selection.route_digest,
                     import_measured_at,
                 )
-                if orig_conflict is not None and abs((measured_at - import_measured_at).total_seconds()) > 24 * 3600:
+                # 只要原件测量时间揭示了换件冲突，无论人工修改时间与原件相差多久（即使同一天内），
+                # 均无条件保留冲突阻断，必须由换线后的独立新原件重新导入才能解除。
+                if orig_conflict is not None:
                     replacement_blockers.append(describe_conflict(selection.chain_id, orig_conflict))
 
     # 参考面对齐与净损耗换算（保留有符号值，绝不取绝对值）
@@ -485,6 +500,7 @@ def upsert_emquest_route_review(
         selection,
         events,
         import_measured_at=imp_measured_at,
+        import_role=imp.role,
     )
 
     # 服务端裁决最终状态：缺项或换件冲突时绝不允许升级为 approved
@@ -669,6 +685,7 @@ def _reverify_review_from_source(
     events: list,
     *,
     import_measured_at: datetime | None = None,
+    import_role: str | None = None,
 ) -> list[str]:
     """从保存的核对原文与原件数值重新校验，防止改库标志或篡改净损耗绕过审核。"""
     payload = review.review_payload or {}
@@ -713,6 +730,7 @@ def _reverify_review_from_source(
         selection,
         events,
         import_measured_at=import_measured_at,
+        import_role=import_role,
     )
     errors = [*missing_items, *replacement_blockers]
     if recomputed_loss is None:
@@ -778,6 +796,7 @@ def preview_emquest_adoption(db, lab_id: UUID, review_id: UUID) -> EmquestAdopti
             selection,
             events,
             import_measured_at=_ensure_aware(imp.measured_at) if imp is not None else None,
+            import_role=imp.role if imp is not None else None,
         ):
             if item not in blockers:
                 blockers.append(item)
@@ -909,6 +928,11 @@ def confirm_emquest_adoption(
             reference_plane_snapshot=copy.deepcopy(payload.get("reference_plane") or {}),
             compensation_location_snapshot=copy.deepcopy(payload.get("compensation_location") or {}),
             adoption_evidence_snapshot={
+                "import_measured_at": (
+                    _ensure_aware(imp.measured_at).isoformat()
+                    if imp is not None and imp.measured_at is not None
+                    else None
+                ),
                 "source_origin": "emquest_output_import",
                 "import_id": str(imp.id),
                 "import_filename": imp.filename,
@@ -1152,6 +1176,29 @@ def build_emquest_coverage_gap_report(
                     _ensure_aware(rec.measured_at),
                 )
                 if conflict is None:
+                    rec_imp = imps.get(rec.import_id)
+                    raw_imp_ts = (
+                        _ensure_aware(rec_imp.measured_at)
+                        if rec_imp is not None and rec_imp.measured_at is not None
+                        else (
+                            datetime.fromisoformat(
+                                str(rec.adoption_evidence_snapshot["import_measured_at"]).replace("Z", "+00:00")
+                            )
+                            if isinstance(rec.adoption_evidence_snapshot, dict)
+                            and rec.adoption_evidence_snapshot.get("import_measured_at")
+                            else None
+                        )
+                    )
+                    if raw_imp_ts is not None:
+                        conflict = replacement_conflict(
+                            events,
+                            route.topology_id,
+                            operating_mode,
+                            route.chain_id,
+                            route.route_digest,
+                            raw_imp_ts,
+                        )
+                if conflict is None:
                     active_adoption = rec
                     break
 
@@ -1235,6 +1282,15 @@ def build_emquest_coverage_gap_report(
             if latest.measured_at is not None
             else None
         )
+        if conflict is None and imp is not None and imp.measured_at is not None:
+            conflict = replacement_conflict(
+                events,
+                route.topology_id,
+                operating_mode,
+                route.chain_id,
+                route.route_digest,
+                _ensure_aware(imp.measured_at),
+            )
         if conflict is not None:
             counts["needs_retest_replaced"] += 1
             reason_text = describe_conflict(route.chain_id, conflict)

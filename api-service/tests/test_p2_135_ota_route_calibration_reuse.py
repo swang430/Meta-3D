@@ -161,7 +161,8 @@ def test_vrt_ota_reuses_system_route_calibration_and_blocks_gaps_or_cross_chambe
 
         settings = {"center_frequency_mhz": 3500.0, "traffic": {"type": "ftp", "direction": "DL"}}
 
-        # 1. 未单独登记模拟校准时，自动复用系统校准并通过准备检查
+        # 1. 仅有 3500 MHz 单频系统校准时，3500 MHz / 100 MHz 宽带 CDL-C 必须如实分开展示：
+        #    中心频点 8/8 路已覆盖，但 3450–3550 MHz 带宽覆盖与测试区直径尚待核对，不得判 ready=True
         prep = client.post(
             ROOT + "/ota/prepare",
             json={
@@ -175,21 +176,28 @@ def test_vrt_ota_reuses_system_route_calibration_and_blocks_gaps_or_cross_chambe
         )
         assert prep.status_code == 200, prep.text
         body = prep.json()
-        assert body.get("system_route_calibration") is not None, (body.get("operating_frequency_mhz"), body.get("pending_checks"), body.get("reasons"))
-        assert body["system_route_calibration"]["available"] is True
-        assert body["system_route_calibration"]["covered_routes"] == 8
-        assert body["system_route_calibration"]["total_routes"] == 8
-        assert body["calibration_id"] == "system_route_calibration"
-        assert body["calibration"]["source"] == "system_route_calibration"
-        assert any(opt["id"] == "system_route_calibration" for opt in body["calibration_options"])
-        assert body["ready"] is True, body["reasons"]
+        src_cal = body.get("system_route_calibration")
+        assert src_cal is not None, (body.get("operating_frequency_mhz"), body.get("pending_checks"), body.get("reasons"))
+        assert src_cal["center_frequency_covered"] is True
+        assert src_cal["bandwidth_verified"] is False
+        assert src_cal["quiet_zone_verified"] is False
+        assert src_cal["available"] is False
+        assert src_cal["covered_routes"] == 8
+        assert src_cal["total_routes"] == 8
+        assert src_cal["band_min_mhz"] == 3450.0
+        assert src_cal["band_max_mhz"] == 3550.0
+        assert any("3450–3550" in item for item in src_cal["pending_verifications"])
+        assert any("测试区直径" in item for item in src_cal["pending_verifications"])
+        assert body["ready"] is False
+        cal_check = next(c for c in body["adaptation_checks"] if c["key"] == "calibration")
+        assert cal_check["status"] != "passed"
 
         # 旧执行记录不含 system_route_calibration 只读预览字段时，_preparation_matches 仍须兼容
         from app.services.road_test.conducted_runner import _preparation_matches
         legacy_saved = {k: v for k, v in body.items() if k != "system_route_calibration"}
         assert _preparation_matches(body, legacy_saved) is True
 
-        # 显式传入 calibration_id="system_route_calibration" 也必须通过校验
+        # 显式传入 calibration_id="system_route_calibration" 时同样必须阻断宽带未核对项
         prep_explicit = client.post(
             ROOT + "/ota/prepare",
             json={
@@ -203,7 +211,9 @@ def test_vrt_ota_reuses_system_route_calibration_and_blocks_gaps_or_cross_chambe
             },
         )
         assert prep_explicit.status_code == 200, prep_explicit.text
-        assert prep_explicit.json()["ready"] is True, prep_explicit.json()["reasons"]
+        exp_body = prep_explicit.json()
+        assert exp_body["ready"] is False
+        assert any("3450–3550" in r for r in exp_body["reasons"])
 
         # 2. 跨暗室（所选 chamber_id 与实验室绑定暗室不一致）时不得复用系统校准
         prep_cross = client.post(

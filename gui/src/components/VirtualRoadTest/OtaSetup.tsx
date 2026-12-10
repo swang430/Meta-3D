@@ -49,10 +49,32 @@ export function OtaSetup({ snapshot }: { snapshot: OtaPreparation }) {
       <Table.Td>{probe.polarization}</Table.Td><Table.Td>{probe.position.azimuth}° / {probe.position.elevation}° / {probe.position.radius} m</Table.Td>
     </Table.Tr>)}</Table.Tbody></Table>}
     {snapshot.system_route_calibration && <Alert color={snapshot.system_route_calibration.available ? 'blue' : 'yellow'} variant="light">
-      系统校准通路复用（{snapshot.system_route_calibration.topology_name ?? '当前启用拓扑'} · {snapshot.system_route_calibration.frequency_mhz} MHz）：
-      已覆盖 {snapshot.system_route_calibration.covered_routes}/{snapshot.system_route_calibration.total_routes} 路
-      {snapshot.system_route_calibration.sources.length ? `（${snapshot.system_route_calibration.sources.join('、')}）` : ''}
-      {snapshot.system_route_calibration.available ? '。可直接复用系统校准记录，真机正式验收仍另行核验。' : '，仍有缺口，请前往「系统校准」补齐。'}
+      <Stack gap={4}>
+        <Text size="sm" fw={500}>
+          系统校准核对（{snapshot.system_route_calibration.topology_name ?? '当前启用拓扑'} · 中心频点 {snapshot.system_route_calibration.frequency_mhz} MHz）：
+        </Text>
+        <Text size="xs">
+          • 中心频点覆盖：{snapshot.system_route_calibration.covered_routes}/{snapshot.system_route_calibration.total_routes} 路
+          {(snapshot.system_route_calibration.center_frequency_covered ?? snapshot.system_route_calibration.available)
+            ? '（中心频点已覆盖）'
+            : '（存在缺口，请前往「系统校准」补齐）'}
+          {snapshot.system_route_calibration.sources.length ? ` · 来源：${snapshot.system_route_calibration.sources.join('、')}` : ''}
+        </Text>
+        <Text size="xs">
+          • 带宽覆盖：{snapshot.system_route_calibration.bandwidth_verified
+            ? '已核对'
+            : (snapshot.system_route_calibration.band_min_mhz != null && snapshot.system_route_calibration.band_max_mhz != null
+                ? `${snapshot.system_route_calibration.band_min_mhz}–${snapshot.system_route_calibration.band_max_mhz} MHz 待核对`
+                : '待核对')}
+        </Text>
+        <Text size="xs">
+          • 测试区直径：{snapshot.system_route_calibration.quiet_zone_verified
+            ? '已核对'
+            : (snapshot.system_route_calibration.quiet_zone_diameter_m != null
+                ? `${snapshot.system_route_calibration.quiet_zone_diameter_m} m 待核对`
+                : '待核对')}
+        </Text>
+      </Stack>
     </Alert>}
     {calibration && (calibration.source === 'system_route_calibration'
       ? <Text>已采用系统校准（{calibration.topology_name ?? '启用拓扑'} · {calibration.frequency_mhz} MHz）：覆盖 {calibration.covered_routes}/{calibration.total_routes} 路{calibration.sources?.length ? `（${calibration.sources.join('、')}）` : ''}</Text>

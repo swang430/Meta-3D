@@ -187,6 +187,22 @@ def resolve_effective_route_compensation(db,lab_id,mode,frequency_mhz,*,lock_sou
                 if replacements:
                     conflict = replacement_conflict(replacements, route.topology_id, mode, chain.chain_id,
                                                     route.route_digest, record.measured_at)
+                    if conflict is None:
+                        imp_ts_raw = (record.adoption_evidence_snapshot or {}).get('import_measured_at')
+                        imp_ts = (
+                            datetime.fromisoformat(str(imp_ts_raw).replace('Z', '+00:00'))
+                            if imp_ts_raw
+                            else None
+                        )
+                        if imp_ts is None:
+                            from app.models.emquest_calibration import EmquestOutputImport
+                            imp_row = db.get(EmquestOutputImport, record.import_id)
+                            imp_ts = imp_row.measured_at if imp_row is not None else None
+                        if imp_ts is not None:
+                            conflict = replacement_conflict(
+                                replacements, route.topology_id, mode, chain.chain_id,
+                                route.route_digest, imp_ts,
+                            )
                     if conflict:
                         warnings.append(describe_conflict(chain.chain_id, conflict))
                         entry['reason'] = conflict[0]
@@ -321,6 +337,19 @@ def frozen_route_identity_error(db,frozen,*,resolved_topology=None):
                 measured = run.run_at if run else None
             elif kind == 'emquest_output_import':
                 measured = datetime.fromisoformat(str(source['measured_at']).replace('Z', '+00:00')) if source.get('measured_at') else None
+                imp_ts_raw = (source.get('adoption_evidence_snapshot') or {}).get('import_measured_at')
+                imp_measured = datetime.fromisoformat(str(imp_ts_raw).replace('Z', '+00:00')) if imp_ts_raw else None
+                if imp_measured is None and source.get('import_id'):
+                    from app.models.emquest_calibration import EmquestOutputImport
+                    imp_row = db.get(EmquestOutputImport, UUID(str(source['import_id'])))
+                    imp_measured = imp_row.measured_at if imp_row is not None else None
+                if imp_measured is not None:
+                    imp_conflict = replacement_conflict(
+                        events, frozen['topology_id'], frozen['operating_mode'],
+                        row['chain_id'], row['route_digest'], imp_measured,
+                    )
+                    if imp_conflict:
+                        return describe_conflict(row['chain_id'], imp_conflict)
             else:
                 measured = datetime.fromisoformat(source['calibrated_at']) if source.get('calibrated_at') else None
             conflict = replacement_conflict(events, frozen['topology_id'], frozen['operating_mode'],
