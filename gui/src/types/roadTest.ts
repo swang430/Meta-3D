@@ -1323,6 +1323,14 @@ export interface OtaAdaptationCheck {
 
 export interface OtaSystemRouteCalibration {
   available: boolean
+  center_frequency_covered?: boolean
+  bandwidth_verified?: boolean
+  quiet_zone_verified?: boolean
+  bandwidth_mhz?: number | null
+  band_min_mhz?: number | null
+  band_max_mhz?: number | null
+  quiet_zone_diameter_m?: number | null
+  pending_verifications?: string[]
   topology_id: string | null
   topology_name: string | null
   operating_mode: string | null

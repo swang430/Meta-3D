@@ -139,11 +139,15 @@ def _resolve_system_route_calibration(
     *,
     expected_mapping: list[dict] | None = None,
     chamber_probes: list | None = None,
+    bandwidth_mhz: float | None = None,
+    quiet_zone_diameter_m: float | None = None,
 ):
     """只读检索当前实验室、当前暗室启用拓扑在系统校准中已采用的通路校准覆盖。
 
     必须按本次实际生效的 probe_mapping（探头编号、极化、物理输出端口）逐一核对，
-    不能把拓扑内局部通路覆盖误判为本次测试全部探头已覆盖。
+    不能把拓扑内局部通路覆盖误判为本次测试全部探头已覆盖；
+    且系统通路校准目前仅核对单个中心频点插入损耗，不含宽带带内覆盖与测试区静区验证，
+    因此单频点全路覆盖只代表 center_frequency_covered=True，不得将宽带 OTA 校准判为通过。
     """
     if lab is None or not lab.is_active or chamber is None or lab.chamber_config_id != chamber.id:
         return None
@@ -151,6 +155,31 @@ def _resolve_system_route_calibration(
         return None
     from app.models.switch_topology import SwitchTopology
     from app.services.mimo_ota.route_calibration_freeze import resolve_effective_route_compensation
+
+    bw_valid = type(bandwidth_mhz) in (int, float) and math.isfinite(bandwidth_mhz) and bandwidth_mhz > 0
+    band_min_mhz = float(frequency_mhz) - float(bandwidth_mhz) / 2.0 if bw_valid else None
+    band_max_mhz = float(frequency_mhz) + float(bandwidth_mhz) / 2.0 if bw_valid else None
+    qz_valid = (
+        type(quiet_zone_diameter_m) in (int, float)
+        and math.isfinite(quiet_zone_diameter_m)
+        and quiet_zone_diameter_m > 0
+    )
+
+    def _pending_verifications() -> list[str]:
+        items: list[str] = []
+        if bw_valid and band_min_mhz is not None and band_max_mhz is not None:
+            items.append(
+                f"带宽覆盖 {band_min_mhz:g}–{band_max_mhz:g} MHz 待核对（当前系统校准仅核对了中心频点 {float(frequency_mhz):g} MHz）"
+            )
+        else:
+            items.append("工作带宽范围待核对")
+        if qz_valid:
+            items.append(
+                f"测试区直径 {float(quiet_zone_diameter_m):g} m 待核对（系统通路校准不含静区场均匀性验证）"
+            )
+        else:
+            items.append("测试区直径待核对（系统通路校准不含静区场均匀性验证）")
+        return items
 
     topo = (
         db.query(SwitchTopology)
@@ -165,6 +194,7 @@ def _resolve_system_route_calibration(
         (m.get("id") for m in modes if isinstance(m, dict) and m.get("id") and m.get("id") != "calibration"),
         "mimo_ota",
     )
+    pending_verifications = _pending_verifications()
     try:
         frozen = resolve_effective_route_compensation(
             db, lab.id, mode, float(frequency_mhz), lock_sources=False
@@ -172,6 +202,14 @@ def _resolve_system_route_calibration(
     except ValueError as exc:
         return {
             "available": False,
+            "center_frequency_covered": False,
+            "bandwidth_verified": False,
+            "quiet_zone_verified": False,
+            "bandwidth_mhz": float(bandwidth_mhz) if bw_valid else None,
+            "band_min_mhz": band_min_mhz,
+            "band_max_mhz": band_max_mhz,
+            "quiet_zone_diameter_m": float(quiet_zone_diameter_m) if qz_valid else None,
+            "pending_verifications": pending_verifications,
             "topology_id": str(topo.id),
             "topology_name": topo.name,
             "operating_mode": mode,
@@ -199,6 +237,14 @@ def _resolve_system_route_calibration(
     if not expected_mapping:
         return {
             "available": False,
+            "center_frequency_covered": False,
+            "bandwidth_verified": False,
+            "quiet_zone_verified": False,
+            "bandwidth_mhz": float(bandwidth_mhz) if bw_valid else None,
+            "band_min_mhz": band_min_mhz,
+            "band_max_mhz": band_max_mhz,
+            "quiet_zone_diameter_m": float(quiet_zone_diameter_m) if qz_valid else None,
+            "pending_verifications": pending_verifications,
             "topology_id": str(topo.id),
             "topology_name": topo.name,
             "operating_mode": mode,
@@ -227,8 +273,19 @@ def _resolve_system_route_calibration(
             matched_sources.add(covered_index[key])
     total = len(expected_mapping)
     missing = total - covered
+    center_covered = total > 0 and missing == 0
+    bandwidth_verified = False
+    quiet_zone_verified = False
     return {
-        "available": total > 0 and missing == 0,
+        "available": bool(center_covered and bandwidth_verified and quiet_zone_verified),
+        "center_frequency_covered": center_covered,
+        "bandwidth_verified": bandwidth_verified,
+        "quiet_zone_verified": quiet_zone_verified,
+        "bandwidth_mhz": float(bandwidth_mhz) if bw_valid else None,
+        "band_min_mhz": band_min_mhz,
+        "band_max_mhz": band_max_mhz,
+        "quiet_zone_diameter_m": float(quiet_zone_diameter_m) if qz_valid else None,
+        "pending_verifications": pending_verifications,
         "topology_id": str(topo.id),
         "topology_name": topo.name,
         "operating_mode": mode,
@@ -390,16 +447,23 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
         choice, options, issue = cdl_chamber.choose_calibration(
             registrations(lab), chamber, selection.direction, mapping, frequency, bw, selection.calibration_id)
         sys_cal = _resolve_system_route_calibration(
-            db, lab, chamber, frequency, expected_mapping=mapping if not errors else None, chamber_probes=probes
+            db,
+            lab,
+            chamber,
+            frequency,
+            expected_mapping=mapping if not errors else None,
+            chamber_probes=probes,
+            bandwidth_mhz=bw,
+            quiet_zone_diameter_m=diameter,
         )
         sys_cal_resolved = True
         if preview:
             cal_opts = [{k:o[k] for k in ("id","name","reasons")} for o in options]
-            if sys_cal and sys_cal["available"]:
+            if sys_cal and sys_cal["center_frequency_covered"]:
                 cal_opts.insert(0, {
                     "id": "system_route_calibration",
-                    "name": f"复用系统校准（{sys_cal['topology_name']} · {sys_cal['covered_routes']}/{sys_cal['total_routes']} 路）",
-                    "reasons": [],
+                    "name": f"系统校准（{sys_cal['topology_name']} · 中心频点 {sys_cal['covered_routes']}/{sys_cal['total_routes']} 路已覆盖）",
+                    "reasons": [] if sys_cal["available"] else list(sys_cal.get("pending_verifications") or []),
                 })
             ids["calibration_options"] = cal_opts
             ids["chamber_probes"] = [cdl_chamber.editable_probe(p) for p in probes]
@@ -429,10 +493,21 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
                 }
             elif issue:
                 if selection.calibration_id == "system_route_calibration":
-                    issue = "当前实验室暗室启用拓扑在系统校准中尚无完整覆盖该频率的通路校准，请先在「系统校准」补齐。"
+                    if sys_cal and sys_cal["center_frequency_covered"] and not sys_cal["available"]:
+                        issue = "；".join(sys_cal.get("pending_verifications") or [
+                            "中心频点已全路覆盖，但带宽范围与测试区直径尚待核对。"
+                        ])
+                    else:
+                        issue = "当前实验室暗室启用拓扑在系统校准中尚无完整覆盖该频率的通路校准，请先在「系统校准」补齐。"
+                elif selection.calibration_id is None and sys_cal and sys_cal["center_frequency_covered"] and not sys_cal["available"]:
+                    for item in sys_cal.get("pending_verifications") or []:
+                        if item not in pending:
+                            pending.append(item)
+                    issue = None
                 elif selection.calibration_id and _is_other_lab_or_chamber_calibration(db, lab, chamber, selection.calibration_id):
                     issue = "所选校准记录属于其他实验室或非当前暗室，不能跨实验室放行，请选择本实验室当前暗室的校准。"
-                add_reason(issue, cal_issues)
+                if issue:
+                    add_reason(issue, cal_issues)
             else:
                 ids["calibration_id"] = choice["id"]
                 calibration = choice["calibration"]
@@ -561,7 +636,15 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
     system_route_cal = (
         sys_cal
         if sys_cal_resolved
-        else _resolve_system_route_calibration(db, lab, chamber, frequency, expected_mapping=mapping or None)
+        else _resolve_system_route_calibration(
+            db,
+            lab,
+            chamber,
+            frequency,
+            expected_mapping=mapping or None,
+            bandwidth_mhz=network.bandwidth_mhz,
+            quiet_zone_diameter_m=chamber.quiet_zone_diameter_m if chamber else None,
+        )
     )
     if system_route_cal is not None:
         ids["system_route_calibration"] = system_route_cal
@@ -591,8 +674,16 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
         if system_route_cal["available"]:
             src_text = "、".join(system_route_cal["sources"]) or "系统校准"
             cal_detail += f"；系统校准已覆盖 {system_route_cal['covered_routes']}/{system_route_cal['total_routes']} 路（{src_text}）"
+        elif system_route_cal.get("center_frequency_covered"):
+            src_text = "、".join(system_route_cal["sources"]) or "系统校准"
+            pending_text = "；".join(system_route_cal.get("pending_verifications") or [])
+            cal_detail += (
+                f"；中心频点 {system_route_cal['frequency_mhz']:g} MHz 已覆盖 "
+                f"{system_route_cal['covered_routes']}/{system_route_cal['total_routes']} 路（{src_text}）"
+                + (f"，{pending_text}" if pending_text else "")
+            )
         elif system_route_cal["total_routes"] > 0:
-            cal_detail += f"；系统校准当前覆盖 {system_route_cal['covered_routes']}/{system_route_cal['total_routes']} 路"
+            cal_detail += f"；系统校准中心频点当前覆盖 {system_route_cal['covered_routes']}/{system_route_cal['total_routes']} 路"
     adaptation_checks = [
         dict(
             key="working_point",
