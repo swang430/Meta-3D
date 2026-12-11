@@ -6174,6 +6174,10 @@ export interface components {
             ready: boolean;
             /** Reasons */
             reasons: string[];
+            /** Calibration */
+            calibration?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** DiagnosticRequest */
         DiagnosticRequest: {
@@ -12272,6 +12276,7 @@ export interface components {
              * Format: date-time
              */
             valid_until: string;
+            road_project?: components["schemas"]["RoadProjectReference"] | null;
         };
         /** Preparation */
         Preparation: {

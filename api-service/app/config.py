@@ -74,7 +74,7 @@ class Settings(BaseSettings):
                     or url.database != "meta3d_mock" or url.username != "meta3d_trainer"
                     or url.host not in {"localhost", "127.0.0.1"} or url.query):
                 raise ValueError("培训环境需要本机独立模拟库 meta3d_mock、培训账号和模拟仪表。")
-        elif url.database == "meta3d_mock":
+        elif url.database == "meta3d_mock" or "meta3d_mock" in url.normalized_query.get("dbname", ()):
             raise ValueError("模拟培训库只能从培训入口启动。")
         return self
 

@@ -9,6 +9,7 @@ TRAINING_URL = "postgresql://meta3d_trainer@127.0.0.1:5432/meta3d_mock"
 
 @pytest.mark.parametrize("workspace,mock,url", [
     (False, True, TRAINING_URL),
+    (False, True, TRAINING_URL.replace("meta3d_mock", "other?dbname=meta3d_mock")),
     (True, False, TRAINING_URL),
     (True, True, TRAINING_URL.replace("meta3d_mock", "meta3d_ota")),
     (True, True, TRAINING_URL.replace("meta3d_trainer@", "meta3d@")),

@@ -116,7 +116,8 @@ def start(open_browser):
     base.update(TRAINING_WORKSPACE="true", TMPDIR=str(tmp), CHANNEL_ENGINE_PATH=engine)
     api_env = dict(base, PYTHONPATH=str(API), USE_MOCK_INSTRUMENTS="true", META3D_SEED_DEMO_LAB="true",
                    DATABASE_URL=database_url(), CHANNEL_ENGINE_URL="http://127.0.0.1:8101",
-                   META3D_CHANNEL_DATA_DIR=str(STATE / "channels"), LOG_DIR=str(STATE / "logs"))
+                   META3D_CHANNEL_DATA_DIR=str(STATE / "channels"), META3D_HARDWARE_ARTIFACTS_DIR=str(STATE / "hardware_artifacts"),
+                   LOG_DIR=str(STATE / "logs"))
     isolated = [str(sandbox), "-p", PROFILE]
     subprocess.run([*isolated, sys.executable, "-m", "alembic", "-c", str(API/"alembic.ini"),
                     "upgrade", "head"], cwd=STATE, env=api_env, check=True)
@@ -142,7 +143,7 @@ def start(open_browser):
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         launch([str(CE/".venv/bin/python"), "-m", "uvicorn", "app.main:app", "--port", "8101"],
-               dict(base, PYTHONPATH=str(CE)), STATE, "http://127.0.0.1:8101/api/v1/health")
+               dict(base, PYTHONPATH=str(CE), LOG_DIR=str(STATE / "logs")), STATE, "http://127.0.0.1:8101/api/v1/health")
         launch([sys.executable, "-m", "uvicorn", "app.main:app", "--port", "8100"],
                api_env, STATE, "http://127.0.0.1:8100/api/v1/health")
         with urlopen("http://127.0.0.1:8100/api/v1/instruments/hal/status", timeout=5) as response:

@@ -2316,8 +2316,6 @@ class MeasureExecutor(IStepExecutor):
                     path_loss_preflight.route_compensation, calibration_entries)
                 training_applied = dict(frequency_mhz=training_saved["frequency_mhz"],
                     entries=calibration_entries, provenance="simulated", formal_eligible=False)
-                logger.info("[%s] 培训波形使用 %d 路模拟校准，频率 %s MHz，仅在模拟信道中补偿",
-                            context.test_execution.id, len(calibration_entries), training_saved["frequency_mhz"])
 
             # --- Phase 2a / P0: path-loss compensation ---
             # Old: chamber-wide avg (`avg_path_loss_db`) applied uniformly.
@@ -2620,6 +2618,10 @@ class MeasureExecutor(IStepExecutor):
                     status=StepExecutionStatus.FAILED,
                     error_message=f"Channel generation failed for engine_mode={config.engine_mode}",
                 )
+
+            if training_applied:
+                logger.info("[%s] 培训波形使用 %d 路模拟校准，频率 %s MHz，仅在模拟信道中补偿",
+                            context.test_execution.id, len(calibration_entries), training_saved["frequency_mhz"])
 
             runtime_vendor_frequency = _resolve_runtime_bounded_vendor_frequency(
                 resolved_asset=resolved_asset,

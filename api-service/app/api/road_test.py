@@ -1860,7 +1860,7 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                                           asset_kind=("模拟播放清单" if resolved_mock else "设备工程登记") if resolved_asset else "待核对工程",
                                           ready=snapshot["ready"], reasons=snapshot["reasons"]))
             if is_ota and scenario_id and lab.chamber_config_id and playback_mode == "simulated" and not any(
-                    r["asset_kind"] == "模拟播放清单" for r in registrations):
+                    r["scenario_id"] == scenario_id and r["asset_kind"] == "模拟播放清单" for r in registrations):
                 selection = ota.Selection(scenario_id=scenario_id, lab_profile_id=lab.id,
                     chamber_id=lab.chamber_config_id, asset_id=record["project_id"],
                     road_project={"source_sha256":source,"version":version},

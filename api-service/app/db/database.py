@@ -19,6 +19,28 @@ engine = create_engine(
     max_overflow=20
 )
 
+def guard_workspace_database(target):
+    """首次拿到物理连接时核对服务端的实际库名，覆盖连接服务与参数重定向。"""
+    if target.dialect.name != "postgresql":
+        if settings.training_workspace:
+            raise ValueError("培训环境需要使用独立的 PostgreSQL 培训库。")
+        return
+
+    @event.listens_for(target, "connect")
+    def check_identity(connection, _record):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_database(), current_user")
+            database, role = cursor.fetchone()
+        connection.rollback()
+        if settings.training_workspace:
+            if database != "meta3d_mock" or role != "meta3d_trainer":
+                raise ValueError("实际连接的数据库或账号与培训环境不符。")
+        elif database == "meta3d_mock":
+            raise ValueError("模拟培训库只能从培训入口启动。")
+
+
+guard_workspace_database(engine)
+
 # ── SQLAlchemy 事件监听：慢查询告警 ────────────────────────────
 
 @event.listens_for(engine, "before_cursor_execute")

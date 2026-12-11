@@ -42,11 +42,17 @@ def select_training_calibration(db, frozen):
                                        session.probe_id, session.polarization), (session, point))
     events = current_events(db, chamber.id)
     inputs = []
+    references = set()
     for row, port in zip(rows, ports):
         key = tuple(row[k] for k in ("chain_id", "route_digest", "ce_port", "probe_id", "polarization"))
         if key not in candidates:
             return None
         session, point = candidates[key]
+        reference = tuple((session.session_payload.get(field) or "").strip() for field in
+                          ("reference_antenna_description", "reference_antenna_position"))
+        references.add(reference)
+        if not all(reference) or len(references) != 1:
+            return None
         loss = point.get("net_loss_db")
         if type(loss) not in (int, float) or not math.isfinite(loss):
             return None
@@ -59,6 +65,7 @@ def select_training_calibration(db, frozen):
                            measured_at=point["measured_at"], route_digest=session.route_digest))
     return dict(route_snapshot=frozen["digest"], revision=topology.revision,
                 frequency_mhz=frozen["frequency_mhz"], provenance="simulated",
+                reference_antenna_description=reference[0], reference_antenna_position=reference[1],
                 formal_eligible=False, entries=inputs)
 
 
@@ -71,6 +78,16 @@ def waveform_entries(db, saved, frozen, current_entries):
     topology = db.get(SwitchTopology, UUID(frozen["topology_id"]))
     if not topology or not topology.is_active or topology.revision != body["revision"]:
         raise ValueError("培训接线已经更新，请重新校准并准备测试。")
+    chamber = db.get(ChamberConfiguration, UUID(frozen["chamber_id"]))
+    if chamber is None or topology.chamber_id != chamber.id:
+        raise ValueError("本次暗室与已保存的培训校准不符。")
+    ports = frozen_route_output_ports(frozen, chamber.num_probes, chamber.num_polarizations)
+    expected = list(range(1, chamber.num_probes * chamber.num_polarizations + 1))
+    routes = [(row["chain_id"], port) for row, port in zip(frozen["route_entries"], ports)]
+    saved_routes = [(row["chain_id"], row["port_id"]) for row in body["entries"]]
+    if (sorted(ports) != expected or sorted(row["port_id"] for row in current_entries) != expected
+            or saved_routes != routes):
+        raise ValueError("当前暗室的探头和极化端口与培训校准不符，请重新准备测试。")
     events = current_events(db, topology.chamber_id)
     phases = {r["port_id"]:r["cable_phase_deg"] for r in current_entries}
     entries = []
