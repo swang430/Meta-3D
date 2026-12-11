@@ -2161,8 +2161,11 @@ def record_base_station_config_capture(
         and attempt_id is not None
         and isinstance(lease_identity, ActiveBaseStationLeaseIdentity)
     )
+    from app.services.instrument_hal_service import is_mock_driver
+
     legacy_fallback_allowed = not current_evidence_present
-    if driver is None or not (
+    # 模拟基站沿用本次模拟回执，不能调用真实 UXM 的底层读回证明。
+    if driver is None or is_mock_driver(driver) or not (
         current_uxm_fallback_allowed or legacy_fallback_allowed
     ):
         if projected is None:
