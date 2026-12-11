@@ -87,7 +87,7 @@ export function useMonitoringWebSocket(
   const defaultUrl = useMemo(() => {
     if (typeof window !== 'undefined') {
       // Direct connection for localhost development to bypass Vite proxy issues
-      if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      if (!import.meta.env.VITE_TRAINING_WORKSPACE && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
         return 'ws://localhost:8000/api/v1/ws/monitoring'
       }
       

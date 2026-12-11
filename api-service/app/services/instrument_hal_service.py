@@ -714,7 +714,8 @@ class InstrumentHALService:
     """
 
     def __init__(self, mode: DriverMode = DriverMode.MOCK, cache_ttl: float = 0.5):
-        self.mode = mode
+        from app.config import settings
+        self.mode = DriverMode.MOCK_FORCE if settings.training_workspace else mode
         self.drivers: Dict[str, InstrumentDriver] = {}
         self._initialized = False
         self._monitoring_task: Optional[asyncio.Task] = None

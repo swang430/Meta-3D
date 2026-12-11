@@ -305,13 +305,13 @@ def _seed_demo_lab(db: Session) -> SeedResult:
         if ota_lab.chamber_config_id is not None
         else chamber
     ) or chamber
-    topo_ins, topo_skip = _seed_demo_ota_topology(
-        db,
-        chamber=ota_chamber,
-        rf_switch_cat=categories.get("rfSwitch"),
-    )
-    inserted += topo_ins
-    skipped += topo_skip
+    from app.config import settings
+    if not settings.training_workspace:
+        topo_ins, topo_skip = _seed_demo_ota_topology(
+            db, chamber=ota_chamber, rf_switch_cat=categories.get("rfSwitch"),
+        )
+        inserted += topo_ins
+        skipped += topo_skip
 
     # 3. Demo Conducted LabProfile (no chamber -> conducted calibration & VRT conducted)
     cond_lab = (

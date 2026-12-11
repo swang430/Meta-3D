@@ -118,23 +118,29 @@ async def lifespan(app: FastAPI):
             from app.services.bootstrap import run_bootstrap_on_startup
             ok = run_bootstrap_on_startup(SessionLocal)
             if not ok:
+                if settings.training_workspace:
+                    raise RuntimeError("培训示例初始化失败，请查看上方具体错误。")
                 logger.warning(
                     "Bootstrap finished with at least one failed seeder — "
                     "see [bootstrap] log lines above for detail"
                 )
         except Exception as e:
+            if settings.training_workspace:
+                raise
             logger.error(f"Bootstrap startup hook crashed: {e}")
             logger.warning("Continuing without auto-seeded defaults")
     else:
         logger.info("[bootstrap] BOOTSTRAP_ON_STARTUP=false — skipping auto-seed")
 
     # Initialize HAL service (Phase 2.4.5)
-    from app.services.instrument_hal_service import initialize_hal_service, DriverMode
+    from app.services.instrument_hal_service import get_hal_service, initialize_hal_service, DriverMode
     try:
         hal_mode = DriverMode.MOCK if settings.use_mock_instruments else DriverMode.REAL
         await initialize_hal_service(mode=hal_mode)
-        logger.info(f"Instrument HAL service initialized in {hal_mode.value} mode")
+        logger.info(f"Instrument HAL service initialized in {get_hal_service().mode.value} mode")
     except Exception as e:
+        if settings.training_workspace:
+            raise
         logger.error(f"HAL service initialization failed: {e}")
         logger.warning("Continuing without HAL - monitoring will use fallback data")
 
