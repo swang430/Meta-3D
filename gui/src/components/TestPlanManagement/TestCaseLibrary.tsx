@@ -152,10 +152,12 @@ export function TestCaseLibrary({
     // executionId 变化重建, 卸载时清理。
     if (!activeRun?.executionId) return;
     const executionId = activeRun.executionId;
+    let finished = false;
     const timer = setInterval(async () => {
       try {
         const st = await getCaseExecutionStatus(executionId);
-        if (st.status === 'running') {
+        if (finished) return;
+        if (st.status === 'running' || st.status === 'pending') {
           setActiveRun((prev) =>
             prev && prev.executionId === executionId
               ? { ...prev, status: st.status, phaseDone: st.phase_progress.length }
@@ -163,13 +165,16 @@ export function TestCaseLibrary({
           );
           return;
         }
+        finished = true;
         clearInterval(timer);
         setActiveRun(null);
         if (st.status === 'completed') {
+          const passed = st.phase_progress.filter(p => p.status === 'success').length;
+          const skipped = st.phase_progress.filter(p => p.status === 'skipped').length;
           notifications.show({
             title: '用例执行完成',
-            message: `5 相位全部通过 (execution ${executionId.slice(0, 8)}…)`,
-            color: 'green',
+            message: `完成 ${passed} 个阶段，跳过 ${skipped} 个阶段。${st.execution_evidence_outcome?.formal_eligible ? '正式结论见执行记录' : '本次未取得正式判定'}（执行 ${executionId.slice(0, 8)}…）`,
+            color: 'blue',
           });
         } else if (st.status === 'cancelled') {
           notifications.show({
@@ -190,7 +195,7 @@ export function TestCaseLibrary({
         // 单次轮询失败不终止 (后端短暂不可达时继续轮)
       }
     }, 2000);
-    return () => clearInterval(timer);
+    return () => { finished = true; clearInterval(timer); };
   }, [activeRun?.executionId]);
 
   const handleExecute = async (tc: TestCaseSummary, labProfileId?: string | null) => {

@@ -1442,6 +1442,12 @@ class PDFGenerator:
                 details.append(f"本次执行的传导校准记录：{calibration['id']}")
                 if calibration.get("evidence_sha256"):
                     details.append(f"校准原文摘要（SHA-256）：{calibration['evidence_sha256']}")
+            simulated_reference = setup.get("calibration") or {}
+            if not ota and simulated_reference.get("source") == "simulated_topology" and simulated_reference.get("mock_only") is True:
+                details.append(f"逐端口模拟校准参考：{simulated_reference['frequency_mhz']} MHz，带宽 {simulated_reference['bandwidth_mhz']} MHz。线损取自本次接线设定，未实测，不用于正式判定。")
+                for row in simulated_reference["ports"]:
+                    tx_loss, rx_loss = row["tx_loss_db"], row["rx_loss_db"]
+                    details.append(f"发 {row['tx']} → 输入 {row['input_port']}（{row['tx_cable']}，{tx_loss if tx_loss is not None else '未登记'} dB），输出 {row['output_port']} → 收 {row['rx']}（{row['rx_cable']}，{rx_loss if rx_loss is not None else '未登记'} dB）")
             if not ota:
                 scope = calibration.get("scope") or {}
                 if calibration:

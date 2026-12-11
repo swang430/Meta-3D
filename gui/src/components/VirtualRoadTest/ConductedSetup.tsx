@@ -32,6 +32,11 @@ export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation })
     </Table.Tr></Table.Thead><Table.Tbody>{snapshot.port_mapping.map(p => <Table.Tr key={p.tx + '-' + p.rx}>
       {[p.tx,p.input_port,p.output_port,p.rx].map((v,i) => <Table.Td key={i}>{v}</Table.Td>)}
     </Table.Tr>)}</Table.Tbody></Table>}
+    {snapshot.calibration?.mock_only && <Stack gap={2}>
+      <Text fw={600}>逐端口模拟校准参考</Text>
+      <Text>{snapshot.calibration.frequency_mhz} MHz · {snapshot.calibration.bandwidth_mhz} MHz · 采用本次接线登记的线损，仅供模拟，未进行实测或现场补偿。</Text>
+      {snapshot.calibration.ports.map(row => <Text key={row.tx+'-'+row.rx}>发 {row.tx} → 输入 {row.input_port}（{row.tx_cable}，{row.tx_loss_db ?? '未登记'} dB），输出 {row.output_port} → 收 {row.rx}（{row.rx_cable}，{row.rx_loss_db ?? '未登记'} dB）</Text>)}
+    </Stack>}
     {snapshot.diagnostic && snapshot.binding?.real_preflight?.diagnostic_power?.estimates?.map(row =>
       <Text key={row.port}>OUT{row.port} 峰值实测 {row.output_peak_dbm} dBm，扣除实测线损 {row.measured_loss_db} dB：
         RX{row.port} 峰值推算 {row.estimated_rx_peak_dbm} dBm（非终端实测，不计入功率保护或正式结论）。</Text>)}

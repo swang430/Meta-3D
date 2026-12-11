@@ -49,7 +49,7 @@ export function CdlChamberSetup({snapshot, selectCalibration}:{
   })
   const register = useMutation({
     mutationFn:async(data:FormData)=> (await api.post<{id:string}>('/road-test/ota/cdl-calibrations',{
-      name:data.get('name'),lab_profile_id:snapshot.lab_profile_id,chamber_id:chamberId,wiring_sha256:snapshot.wiring_sha256,
+      road_project:snapshot.road_project, name:data.get('name'),lab_profile_id:snapshot.lab_profile_id,chamber_id:chamberId,wiring_sha256:snapshot.wiring_sha256,
       frequency_min_mhz:Number(data.get('min')),frequency_max_mhz:Number(data.get('max')),
       bandwidth_mhz:Number(data.get('bw')),quiet_zone_diameter_m:Number(data.get('diameter')),
       valid_until:new Date(String(data.get('until'))).toISOString()

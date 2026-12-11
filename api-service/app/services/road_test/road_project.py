@@ -14,7 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field
 @contextmanager
 def waveform_files(location):
     """已保存工程从原包逐项读取，旧模拟清单仍从原登记目录读取。"""
-    if isinstance(location, Path) and location.name == "project.zip":
+    if isinstance(location, Path) and location.name == "dynamic" and location.parent.name == "project.zip":
+        with ZipFile(location.parent) as archive:
+            yield ArchivePath(archive, "dynamic/")
+    elif isinstance(location, Path) and location.name == "project.zip":
         with ZipFile(location) as archive:
             yield ArchivePath(archive)
     else:

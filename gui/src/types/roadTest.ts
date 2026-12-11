@@ -1121,6 +1121,7 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  calibration?: {source:"simulated_topology"; mock_only:boolean; formal_eligible:false; sha256:string; frequency_mhz:number; bandwidth_mhz:number; ports:{tx:number;rx:number;input_port:number;output_port:number;tx_cable:string;rx_cable:string;tx_loss_db:number|null;rx_loss_db:number|null}[]} | null
   dut_profile_snapshot?: VrtDutProfileSnapshot | null
   sim_profile_snapshot?: VrtSimProfileSnapshot | null
   diagnostic_mac_profile?: {

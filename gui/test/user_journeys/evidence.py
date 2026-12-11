@@ -12,7 +12,7 @@ class Evidence:
         self.results = []
         expect.set_options(timeout=20000)
 
-    def check_notice(self, task, name):
+    def check_notice(self, task, name, historical=False):
         """按执行编号比对用户看到的完成通知及该页收到的分阶段状态。"""
         terminal = self.read(name + "-terminal")
         ident = terminal["execution_id"]
@@ -22,9 +22,12 @@ class Evidence:
         text = (self.out / (task + ".txt")).read_text()
         messages = [line for line in text.splitlines() if ident[:8] in line]
         failure = stages and any("全部通过" in msg for msg in messages)
+        expected = any("本次未取得正式判定" in msg and f"跳过 {len(stages)} 个阶段" in msg for msg in messages)
+        if historical:
+            expected = bool(stages and failure)
         row = {
-            "task": task + "-notice",
-            "status": "未通过" if failure or not messages else "通过",
+            "task": task + ("-旧版误报复现" if historical else "-notice"),
+            "status": "通过" if expected else "未通过",
             "execution_id": ident,
             "messages": messages,
             "non_success_phases": stages,

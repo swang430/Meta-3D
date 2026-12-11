@@ -152,7 +152,7 @@ def run_cohort(args, root, cohort, errors):
                             errors.append((label, key))
                         elif (
                             func is execute_case
-                            and results.check_notice(key, params[0])["status"] != "通过"
+                            and results.check_notice(key, params[0], historical=label == "previous" and prev.startswith("61172519"))["status"] != "通过"
                         ):
                             errors.append((label, key + "-notice"))
                     return urlsplit(url).port

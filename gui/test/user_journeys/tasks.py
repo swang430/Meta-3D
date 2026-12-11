@@ -253,7 +253,12 @@ def report_calibration(page, run):
     assert setup.get("calibration"), (
         "此次模拟传导报告没有逐端口校准记录，界面提示历史追溯未生成，无法核实适用校准。"
     )
-    return setup["calibration"]
+    ref = setup["calibration"]
+    assert ref["mock_only"] and ref["formal_eligible"] is False
+    assert ref["frequency_mhz"] == 2565 and ref["bandwidth_mhz"] == 100
+    assert len(ref["ports"]) == 8 and len({(p["tx"], p["rx"]) for p in ref["ports"]}) == 8
+    assert all(p["tx_cable"] and p["rx_cable"] and p["tx_loss_db"] is not None and p["rx_loss_db"] is not None for p in ref["ports"])
+    return ref
 
 
 def build_project(page, run, mode):
@@ -357,6 +362,16 @@ def project_test(page, run, mode):
     dlg.get_by_label("中心频率（MHz）", exact=True).fill("2565")
     if mode == "conducted":
         dlg.get_by_label("从起点开始模拟播放的秒数", exact=False).fill("1")
+    else:
+        panel = dlg.locator("details").filter(has_text="登记这套接线的模拟校准范围")
+        panel.locator("summary").click()
+        name = "原工程 2565 MHz 探头模拟参考"
+        for label, val in (("模拟校准名称", name), ("最低频率（MHz）", 2480),
+                           ("最高频率（MHz）", 2650), ("支持带宽（MHz）", 100),
+                           ("测试区直径（米）", 2), ("模拟校准有效至（本地时间）", "2099-11-01T12:00")):
+            panel.get_by_label(label).fill(str(val))
+        button(panel, "保存模拟校准").click()
+        expect(dlg.get_by_role("textbox", name="本次使用的暗室校准")).to_have_value(re.compile(name))
     run.capture(page, mode + "-prepare")
     with page.expect_response(
         lambda r: (
@@ -394,6 +409,9 @@ def project_test(page, run, mode):
         "binding",
     ):
         assert key in setup and setup[key] == snapshot[key], key
+    if mode == "ota":
+        assert setup["calibration"] == snapshot["calibration"] and setup["calibration"]["mock_only"]
+        assert len(setup["probe_mapping"]) == 32 and len(snapshot["asset"]["links"]) == 128
     assert data["overall_result"] == "undetermined" and data["pass_rate"] is None
     assert data["observations"] and all(
         x["provenance"] in ("simulated", "unverified") for x in data["observations"]
