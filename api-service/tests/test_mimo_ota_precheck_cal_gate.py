@@ -1601,3 +1601,42 @@ async def test_mock_channelEmulator_rehearsal_keeps_mock_calibration_chain(
     assert measurements["path_loss_calibration_frequency_mhz"] == 3500.0
     assert measurements["cal_pass"] is True
     assert "gate N/A" in measurements["cal_pass_reason"]
+
+
+@pytest.mark.asyncio
+async def test_training_measure_sends_collected_loss_to_waveform_engine(db, hal_with_full_mock_chain, monkeypatch):
+    from app.config import settings
+    from app.models.chamber import ChamberConfiguration
+    from app.services.instrument_hal_service import DriverMode
+    from app.services.mimo_ota.training_calibration import KEY
+    from tests.test_p1_108_external_source_calibration import (
+        _base_request, _seed_lab, create_external_source_session, run_reference_measurement,
+        run_route_measurement, RunExternalSourceStepRequest,
+    )
+
+    monkeypatch.setattr(settings, "training_workspace", True)
+    monkeypatch.setattr(hal_with_full_mock_chain, "mode", DriverMode.MOCK_FORCE)
+    lab, topology = _seed_lab(db)
+    chamber = db.get(ChamberConfiguration, lab.chamber_config_id)
+    chamber.num_polarizations = 1
+    db.commit()
+    request = _base_request(topology.id).model_copy(update={"frequencies_mhz": [3500.0]})
+    session = create_external_source_session(db, lab_id=lab.id, request=request)
+    run_reference_measurement(db, lab_id=lab.id, session_id=session.id, request=RunExternalSourceStepRequest())
+    measured = run_route_measurement(db, lab_id=lab.id, session_id=session.id,
+                                     request=RunExternalSourceStepRequest(rewire_confirmed=True))
+    reading, = measured.route_readings.values()
+    assert reading.net_loss_db != chamber.typical_cable_loss_db
+
+    ctx = _build_context(db, lab, cal_cert=None, strict_mode=False, frequency_hz=3500e6)
+    assert ctx.test_execution.config[KEY]["formal_eligible"] is False
+    _bind_unbound_mock_measurement(monkeypatch, ctx, hal_with_full_mock_chain.drivers["baseStation"])
+    # 在信道服务接收参数的边界取证，模拟拒绝后不做后续加载。
+    synthesis = AsyncMock(return_value=SimpleNamespace(success=False, message="模拟拒绝加载"))
+    monkeypatch.setattr(ChannelEngineClient, "synthesize_hardware_pipeline", synthesis)
+    result = await _execute_direct_measure_in_receipt_scope(ctx)
+    assert result.status == StepExecutionStatus.FAILED, result
+    synthesis.assert_awaited_once()
+    entry, = synthesis.await_args.kwargs["calibration_entries"]
+    assert (entry["port_id"], entry["chain_id"], entry["source_id"], entry["cable_loss_db"]) == (
+        1, "chain-v", str(session.id), reading.net_loss_db)
