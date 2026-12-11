@@ -75,6 +75,9 @@ def waveform_entries(db, saved, frozen, current_entries):
     digest = body.pop("digest", None)
     if digest != canonical_payload_digest(body) or body["route_snapshot"] != frozen["digest"]:
         raise ValueError("培训校准与本次执行不符，请重新准备测试。")
+    if not all(isinstance(body.get(key), str) and body[key].strip()
+               for key in ("reference_antenna_description", "reference_antenna_position")):
+        raise ValueError("培训校准缺少参考天线或参考位置，请重新准备测试。")
     topology = db.get(SwitchTopology, UUID(frozen["topology_id"]))
     if not topology or not topology.is_active or topology.revision != body["revision"]:
         raise ValueError("培训接线已经更新，请重新校准并准备测试。")

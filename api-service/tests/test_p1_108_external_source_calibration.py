@@ -270,6 +270,9 @@ def test_training_waveform_uses_exact_route_and_frequency(db_session):
     assert select_training_calibration(db, {**frozen, 'frequency_mhz': 1234}) is None
     saved = {**selection, 'digest': canonical_payload_digest(selection)}
     current = [dict(port_id=1, cable_phase_deg=12.0)]
+    old = {key: value for key, value in selection.items() if key != 'reference_antenna_position'}
+    with pytest.raises(ValueError, match="参考位置"):
+        waveform_entries(db, {**old, 'digest': canonical_payload_digest(old)}, frozen, current)
     applied, = waveform_entries(db, saved, frozen, current)
     assert applied == dict(port_id=1, chain_id=entry['chain_id'], source_id=str(created.id),
                            cable_loss_db=reading.net_loss_db, cable_phase_deg=12.0, probe_gain_dbi=0.0)
