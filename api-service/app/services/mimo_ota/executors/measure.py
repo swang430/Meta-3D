@@ -2306,6 +2306,19 @@ class MeasureExecutor(IStepExecutor):
                 **({'route_compensation':path_loss_preflight.route_compensation} if applied_routes else {}),
             )
 
+            from app.config import settings as app_settings
+            from app.services.mimo_ota.training_calibration import KEY as TRAINING_CAL_KEY, waveform_entries
+            training_applied = None
+            training_saved = (context.test_execution.config or {}).get(TRAINING_CAL_KEY)
+            if (training_saved and app_settings.training_workspace and hal.mode.value == "mock_force"
+                    and is_mock_driver(emulator) and config.engine_mode == "mimo_first_asc" and not applied_routes):
+                calibration_entries = waveform_entries(context.db, training_saved,
+                    path_loss_preflight.route_compensation, calibration_entries)
+                training_applied = dict(frequency_mhz=training_saved["frequency_mhz"],
+                    entries=calibration_entries, provenance="simulated", formal_eligible=False)
+                logger.info("[%s] 培训波形使用 %d 路模拟校准，频率 %s MHz，仅在模拟信道中补偿",
+                            context.test_execution.id, len(calibration_entries), training_saved["frequency_mhz"])
+
             # --- Phase 2a / P0: path-loss compensation ---
             # Old: chamber-wide avg (`avg_path_loss_db`) applied uniformly.
             # New: per-RFChain `total_insertion_loss_db` looked up by
@@ -4348,6 +4361,7 @@ class MeasureExecutor(IStepExecutor):
                 "total_duration_s": total_duration,
                 "engine_mode": config.engine_mode,
                 "calibration_entries_used": len(calibration_entries) if calibration_entries else 0,
+                **({"training_waveform_calibration": training_applied} if training_applied else {}),
                 "path_loss_compensation_db": None if applied_routes else avg_path_loss_db,
                 "path_loss_certificate_id": (
                     str(path_loss_cert.id) if path_loss_cert is not None else None

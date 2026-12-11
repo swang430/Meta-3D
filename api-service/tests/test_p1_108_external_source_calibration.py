@@ -241,3 +241,32 @@ def test_missing_reference_busy_cancel_and_stop_unconfirmed(db_session):
             session_id=session.id,
             request=RunExternalSourceStepRequest(rewire_confirmed=True),
         )
+
+
+def test_training_waveform_uses_exact_route_and_frequency(db_session):
+    from app.services.mimo_ota.route_calibration_freeze import resolve_effective_route_compensation
+    from app.services.mimo_ota.training_calibration import select_training_calibration
+
+    db = db_session
+    lab, topology = _seed_lab(db)
+    chamber = db.get(ChamberConfiguration, lab.chamber_config_id)
+    chamber.num_polarizations = 1
+    db.commit()
+    request = _base_request(topology.id)
+    created = create_external_source_session(db, lab_id=lab.id, request=request)
+    run_reference_measurement(db, lab_id=lab.id, session_id=created.id, request=RunExternalSourceStepRequest())
+    measured = run_route_measurement(db, lab_id=lab.id, session_id=created.id, request=RunExternalSourceStepRequest(
+        rewire_confirmed=True))
+    frozen = resolve_effective_route_compensation(db, lab.id, 'mimo_ota', request.frequencies_mhz[0])
+    frozen['digest'] = 'unit-test'
+    assert all(e['source_kind'] == 'unavailable' for e in frozen['route_entries'])
+    selection = select_training_calibration(db, frozen)
+    entry, = selection['entries']
+    reading, *_ = measured.route_readings.values()
+    assert (entry['source_id'], entry['port_id'], entry['cable_loss_db']) == (
+        str(created.id), 1, reading.net_loss_db)
+    assert selection['formal_eligible'] is False
+    assert select_training_calibration(db, {**frozen, 'frequency_mhz': 1234}) is None
+    chamber.num_polarizations = 2
+    db.commit()
+    assert select_training_calibration(db, frozen) is None
