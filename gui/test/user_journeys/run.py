@@ -157,12 +157,12 @@ def run_cohort(args, root, cohort, errors):
                             errors.append((label, key + "-notice"))
                     return urlsplit(url).port
 
-            if cohort == "current":
+            if cohort in ("current", "projects"):
                 phase(
                     current,
-                    "current",
+                    cohort,
                     True,
-                    [
+                    ([] if cohort == "projects" else [
                         ("draft-create", draft, ("create",)),
                         ("draft-resume", draft, ("resume",)),
                         ("case-nr", make_case, ("5G NR", "界面 5G NR")),
@@ -173,6 +173,7 @@ def run_cohort(args, root, cohort, errors):
                         ("cal-high", calibration, (3500, "fixed-v")),
                         ("source-selection", sources, ()),
                         ("replacement", replacement, ()),
+                    ]) + [
                         ("build-conducted", build_project, ("conducted",)),
                         ("rt-conducted", project_test, ("conducted",)),
                         ("report-calibration", report_calibration, ()),
@@ -275,7 +276,7 @@ if __name__ == "__main__":
     p.add_argument(
         "--suites",
         nargs="+",
-        choices=("current", "lte", "legacy", "cdl", "calibration"),
+        choices=("current", "projects", "lte", "legacy", "cdl", "calibration"),
         default=["current", "lte", "legacy", "cdl"],
     )
     raise SystemExit(run(p.parse_args()))

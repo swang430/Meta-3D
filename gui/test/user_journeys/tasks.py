@@ -258,6 +258,15 @@ def report_calibration(page, run):
     assert ref["frequency_mhz"] == 2565 and ref["bandwidth_mhz"] == 100
     assert len(ref["ports"]) == 8 and len({(p["tx"], p["rx"]) for p in ref["ports"]}) == 8
     assert all(p["tx_cable"] and p["rx_cable"] and p["tx_loss_db"] is not None and p["rx_loss_db"] is not None for p in ref["ports"])
+    from pypdf import PdfReader
+    pages = PdfReader(run.out / "conducted-archive.pdf").pages
+    document = "\n".join(p.extract_text() for p in pages)
+    assert "逐端口模拟校准参考" in document
+    assert setup["lab_profile_id"] == ref["lab_id"]
+    assert ref == run.read("conducted-execution")["config"]["conducted"]["calibration"]
+    for row in ref["ports"]:
+        assert (row["tx_loss_db"], row["rx_loss_db"]) == (0.5, 0.3)
+        assert row["tx_cable"] in document and row["rx_cable"] in document
     return ref
 
 

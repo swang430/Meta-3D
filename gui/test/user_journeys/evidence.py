@@ -22,9 +22,11 @@ class Evidence:
         text = (self.out / (task + ".txt")).read_text()
         messages = [line for line in text.splitlines() if ident[:8] in line]
         failure = stages and any("全部通过" in msg for msg in messages)
-        expected = any("本次未取得正式判定" in msg and f"跳过 {len(stages)} 个阶段" in msg for msg in messages)
+        skipped = sum(p["status"] == "skipped" for p in terminal["phase_progress"])
+        completed = sum(p["status"] == "success" for p in terminal["phase_progress"])
+        expected = not failure and len(messages) == 1 and f"完成 {completed} 个阶段，跳过 {skipped} 个阶段。本次未取得正式判定" in messages[0]
         if historical:
-            expected = bool(stages and failure)
+            expected = bool(failure and "MIMO_OTA_REFERENCE" in stages and any("5 相位全部通过" in m for m in messages))
         row = {
             "task": task + ("-旧版误报复现" if historical else "-notice"),
             "status": "通过" if expected else "未通过",
