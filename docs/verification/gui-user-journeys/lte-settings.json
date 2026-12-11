@@ -1,0 +1,111 @@
+{
+  "execution_id": "be78dbe9-d939-44e8-9fea-9b539a77fd4d",
+  "applied_simulation_input": {
+    "radio_technology": "lte",
+    "channel_kind": "lte_dl_earfcn",
+    "frequency_mhz": 1842.5,
+    "bandwidth_mhz": 20.0,
+    "band": "B3",
+    "duplex": "fdd",
+    "nr_arfcn": null,
+    "lte_dl_earfcn": 1575,
+    "lte_transmission_mode": "TM3",
+    "subcarrier_spacing_khz": null,
+    "mimo_layers": 2,
+    "downlink_power_dbm": 0.0,
+    "downlink_power_dbm_per_bandwidth": null,
+    "port_preset": null,
+    "scheduler_algorithm": null,
+    "csi_rs_ports": null
+  },
+  "verdict": "UNKNOWN",
+  "calibration": {
+    "version": 1,
+    "lab_profile_id": "2846c7c9-cd0a-46c8-9828-a40f1bc0dfbd",
+    "chamber_id": "8c40831d-92c0-4700-a361-d97b0445bd6d",
+    "topology_id": "acdcca38-ac3e-44f0-8578-359b759b2cea",
+    "operating_mode": "mimo_ota",
+    "frequency_mhz": 1842.5,
+    "route_entries": [
+      {
+        "chain_id": "fixed-v",
+        "ce_port": "B1.1",
+        "probe_id": 0,
+        "polarization": "V",
+        "route_digest": "b056af1104734936c9c5834c13bdf8f3d02d8c7bafdafcb0a5e6c01c8aeb5309",
+        "execution_route_identity": {
+          "nodes": [
+            {
+              "id": "ce1",
+              "type": "ce_port"
+            },
+            {
+              "id": "probe1",
+              "type": "probe"
+            }
+          ],
+          "ports": [
+            {
+              "connection_id": "fixed-v",
+              "source": "ce1",
+              "source_pin": "out",
+              "target": "probe1",
+              "target_pin": "in"
+            }
+          ]
+        },
+        "source_kind": "unavailable",
+        "source_id": null,
+        "method": null,
+        "reference_plane": null,
+        "value_db": null,
+        "measurement_provenance": "unknown",
+        "certification_status": "unknown",
+        "reason": "missing_coverage"
+      },
+      {
+        "chain_id": "fixed-h",
+        "ce_port": "B1.2",
+        "probe_id": 0,
+        "polarization": "H",
+        "route_digest": "51675f7a10725623ef5343bcf5e593e48811523360bee28551bd858a9a50cc9a",
+        "execution_route_identity": {
+          "nodes": [
+            {
+              "id": "ce2",
+              "type": "ce_port"
+            },
+            {
+              "id": "probe2",
+              "type": "probe"
+            }
+          ],
+          "ports": [
+            {
+              "connection_id": "fixed-h",
+              "source": "ce2",
+              "source_pin": "out",
+              "target": "probe2",
+              "target_pin": "in"
+            }
+          ]
+        },
+        "source_kind": "unavailable",
+        "source_id": null,
+        "method": null,
+        "reference_plane": null,
+        "value_db": null,
+        "measurement_provenance": "unknown",
+        "certification_status": "unknown",
+        "reason": "missing_coverage"
+      }
+    ],
+    "source_records": [],
+    "selected_at": "2026-12-11T02:18:22.275315+00:00",
+    "warnings": [],
+    "legacy_selection_reason": "missing",
+    "legacy_selected_certificate_id": null,
+    "execution_id": "be78dbe9-d939-44e8-9fea-9b539a77fd4d",
+    "digest": "219a775afb62694879438b852ad51d4b3141b5ac155821cc1d26a8716d7fc1d4"
+  }
+}

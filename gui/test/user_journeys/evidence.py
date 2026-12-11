@@ -1,0 +1,92 @@
+import json
+import traceback
+from pathlib import Path
+
+from playwright.sync_api import expect
+
+
+class Evidence:
+    def __init__(self, out, mpdb, design):
+        self.out, self.mpdb, self.design = map(Path, (out, mpdb, design))
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.results = []
+        expect.set_options(timeout=20000)
+
+    def check_notice(self, task, name):
+        """按执行编号比对用户看到的完成通知及该页收到的分阶段状态。"""
+        terminal = self.read(name + "-terminal")
+        ident = terminal["execution_id"]
+        stages = [
+            p["type"] for p in terminal["phase_progress"] if p["status"] != "success"
+        ]
+        text = (self.out / (task + ".txt")).read_text()
+        messages = [line for line in text.splitlines() if ident[:8] in line]
+        failure = stages and any("全部通过" in msg for msg in messages)
+        row = {
+            "task": task + "-notice",
+            "status": "未通过" if failure or not messages else "通过",
+            "execution_id": ident,
+            "messages": messages,
+            "non_success_phases": stages,
+        }
+        self.results.append(row)
+        self.save(task + "-notice-status", row)
+        self.save("results", self.results)
+        return row
+
+    def save(self, key, value):
+        (self.out / (key + ".json")).write_text(
+            json.dumps(value, ensure_ascii=False, indent=2)
+        )
+
+    def read(self, key):
+        return json.loads((self.out / (key + ".json")).read_text())
+
+    def capture(self, page, key):
+        page.screenshot(
+            path=self.out / (key + ".png"), animations="disabled", timeout=12000
+        )
+        (self.out / (key + ".txt")).write_text(page.locator("body").inner_text())
+
+    def check(self, browser, url, key, func, *args, storage=None):
+        with browser.new_context(
+            viewport={"width": 1480, "height": 1000},
+            locale="zh-CN",
+            storage_state=storage if storage and storage.exists() else None,
+        ) as ctx:
+            page = ctx.new_page()
+            page.set_default_timeout(25000)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            try:
+                page.goto(url, wait_until="commit", timeout=90000)
+                page.get_by_role("tab", name="主控台", exact=True).wait_for(
+                    timeout=180000
+                )
+                value = func(page, self, *args)
+                self.capture(page, key)
+                if storage:
+                    ctx.storage_state(path=storage)
+                row = {"task": key, "status": "通过", "result": value}
+            except Exception as err:  # noqa: BLE001 -- 留下故障现场，继续独立路径。
+                try:
+                    self.capture(page, key + "-stopped")
+                except Exception as capture_error:  # noqa: BLE001 -- 页面崩溃仍须记录原始失败。
+                    errors.append(f"故障画面留存失败：{capture_error}")
+                row = {
+                    "task": key,
+                    "status": "未通过",
+                    "reason": str(err),
+                    "trace": traceback.format_exc(),
+                    "page_errors": errors,
+                }
+            self.results.append(row)
+            self.save(key + "-status", row)
+            self.save("results", self.results)
+            print(
+                key,
+                row["status"],
+                str(row.get("result") or row.get("reason", ""))[:250],
+                flush=True,
+            )
+            return row

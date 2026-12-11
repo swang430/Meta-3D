@@ -1,0 +1,25 @@
+{
+  "name": "界面回归-conducted",
+  "source_sha256": "217585159349afe88ca9864be4a98158625996fefc2639af4403e9727682a2dd",
+  "version": "6c7c4ac3e6e0c3a10ea10994b249f3daa6551eb0ff910568f0bde4a56ecdb303",
+  "mode": "conducted",
+  "direction": "downlink",
+  "tx_ports": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "rx_ports": [
+    0,
+    1
+  ],
+  "source_frames": 38,
+  "carrier_hz": 2565000000.0,
+  "time_source": null,
+  "source_times_s": null,
+  "package_sha256": "1ef151ab256a41c69cbf43f0b83952b828b9fb5e27394bdc9405ee4f1e17073f",
+  "source_id": "c7acbd82-499b-4ecd-854e-fba6494573d2",
+  "project_id": "e677682d-617a-4f98-a8f1-1d2f7e4950cd",
+  "generated_at": "2026-12-11T02:11:41.311201+00:00"
+}

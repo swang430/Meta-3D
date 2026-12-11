@@ -1,0 +1,505 @@
+{
+  "acceptance/current": {
+    "environment": {
+      "build": "1bab4b13fd032015ec18b0e2f4401020b9109ec5",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-f52f408c88d64b79824a600faca0ddb8",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "draft-create",
+        "status": "通过",
+        "result": "显式路径甲 · 换件草稿 fixed-v"
+      },
+      {
+        "task": "draft-resume",
+        "status": "通过",
+        "result": "显式路径甲 · 换件草稿 fixed-v"
+      },
+      {
+        "task": "case-nr",
+        "status": "通过",
+        "result": "97d6a6c8-7cb3-4138-ada3-8e56c042dd15"
+      },
+      {
+        "task": "execute-nr",
+        "status": "通过",
+        "result": "8811a78c-cbea-4e89-ac7b-7091c1e5acf5"
+      },
+      {
+        "task": "case-lte",
+        "status": "通过",
+        "result": "e4a786ee-c9ba-45c5-a262-e50990f7b3cf"
+      },
+      {
+        "task": "wrong-adapter",
+        "status": "通过",
+        "result": "基站 adapter profile 无法冻结: TestCase execution requirements are incompatible with the resolved baseStation adapter: requested RAT 'lte' is not implemented by adapter 'uxm' (manifest rats: nr5g); adapter 'uxm' does not declare the frozen MAC profile kind/version/RAT/source"
+      },
+      {
+        "task": "cal-low",
+        "status": "通过",
+        "result": "c09d977b-ed13-4873-80f6-3ff66234d0a8"
+      },
+      {
+        "task": "cal-high",
+        "status": "未通过",
+        "reason": "Locator expected to be visible",
+        "last_trace": "- waiting for get_by_text(\"在已保存的接线图中匹配到 2 条通路。\")"
+      },
+      {
+        "task": "source-selection",
+        "status": "通过",
+        "result": "三次查询均指出两条链路没有可用的正式校准"
+      },
+      {
+        "task": "replacement",
+        "status": "未通过",
+        "reason": "Locator.input_value: Timeout 9000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"textbox\", name=\"更换的部件或接线\", exact=True)",
+        "last_trace": "- waiting for get_by_role(\"textbox\", name=\"更换的部件或接线\", exact=True)"
+      },
+      {
+        "task": "build-conducted",
+        "status": "通过",
+        "result": "e677682d-617a-4f98-a8f1-1d2f7e4950cd"
+      },
+      {
+        "task": "rt-conducted",
+        "status": "通过",
+        "result": "1412902c-dd92-4fa2-829e-b0c0b664bd8b"
+      },
+      {
+        "task": "report-calibration",
+        "status": "未通过",
+        "reason": "此次模拟传导报告没有逐端口校准记录或说明，无法由报告核对适用校准。",
+        "last_trace": ""
+      },
+      {
+        "task": "build-ota",
+        "status": "通过",
+        "result": "3e675de4-41d6-4b1f-846a-e5b8077b18c2"
+      },
+      {
+        "task": "rt-ota",
+        "status": "未通过",
+        "reason": "实验室尚未登记与此版本匹配的空口模拟播放清单。",
+        "last_trace": ""
+      }
+    ]
+  },
+  "acceptance/lte": {
+    "environment": {
+      "build": "1bab4b13fd032015ec18b0e2f4401020b9109ec5",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-2174e58c7baf46b6b1a180507bd0c635",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "case-lte",
+        "status": "通过",
+        "result": "6d6ba817-f011-4d01-8058-f310432d6fbf"
+      },
+      {
+        "task": "execute-lte",
+        "status": "通过",
+        "result": "be78dbe9-d939-44e8-9fea-9b539a77fd4d"
+      }
+    ]
+  },
+  "acceptance/previous": {
+    "environment": {
+      "build": "611725195bb8177bb85a573710fd1c69e1b1d55a",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-ef22a54d17c34b388bac2ed8e8727a86",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "draft-create",
+        "status": "未通过",
+        "reason": "Locator.input_value: Timeout 9000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"textbox\", name=\"更换的部件或接线\", exact=True)",
+        "last_trace": "- waiting for get_by_role(\"textbox\", name=\"更换的部件或接线\", exact=True)"
+      },
+      {
+        "task": "case-lte",
+        "status": "通过",
+        "result": "ceb18969-bc43-4260-a7f5-994cc4e4b6cf"
+      },
+      {
+        "task": "old-case-execute",
+        "status": "通过",
+        "result": "046b30f7-bc36-4580-a440-b7c3793c0fd5"
+      },
+      {
+        "task": "build-conducted",
+        "status": "通过",
+        "result": "55957e08-34d0-4947-b06f-433fb3f0db19"
+      },
+      {
+        "task": "rt-conducted",
+        "status": "通过",
+        "result": "d3f57d4a-73cd-4ef0-931c-4b203b5f0567"
+      }
+    ]
+  },
+  "acceptance/upgraded": {
+    "environment": {
+      "build": "1bab4b13fd032015ec18b0e2f4401020b9109ec5",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-ef22a54d17c34b388bac2ed8e8727a86",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "draft-resume",
+        "status": "未通过",
+        "reason": "Locator expected to have Value 're.compile('fixed-v')'",
+        "last_trace": "- waiting for get_by_role(\"textbox\", name=\"更换的部件或接线\")"
+      },
+      {
+        "task": "copy-case",
+        "status": "通过",
+        "result": "fab7591c-c243-487b-80ef-426800da05f6"
+      },
+      {
+        "task": "rerun",
+        "status": "通过",
+        "result": "eb94129a-88d6-4842-9624-d3ba806503a2"
+      },
+      {
+        "task": "old-report",
+        "status": "通过",
+        "result": "99a034af-273c-4fc4-ad96-d5e23d0f6ef7"
+      }
+    ]
+  },
+  "calibration-repeat/calibration": {
+    "environment": {
+      "build": "1bab4b13fd032015ec18b0e2f4401020b9109ec5",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-71ef6303f0c640e79ee7f534e3e020b2",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "draft-create",
+        "status": "未通过",
+        "reason": "Locator.input_value: Timeout 25000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"textbox\", name=\"更换的部件或接线\", exact=True)",
+        "last_trace": "- waiting for get_by_role(\"textbox\", name=\"更换的部件或接线\", exact=True)"
+      },
+      {
+        "task": "draft-resume",
+        "status": "未通过",
+        "reason": "Locator expected to have Value 're.compile('fixed-v')'",
+        "last_trace": "- waiting for get_by_role(\"textbox\", name=\"更换的部件或接线\")"
+      },
+      {
+        "task": "cal-low",
+        "status": "通过",
+        "result": "687492a5-79e4-41f1-a432-e4c572717c93"
+      },
+      {
+        "task": "cal-high",
+        "status": "通过",
+        "result": "7fe2b06e-1340-48c8-9f2f-52c03a69897b"
+      },
+      {
+        "task": "source-selection",
+        "status": "通过",
+        "result": "三次查询均指出两条链路没有可用的正式校准"
+      },
+      {
+        "task": "replacement",
+        "status": "通过",
+        "result": "fixed-v 更换后需复校，另一条通路独立显示"
+      }
+    ]
+  },
+  "cdl-acceptance/cdl": {
+    "environment": {
+      "build": "1bab4b13fd032015ec18b0e2f4401020b9109ec5",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-fe9f567ae3ac40419c820736f69102a1",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "cdl-create",
+        "status": "通过",
+        "result": "fc5862a6-580f-4c44-a822-a1693ce601aa"
+      },
+      {
+        "task": "scope-high",
+        "status": "通过",
+        "result": "f1ebae69-2870-4b9c-a388-59b424835e57"
+      },
+      {
+        "task": "scope-low",
+        "status": "通过",
+        "result": "061c7e3f-4762-49f9-bee4-3fe9924d4a49"
+      }
+    ]
+  },
+  "cdl-wiring/cdl": {
+    "environment": {
+      "build": "1bab4b13fd032015ec18b0e2f4401020b9109ec5",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-f9ecd9f8d9bc48cd87dd379ff2a12d48",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "cdl-create",
+        "status": "通过",
+        "result": "f112b207-9d6e-4a83-b736-06d8a8c4fc4e"
+      },
+      {
+        "task": "scope-high",
+        "status": "未通过",
+        "reason": "Locator.input_value: Timeout 25000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"dialog\", name=\"辐射测试准备与执行\").get_by_role(\"textbox\", name=\"标准 CDL 发射基站\", exact=True)",
+        "last_trace": "- waiting for get_by_role(\"dialog\", name=\"辐射测试准备与执行\").get_by_role(\"textbox\", name=\"标准 CDL 发射基站\", exact=True)"
+      },
+      {
+        "task": "scope-low",
+        "status": "未通过",
+        "reason": "Locator expected to be visible",
+        "last_trace": "- waiting for get_by_role(\"dialog\", name=\"辐射测试准备与执行\").get_by_text(\"校准未覆盖\").first"
+      },
+      {
+        "task": "wiring-change",
+        "status": "未通过",
+        "reason": "Locator expected to have Value 're.compile('3500 MHz 八端口参考')'",
+        "last_trace": "- waiting for get_by_role(\"dialog\", name=\"辐射测试准备与执行\").get_by_role(\"textbox\", name=\"本次使用的暗室校准\")"
+      }
+    ]
+  },
+  "wiring-final/cdl": {
+    "environment": {
+      "build": "1bab4b13fd032015ec18b0e2f4401020b9109ec5",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-b86c59bc8c1a4f63a95a146d14962c0c",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "cdl-create",
+        "status": "通过",
+        "result": "3ebf886b-43a6-4f4d-b875-cf671e57a559"
+      },
+      {
+        "task": "scope-high",
+        "status": "通过",
+        "result": "b7462ebc-81bb-42c8-9656-74456dc57fd8"
+      },
+      {
+        "task": "scope-low",
+        "status": "通过",
+        "result": "ae018b73-eec5-4145-8f2e-b02d87395c8b"
+      },
+      {
+        "task": "wiring-change",
+        "status": "通过",
+        "result": "模拟暗室输出口 1 的位置变化，原校准不可选，准备页指出具体端口"
+      }
+    ]
+  },
+  "legacy-final/previous": {
+    "environment": {
+      "build": "611725195bb8177bb85a573710fd1c69e1b1d55a",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-cfaf96b8b7d74304bc0b4cf7bf950661",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "draft-create",
+        "status": "通过",
+        "result": "显式路径甲 · 换件草稿 fixed-v"
+      },
+      {
+        "task": "case-lte",
+        "status": "通过",
+        "result": "99a3c4c6-bc56-4928-a56c-b060fbb753ac"
+      },
+      {
+        "task": "old-case-execute",
+        "status": "通过",
+        "result": "3f2d683c-2928-42ee-b5f2-0faf000078ba"
+      },
+      {
+        "task": "old-case-execute-notice",
+        "status": "未通过",
+        "execution_id": "3f2d683c-2928-42ee-b5f2-0faf000078ba",
+        "messages": [
+          "5 相位全部通过 (execution 3f2d683c…)"
+        ],
+        "non_success_phases": [
+          "MIMO_OTA_REFERENCE"
+        ]
+      },
+      {
+        "task": "build-conducted",
+        "status": "通过",
+        "result": "b0d227e5-c17e-4a9e-96d8-4c660373a5df"
+      },
+      {
+        "task": "rt-conducted",
+        "status": "通过",
+        "result": "82e46795-5150-4756-8ae7-effe8b43b0e7"
+      }
+    ]
+  },
+  "legacy-final/upgraded": {
+    "environment": {
+      "build": "1bab4b13fd032015ec18b0e2f4401020b9109ec5",
+      "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+      "browser": "157.0.8103.81",
+      "database": "一次性 SQLite",
+      "drivers": {
+        "channelEmulator": "MockChannelEmulator",
+        "baseStation": "MockBaseStation",
+        "signalAnalyzer": "MockSignalAnalyzer",
+        "positioner": "MockPositioner",
+        "vna": "MockVNA",
+        "rfSwitch": "MockRfSwitch",
+        "vectorSignalGenerator": "MockSignalGenerator"
+      },
+      "run": "pc06a2-entry-cfaf96b8b7d74304bc0b4cf7bf950661",
+      "network": "仅本机回环"
+    },
+    "results": [
+      {
+        "task": "draft-resume",
+        "status": "通过",
+        "result": "显式路径甲 · 换件草稿 fixed-v"
+      },
+      {
+        "task": "copy-case",
+        "status": "通过",
+        "result": "d378a312-6640-4d12-812c-66364187f4ce"
+      },
+      {
+        "task": "rerun",
+        "status": "通过",
+        "result": "a6d4d0d6-de53-4522-80b2-b8988f20dd84"
+      },
+      {
+        "task": "rerun-notice",
+        "status": "未通过",
+        "execution_id": "a6d4d0d6-de53-4522-80b2-b8988f20dd84",
+        "messages": [
+          "5 相位全部通过 (execution a6d4d0d6…)"
+        ],
+        "non_success_phases": [
+          "MIMO_OTA_REFERENCE"
+        ]
+      },
+      {
+        "task": "old-report",
+        "status": "通过",
+        "result": "4eb6a28b-fa8a-4a22-b005-e082eb0354bd"
+      }
+    ]
+  }
+}
