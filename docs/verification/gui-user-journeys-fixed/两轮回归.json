@@ -1,0 +1,594 @@
+{
+  "one": {
+    "build": "e3525c7e140ec2099929450b7202954175e869e6",
+    "checks": {
+      "current": {
+        "environment": {
+          "build": "e3525c7e140ec2099929450b7202954175e869e6",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-eb2c36f9567e46069e3080ae30ae0ab6",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "draft-create",
+          "draft-resume",
+          "case-nr",
+          "execute-nr",
+          "execute-nr-notice",
+          "case-lte",
+          "wrong-adapter",
+          "cal-low",
+          "cal-high",
+          "source-selection",
+          "replacement",
+          "build-conducted",
+          "rt-conducted",
+          "report-calibration",
+          "build-ota",
+          "rt-ota"
+        ]
+      },
+      "previous": {
+        "environment": {
+          "build": "611725195bb8177bb85a573710fd1c69e1b1d55a",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-8dd3816fc28744ecafadcaaff1dc8404",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "draft-create",
+          "case-lte",
+          "old-case-execute",
+          "old-case-execute-旧版误报复现",
+          "build-conducted",
+          "rt-conducted"
+        ]
+      },
+      "upgraded": {
+        "environment": {
+          "build": "e3525c7e140ec2099929450b7202954175e869e6",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-8dd3816fc28744ecafadcaaff1dc8404",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "draft-resume",
+          "copy-case",
+          "rerun",
+          "rerun-notice",
+          "old-report"
+        ]
+      },
+      "lte": {
+        "environment": {
+          "build": "e3525c7e140ec2099929450b7202954175e869e6",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-4b1fb64ba27d44ffad4218a4871aed65",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "case-lte",
+          "execute-lte",
+          "execute-lte-notice"
+        ]
+      },
+      "cdl": {
+        "environment": {
+          "build": "e3525c7e140ec2099929450b7202954175e869e6",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-629914df56d84fdcae7961d935ff7616",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "cdl-create",
+          "scope-high",
+          "scope-low",
+          "wiring-change"
+        ]
+      }
+    },
+    "reports": {
+      "conducted": {
+        "source": "217585159349afe88ca9864be4a98158625996fefc2639af4403e9727682a2dd",
+        "package": "a8482aa57a744e1126ebfb8dd4d4bfad8b58e01e89aca221b0ff88db965dcc62",
+        "version": "2764b2d459822dfef04ad73c2aa34829ee1bce9a71c01993c478673c69464aa4",
+        "run": "2f273320-6e57-4692-abb3-45b02507e9e7",
+        "archive": {
+          "id": "d099c385-d31d-4a03-ae14-cbbb1cb21a15",
+          "execution_id": "2f273320-6e57-4692-abb3-45b02507e9e7",
+          "sha256": "56c0257255a1b9660b20c660ca16c2e90bd47a7fbaa005e72b07366059f6be9c"
+        },
+        "calibration": {
+          "source": "simulated_topology",
+          "mock_only": true,
+          "formal_eligible": false,
+          "lab_id": "7aea2b69-19d7-4e43-a6ec-9c0691156fc8",
+          "topology_sha256": "24e415e12a63c4e5c700a249c45f4be5de7ea9344ab302c9d6bb83e5c35493ac",
+          "frequency_mhz": 2565.0,
+          "bandwidth_mhz": 100.0,
+          "ports": [
+            {
+              "tx": 1,
+              "rx": 1,
+              "input_port": 1,
+              "output_port": 1,
+              "tx_cable": "conn-bs-ce-1",
+              "rx_cable": "conn-ce-dut-1",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 1,
+              "rx": 2,
+              "input_port": 1,
+              "output_port": 2,
+              "tx_cable": "conn-bs-ce-1",
+              "rx_cable": "conn-ce-dut-2",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 2,
+              "rx": 1,
+              "input_port": 2,
+              "output_port": 1,
+              "tx_cable": "conn-bs-ce-2",
+              "rx_cable": "conn-ce-dut-1",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 2,
+              "rx": 2,
+              "input_port": 2,
+              "output_port": 2,
+              "tx_cable": "conn-bs-ce-2",
+              "rx_cable": "conn-ce-dut-2",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 3,
+              "rx": 1,
+              "input_port": 3,
+              "output_port": 1,
+              "tx_cable": "tx-3",
+              "rx_cable": "conn-ce-dut-1",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 3,
+              "rx": 2,
+              "input_port": 3,
+              "output_port": 2,
+              "tx_cable": "tx-3",
+              "rx_cable": "conn-ce-dut-2",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 4,
+              "rx": 1,
+              "input_port": 4,
+              "output_port": 1,
+              "tx_cable": "tx-4",
+              "rx_cable": "conn-ce-dut-1",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 4,
+              "rx": 2,
+              "input_port": 4,
+              "output_port": 2,
+              "tx_cable": "tx-4",
+              "rx_cable": "conn-ce-dut-2",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            }
+          ],
+          "sha256": "ac6c314f1b01537f7edd956e094ec2bd1909bcc006fecdd71497246b5ab676fa"
+        },
+        "mapping_count": 8,
+        "formal_result": "undetermined",
+        "pass_rate": null,
+        "playback": {
+          "project_name": "界面回归-conducted",
+          "package_sha256": "a8482aa57a744e1126ebfb8dd4d4bfad8b58e01e89aca221b0ff88db965dcc62",
+          "source_duration_s": null,
+          "time_source": null,
+          "source_frames": 38,
+          "full_duration_s": 37.0,
+          "duration_source": "模拟文件首末响应间隔",
+          "start_s": 0,
+          "duration_s": 1.0
+        }
+      },
+      "ota": {
+        "source": "217585159349afe88ca9864be4a98158625996fefc2639af4403e9727682a2dd",
+        "package": "086ee8ada87813a3c81a4edbd0f52ae6b6789c006600d3f1dc863c511abe4070",
+        "version": "5ce68a90c3563ec6b4c9ad68b9d72e1fb52d8ac7a41487ed099dbb9e594041ec",
+        "run": "5b09890b-224d-4b97-8fec-e84a48e4e8c5",
+        "archive": {
+          "id": "bc4848a6-98af-4a0f-9539-5108fdb1ec72",
+          "execution_id": "5b09890b-224d-4b97-8fec-e84a48e4e8c5",
+          "sha256": "52b140e745d7e5e2293c54cb2a38a34bb82beca715e91126b785279008b16f69"
+        },
+        "calibration": {
+          "frequency_min_mhz": 2480.0,
+          "frequency_max_mhz": 2650.0,
+          "bandwidth_mhz": 100.0,
+          "quiet_zone_diameter_m": 2.0,
+          "valid_until": "2099-11-01T04:00:00Z",
+          "mock_only": true
+        },
+        "mapping_count": 32,
+        "formal_result": "undetermined",
+        "pass_rate": null,
+        "playback": {
+          "project_name": "界面回归-ota",
+          "package_sha256": "086ee8ada87813a3c81a4edbd0f52ae6b6789c006600d3f1dc863c511abe4070",
+          "source_duration_s": 36.182911948349,
+          "time_source": "operator_constant_speed",
+          "source_frames": 38,
+          "full_duration_s": 36.174418604651166,
+          "duration_source": "模拟文件首末响应间隔",
+          "start_s": 0,
+          "duration_s": 36.174418604651166
+        }
+      }
+    }
+  },
+  "two": {
+    "build": "e3525c7e140ec2099929450b7202954175e869e6",
+    "checks": {
+      "current": {
+        "environment": {
+          "build": "e3525c7e140ec2099929450b7202954175e869e6",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-7e267da597ad49b0a7f2847dc09721ee",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "draft-create",
+          "draft-resume",
+          "case-nr",
+          "execute-nr",
+          "execute-nr-notice",
+          "case-lte",
+          "wrong-adapter",
+          "cal-low",
+          "cal-high",
+          "source-selection",
+          "replacement",
+          "build-conducted",
+          "rt-conducted",
+          "report-calibration",
+          "build-ota",
+          "rt-ota"
+        ]
+      },
+      "previous": {
+        "environment": {
+          "build": "611725195bb8177bb85a573710fd1c69e1b1d55a",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-d3eb8b501b394eabb5ef46ae1e1c6c71",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "draft-create",
+          "case-lte",
+          "old-case-execute",
+          "old-case-execute-旧版误报复现",
+          "build-conducted",
+          "rt-conducted"
+        ]
+      },
+      "upgraded": {
+        "environment": {
+          "build": "e3525c7e140ec2099929450b7202954175e869e6",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-d3eb8b501b394eabb5ef46ae1e1c6c71",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "draft-resume",
+          "copy-case",
+          "rerun",
+          "rerun-notice",
+          "old-report"
+        ]
+      },
+      "lte": {
+        "environment": {
+          "build": "e3525c7e140ec2099929450b7202954175e869e6",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-70ced3fb2e0843c3b232bee72d7c2825",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "case-lte",
+          "execute-lte",
+          "execute-lte-notice"
+        ]
+      },
+      "cdl": {
+        "environment": {
+          "build": "e3525c7e140ec2099929450b7202954175e869e6",
+          "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+          "browser": "157.0.8103.81",
+          "database": "一次性 SQLite",
+          "drivers": {
+            "channelEmulator": "MockChannelEmulator",
+            "baseStation": "MockBaseStation",
+            "signalAnalyzer": "MockSignalAnalyzer",
+            "positioner": "MockPositioner",
+            "vna": "MockVNA",
+            "rfSwitch": "MockRfSwitch",
+            "vectorSignalGenerator": "MockSignalGenerator"
+          },
+          "run": "pc06a2-entry-cea6dad4341041e9a95982208cd90d36",
+          "network": "仅本机回环"
+        },
+        "steps": [
+          "cdl-create",
+          "scope-high",
+          "scope-low",
+          "wiring-change"
+        ]
+      }
+    },
+    "reports": {
+      "conducted": {
+        "source": "217585159349afe88ca9864be4a98158625996fefc2639af4403e9727682a2dd",
+        "package": "599a0351b2773e3b1165a1a32b50bbf8dbd84fc6af2f54561514a91ac3980ff5",
+        "version": "17fe4b50ca7854f71661d1c9742b483436a84d29f89bbff0b21c6ac8606f2ba0",
+        "run": "6ab6c916-e521-4f08-a1fe-f557de9ab20d",
+        "archive": {
+          "id": "a74bd38b-b2b8-423e-aa51-62cfed0987ef",
+          "execution_id": "6ab6c916-e521-4f08-a1fe-f557de9ab20d",
+          "sha256": "0e54ede30179dc3cf3d1f4fc0f234c7e8f1f7fc25d20b075e9ac0711df106ff5"
+        },
+        "calibration": {
+          "source": "simulated_topology",
+          "mock_only": true,
+          "formal_eligible": false,
+          "lab_id": "7aea2b69-19d7-4e43-a6ec-9c0691156fc8",
+          "topology_sha256": "24e415e12a63c4e5c700a249c45f4be5de7ea9344ab302c9d6bb83e5c35493ac",
+          "frequency_mhz": 2565.0,
+          "bandwidth_mhz": 100.0,
+          "ports": [
+            {
+              "tx": 1,
+              "rx": 1,
+              "input_port": 1,
+              "output_port": 1,
+              "tx_cable": "conn-bs-ce-1",
+              "rx_cable": "conn-ce-dut-1",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 1,
+              "rx": 2,
+              "input_port": 1,
+              "output_port": 2,
+              "tx_cable": "conn-bs-ce-1",
+              "rx_cable": "conn-ce-dut-2",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 2,
+              "rx": 1,
+              "input_port": 2,
+              "output_port": 1,
+              "tx_cable": "conn-bs-ce-2",
+              "rx_cable": "conn-ce-dut-1",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 2,
+              "rx": 2,
+              "input_port": 2,
+              "output_port": 2,
+              "tx_cable": "conn-bs-ce-2",
+              "rx_cable": "conn-ce-dut-2",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 3,
+              "rx": 1,
+              "input_port": 3,
+              "output_port": 1,
+              "tx_cable": "tx-3",
+              "rx_cable": "conn-ce-dut-1",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 3,
+              "rx": 2,
+              "input_port": 3,
+              "output_port": 2,
+              "tx_cable": "tx-3",
+              "rx_cable": "conn-ce-dut-2",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 4,
+              "rx": 1,
+              "input_port": 4,
+              "output_port": 1,
+              "tx_cable": "tx-4",
+              "rx_cable": "conn-ce-dut-1",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            },
+            {
+              "tx": 4,
+              "rx": 2,
+              "input_port": 4,
+              "output_port": 2,
+              "tx_cable": "tx-4",
+              "rx_cable": "conn-ce-dut-2",
+              "tx_loss_db": 0.5,
+              "rx_loss_db": 0.3
+            }
+          ],
+          "sha256": "ac6c314f1b01537f7edd956e094ec2bd1909bcc006fecdd71497246b5ab676fa"
+        },
+        "mapping_count": 8,
+        "formal_result": "undetermined",
+        "pass_rate": null,
+        "playback": {
+          "project_name": "界面回归-conducted",
+          "package_sha256": "599a0351b2773e3b1165a1a32b50bbf8dbd84fc6af2f54561514a91ac3980ff5",
+          "source_duration_s": null,
+          "time_source": null,
+          "source_frames": 38,
+          "full_duration_s": 37.0,
+          "duration_source": "模拟文件首末响应间隔",
+          "start_s": 0,
+          "duration_s": 1.0
+        }
+      },
+      "ota": {
+        "source": "217585159349afe88ca9864be4a98158625996fefc2639af4403e9727682a2dd",
+        "package": "7ba0cc76a697892011e8b85594aeae28395f0b77ff11b142074ec1d17241cecf",
+        "version": "fe41fbfac96291c11fc12388426103e844e054f07731b06d17ce1ebbc6d8d170",
+        "run": "12636f81-2eba-47e7-abe3-811f9b46ca20",
+        "archive": {
+          "id": "728c9c96-1e43-43f8-9c89-fb75c824e9eb",
+          "execution_id": "12636f81-2eba-47e7-abe3-811f9b46ca20",
+          "sha256": "ca26ea0b5b4ebe5496cf81779ddcf730bf6a4af242ef112267dabefc049f4cb9"
+        },
+        "calibration": {
+          "frequency_min_mhz": 2480.0,
+          "frequency_max_mhz": 2650.0,
+          "bandwidth_mhz": 100.0,
+          "quiet_zone_diameter_m": 2.0,
+          "valid_until": "2099-11-01T04:00:00Z",
+          "mock_only": true
+        },
+        "mapping_count": 32,
+        "formal_result": "undetermined",
+        "pass_rate": null,
+        "playback": {
+          "project_name": "界面回归-ota",
+          "package_sha256": "7ba0cc76a697892011e8b85594aeae28395f0b77ff11b142074ec1d17241cecf",
+          "source_duration_s": 36.182911948349,
+          "time_source": "operator_constant_speed",
+          "source_frames": 38,
+          "full_duration_s": 36.174418604651166,
+          "duration_source": "模拟文件首末响应间隔",
+          "start_s": 0,
+          "duration_s": 36.174418604651166
+        }
+      }
+    }
+  }
+}

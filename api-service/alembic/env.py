@@ -12,7 +12,7 @@ import importlib
 import pkgutil
 
 from app.config import settings
-from app.db.database import Base
+from app.db.database import Base, guard_workspace_database
 import app.models as _models_pkg
 
 # Walk every module under app/models/ and import it. Each import has the
@@ -79,6 +79,7 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
 
+    guard_workspace_database(connectable)
     with connectable.connect() as connection:
         context.configure(
             connection=connection, target_metadata=target_metadata

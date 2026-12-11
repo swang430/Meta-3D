@@ -887,6 +887,12 @@ function App() {
             </Stack>
           </Group>
           <Group gap="sm" className="app-header-actions">
+            {import.meta.env.VITE_TRAINING_WORKSPACE && <>
+              <Text fw={700} c="orange.8">模拟培训 · meta3d_mock</Text>
+              <a href="http://localhost:5173/">返回日常工作区</a>
+            </>}
+            {!import.meta.env.VITE_TRAINING_WORKSPACE && ['localhost', '127.0.0.1'].includes(window.location.hostname) && window.location.port === '5173' &&
+              <a href="http://127.0.0.1:5174/">进入模拟培训</a>}
             <OperationalLabSelector />
             <Tooltip label={isDark ? '切换至浅色模式' : '切换至深色模式'} position="bottom">
               <ActionIcon
@@ -3194,9 +3200,9 @@ function EquipmentManager() {
           </Stack>
           <Group gap="md" align="center">
             <SegmentedControl
-              value={halStatus?.mode ?? 'mock'}
+              value={import.meta.env.VITE_TRAINING_WORKSPACE ? 'mock' : (halStatus?.mode ?? 'mock')}
               onChange={handleHALSwitch}
-              disabled={halSwitching}
+              disabled={halSwitching || import.meta.env.VITE_TRAINING_WORKSPACE}
               data={[
                 { label: '🧪 Mock', value: 'mock' },
                 { label: '🔌 Real', value: 'real' },

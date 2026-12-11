@@ -83,7 +83,7 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume,onBusyChange
     const preferred = pickDefaultTopology(graphs.data ?? [], chamberId)
     if (!preferred?.id) return
     const defaultMode = preferred.operating_modes.find(m=>m.id!=='calibration')?.id ?? ''
-    setDraft({kind:'initial', topology:preferred.id, revision:preferred.revision, mode:defaultMode, part:''})
+    setDraft(previous => previous ?? {kind:'initial', topology:preferred.id!, revision:preferred.revision, mode:defaultMode, part:''})
   },[draft, manualSelection, entry, graphs.isSuccess, graphs.data, chamberId])
   function resume() {
     try {
@@ -128,7 +128,7 @@ export function CalibrationWorkspace({labId,chamberId,entry,consume,onBusyChange
       {graphs.isSuccess&&!chamberGraphs.length&&<Alert color="yellow">当前暗室尚未保存射频开关拓扑图，请先进入射频拓扑建立并保存接线图。</Alert>}
       {draft&&<>
         <Group align="flex-end" grow>
-          <Select searchable label="本次采用的接线图" disabled={busy||graphs.isFetching} value={graph?.id??null}
+          <Select key={`${labId}:${chamberId}:${draft.kind}:${draft.topology}`} allowDeselect={false} searchable label="本次采用的接线图" disabled={busy||graphs.isFetching} value={graph?.id??null}
             data={chamberGraphs.map(g=>({value:g.id!,label:`${g.name} · 修订 ${g.revision}${g.is_active?'（已启用）':''}`}))}
             onChange={id=>{const g=chamberGraphs.find(item=>item.id===id);if(g)update({...blank(draft.kind),topology:g.id!,revision:g.revision,mode:g.operating_modes.find(m=>m.id!=='calibration')?.id??''},{manual:true})}}/>
           {current&&<Select label="使用接线的测试模式" disabled={busy} value={mode||null} data={choices.map(m=>({value:m.id,label:m.name}))}

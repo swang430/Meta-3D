@@ -4642,6 +4642,9 @@ async def switch_hal_mode_endpoint(request: HALModeSwitchRequest):
     if request.mode not in ("mock", "real"):
         raise HTTPException(400, f"Invalid mode: {request.mode}. Use 'mock' or 'real'.")
 
+    from app.config import settings
+    if settings.training_workspace:
+        raise HTTPException(409, "培训环境固定使用模拟仪表。请回到日常工作区操作实验室设备。")
     target_mode = DriverMode.MOCK if request.mode == "mock" else DriverMode.REAL
 
     try:

@@ -44,7 +44,7 @@ def _setup_ce_logging():
     无需修改任何前端代码。
     """
     # 日志目录: ../api-service/logs/ (相对于 channel-engine-service/)
-    log_dir = os.path.join(
+    log_dir = os.environ.get("LOG_DIR") or os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
         "api-service", "logs"
     )

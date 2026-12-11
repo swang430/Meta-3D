@@ -1,0 +1,978 @@
+{
+  "simulation_input": null,
+  "simulation_timeline": null,
+  "conducted_setup": null,
+  "ota_setup": {
+    "test_settings": {
+      "center_frequency_mhz": 3500.0,
+      "band": "n78",
+      "bandwidth_mhz": 20.0,
+      "expected_network": null,
+      "terminal_protocol": null,
+      "playback_seconds": null,
+      "traffic": {
+        "type": "ftp",
+        "direction": "DL",
+        "data_rate_mbps": 50.0,
+        "packet_size_bytes": null,
+        "inter_arrival_ms": null
+      },
+      "kpi_definitions": [
+        {
+          "kpi_type": "throughput",
+          "target_value": 45.0,
+          "unit": "Mbps",
+          "percentile": 50.0,
+          "threshold_min": 30.0,
+          "threshold_max": null
+        },
+        {
+          "kpi_type": "latency",
+          "target_value": 20.0,
+          "unit": "ms",
+          "percentile": 95.0,
+          "threshold_min": null,
+          "threshold_max": 50.0
+        },
+        {
+          "kpi_type": "handover_success_rate",
+          "target_value": 99.0,
+          "unit": "%",
+          "percentile": null,
+          "threshold_min": 95.0,
+          "threshold_max": null
+        }
+      ]
+    },
+    "scenario_id": "3gpp-uma-handover-001",
+    "lab_profile_id": "b8f0e272-ff9d-4711-a844-d8c8895e88c0",
+    "chamber_id": "d8cf22ff-74a4-456d-9808-2422e00a1979",
+    "asset_id": "fc5862a6-580f-4c44-a822-a1693ce601aa",
+    "direction": "downlink",
+    "channel_reference": {
+      "kind": "cdl",
+      "sha256": null
+    },
+    "calibration_id": "cae739cb464dca7f681aa8378d5affed60228a34c70ee12a0cd11f70720adb01",
+    "standard_station_id": "BS1",
+    "operating_frequency_mhz": 3500.0,
+    "playback": {
+      "full_duration_s": 0.099,
+      "duration_source": "标准 CDL 文件首末响应间隔",
+      "start_s": 0,
+      "duration_s": 0.099
+    },
+    "scenario_version": "1.0",
+    "scenario_sha256": "aedbc4b9773d18e51435b8a182b9a91f6256201eb79303f34b1912d8d0fb0bb6",
+    "scenario_snapshot": {
+      "id": "3gpp-uma-handover-001",
+      "name": "3GPP UMa Handover",
+      "category": "standard",
+      "source": "standard",
+      "tags": [
+        "3GPP",
+        "UMa",
+        "handover",
+        "5G NR",
+        "urban"
+      ],
+      "description": "Urban Macro cell scenario with single handover event. Vehicle drives from BS1 coverage to BS2 coverage at 60 km/h.",
+      "network": {
+        "type": "5G_NR",
+        "band": "n78",
+        "bandwidth_mhz": 100.0,
+        "duplex_mode": "TDD",
+        "scs_khz": 30.0
+      },
+      "base_stations": [
+        {
+          "bs_id": "BS1",
+          "name": "Base Station 1",
+          "position": {
+            "lat": 31.23039,
+            "lon": 121.473702,
+            "alt": 30.0
+          },
+          "tx_power_dbm": 46.0,
+          "antenna_height_m": 25.0,
+          "antenna_config": "4T4R",
+          "azimuth_deg": 0.0,
+          "tilt_deg": 10.0
+        },
+        {
+          "bs_id": "BS2",
+          "name": "Base Station 2",
+          "position": {
+            "lat": 31.23539,
+            "lon": 121.473702,
+            "alt": 30.0
+          },
+          "tx_power_dbm": 46.0,
+          "antenna_height_m": 25.0,
+          "antenna_config": "4T4R",
+          "azimuth_deg": 180.0,
+          "tilt_deg": 10.0
+        }
+      ],
+      "route": {
+        "type": "generated",
+        "waypoints": [
+          {
+            "time_s": 0.0,
+            "position": {
+              "lat": 31.22839,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 2.066896551724216,
+            "position": {
+              "lat": 31.228700344827587,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 4.133793103448432,
+            "position": {
+              "lat": 31.229010689655173,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 6.200689655172648,
+            "position": {
+              "lat": 31.22932103448276,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 8.267586206896864,
+            "position": {
+              "lat": 31.229631379310344,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 10.33448275862108,
+            "position": {
+              "lat": 31.229941724137934,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 12.401379310345297,
+            "position": {
+              "lat": 31.23025206896552,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 14.468275862069513,
+            "position": {
+              "lat": 31.230562413793105,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 16.535172413793727,
+            "position": {
+              "lat": 31.23087275862069,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 18.602068965517944,
+            "position": {
+              "lat": 31.231183103448277,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 20.66896551724216,
+            "position": {
+              "lat": 31.231493448275863,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 22.735862068966377,
+            "position": {
+              "lat": 31.23180379310345,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 24.802758620690593,
+            "position": {
+              "lat": 31.232114137931035,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 26.86965517241481,
+            "position": {
+              "lat": 31.23242448275862,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 28.936551724139026,
+            "position": {
+              "lat": 31.232734827586206,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 31.003448275863242,
+            "position": {
+              "lat": 31.233045172413796,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 33.070344827587455,
+            "position": {
+              "lat": 31.23335551724138,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 35.13724137931167,
+            "position": {
+              "lat": 31.233665862068968,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 37.20413793103589,
+            "position": {
+              "lat": 31.233976206896553,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 39.2710344827601,
+            "position": {
+              "lat": 31.23428655172414,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 41.33793103448432,
+            "position": {
+              "lat": 31.234596896551725,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 43.40482758620853,
+            "position": {
+              "lat": 31.23490724137931,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 45.47172413793275,
+            "position": {
+              "lat": 31.235217586206897,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 47.53862068965697,
+            "position": {
+              "lat": 31.235527931034483,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 49.605517241381186,
+            "position": {
+              "lat": 31.23583827586207,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 51.6724137931054,
+            "position": {
+              "lat": 31.236148620689658,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 53.73931034482962,
+            "position": {
+              "lat": 31.236458965517244,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 55.80620689655383,
+            "position": {
+              "lat": 31.23676931034483,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 57.87310344827805,
+            "position": {
+              "lat": 31.237079655172415,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 59.940000000002264,
+            "position": {
+              "lat": 31.23739,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 60.0,
+              "heading_deg": 0.0
+            }
+          }
+        ],
+        "duration_s": 59.940000000002264,
+        "total_distance_m": 999.0000000000379,
+        "description": null,
+        "trajectory_origin": null,
+        "rt_source_evidence": null
+      },
+      "environment": {
+        "type": "urban_street",
+        "channel_snapshots": [
+          {
+            "timestamp_s": 0.0,
+            "duration_s": 3600.0,
+            "channel_type": "3GPP",
+            "standard_model": "UMa",
+            "custom_matrix_config": null
+          }
+        ],
+        "weather": "clear",
+        "traffic_density": "medium",
+        "obstructions": null
+      },
+      "traffic": {
+        "type": "ftp",
+        "direction": "DL",
+        "data_rate_mbps": 50.0,
+        "packet_size_bytes": null,
+        "inter_arrival_ms": null
+      },
+      "events": [
+        {
+          "event_type": "handover",
+          "trigger_time_s": 27.0,
+          "description": "Handover at cell edge",
+          "origin": null,
+          "execution_scope": null,
+          "segment_id": null,
+          "participant_ids": [],
+          "source_cell_id": "BS1",
+          "target_cell_id": "BS2",
+          "handover_type": "intra-freq"
+        }
+      ],
+      "segments": [],
+      "participants": [],
+      "kpi_definitions": [
+        {
+          "kpi_type": "throughput",
+          "target_value": 45.0,
+          "unit": "Mbps",
+          "percentile": 50.0,
+          "threshold_min": 30.0,
+          "threshold_max": null
+        },
+        {
+          "kpi_type": "latency",
+          "target_value": 20.0,
+          "unit": "ms",
+          "percentile": 95.0,
+          "threshold_min": null,
+          "threshold_max": 50.0
+        },
+        {
+          "kpi_type": "handover_success_rate",
+          "target_value": 99.0,
+          "unit": "%",
+          "percentile": null,
+          "threshold_min": 95.0,
+          "threshold_max": null
+        }
+      ],
+      "step_configuration": null,
+      "author": "Meta-3D Team",
+      "version": "1.0"
+    },
+    "lab_name": "双频段模拟实验室",
+    "chamber": {
+      "id": "d8cf22ff-74a4-456d-9808-2422e00a1979",
+      "name": "八端口模拟暗室",
+      "quiet_zone_diameter_m": 2.0,
+      "freq_min_mhz": 1700.0,
+      "freq_max_mhz": 3800.0,
+      "num_probes": 8,
+      "num_polarizations": 1,
+      "probe_distribution": "ring",
+      "chamber_radius_m": 4.0
+    },
+    "asset": {
+      "id": "fc5862a6-580f-4c44-a822-a1693ce601aa",
+      "name": "两频段模拟参考",
+      "model": "UMa CDL-C NLOS",
+      "kind": "standard_cdl",
+      "mock_only": true,
+      "links": [
+        {
+          "file": "UMa_CDL-C_NLOS_In1_Out1.asc",
+          "sha256": "b3c73de46b5deb5666442b87a17f2850e3cedd68a6bd4d3c70c8e365982ce34d"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In1_Out2.asc",
+          "sha256": "51e358528b560e6ab2d77a2d81605360a0de1eb1bf4a2ad0ccc6e36dd53bef43"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In1_Out3.asc",
+          "sha256": "2436c755bc33427ea4727cc7aa9b8ee8bffa84b11b46dcb020a2deb3ae84ab65"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In1_Out4.asc",
+          "sha256": "94516b6d642d9ecdc2c1915e27885d1318e7d922832998a3e9afefe58ebc598e"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In1_Out5.asc",
+          "sha256": "ebba5159aaebb009eb4c0d6110976d8b180fa6d8e1cff4b2ec4748ff347c7035"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In1_Out6.asc",
+          "sha256": "af658f1befc5da760b1592e1600f53ffeda40b7e00cb3c992dae7f6e9175deea"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In1_Out7.asc",
+          "sha256": "404fc50911a4ce372094331b2adeee594e69e1e1ef6dc8f4185f4603156ca18b"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In1_Out8.asc",
+          "sha256": "921924fa348b0276b64ae19be646544e51f04b1faa8957b739234d4c8ecdc101"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In2_Out1.asc",
+          "sha256": "aaab8bbe9f2cb25e8e67840da66e2dac225c3c14680a7d94821e5657626df1bb"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In2_Out2.asc",
+          "sha256": "8f881c6c45da5b6e45a4d56c80463d7b1a21a0603fc9e49527b1013357557e67"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In2_Out3.asc",
+          "sha256": "9a2eaa4bd34e99b81d732fdc9fc30e84081de78b49c271c7424eec72f57f9d81"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In2_Out4.asc",
+          "sha256": "e63f82dbcee7e4cf5b8a0297e7b4ad68c62142e3a87c8147d4878c395d984144"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In2_Out5.asc",
+          "sha256": "bc05cad43fd234d9523b554fd993213bde0d67341cabcdcf1f56c2bca6eb3335"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In2_Out6.asc",
+          "sha256": "6949919aa67ade3bd67b119653b3888fbf5fc9692a303aee3fe7797db04e7715"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In2_Out7.asc",
+          "sha256": "3b65ee491a871681ab12ea5f6ef0e39cfe1f339dcf0800c3967edac09326d111"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In2_Out8.asc",
+          "sha256": "44db934eeb2e630ea446665e05378a244bb84d9607a35dc2541d33dc87d418e2"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In3_Out1.asc",
+          "sha256": "586870f1d456981f69ba3bc96aa5380ee4dc99753e53caa0e29defa82f524bd6"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In3_Out2.asc",
+          "sha256": "b876869507983182da1e397c3655c2ed262b276ac9b972102d976f3499720694"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In3_Out3.asc",
+          "sha256": "537e4e87477a0a24e449268a1f37bc3bfd64baf7a0c083f2699dee7c22252dcb"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In3_Out4.asc",
+          "sha256": "192e21ff5c2d203375d843a232d5eab25bea0c262135608a57fa695c70701c74"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In3_Out5.asc",
+          "sha256": "63bb1c5b9c0b5a2d9c7e6b62536c54e03338e89334b85852cf58c2a63951b9c7"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In3_Out6.asc",
+          "sha256": "e1e7b9e66d98ac26889081a10df14dcd369db9cfdaef1b206a8fc1967425b95f"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In3_Out7.asc",
+          "sha256": "5db8180ccedd4c888027484c80cd119bc78b9fa3bb8ebfed94e908cbf04fda32"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In3_Out8.asc",
+          "sha256": "2dc2a2ce016eceecd9a633a0e71380dbd2fb6bcbdfec82c5070b5ebf52220427"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In4_Out1.asc",
+          "sha256": "33b770dda603fa15ee63670eeb23a0cf7f461e29e5caa109413934b77791b257"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In4_Out2.asc",
+          "sha256": "ed94b310b49dac18040e97f8ef628c82e54d95759a098cb5c0df30bcbebede04"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In4_Out3.asc",
+          "sha256": "fbbd4af5052dcd8d272f6c19ed388d26175f192a7461385f4711a1b7f0ce2fff"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In4_Out4.asc",
+          "sha256": "403e2d524d9f042336bc3f4f880692e3914617640d927874aee00b5bbbb0c929"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In4_Out5.asc",
+          "sha256": "1d0b28fee664e38b4b3967b29b80a9dfcfe16d99b8c203c599081b3871bae27a"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In4_Out6.asc",
+          "sha256": "ce0156201d8bca4cfcc42b60b2cb7ae12df17081761b5ea387ae3beff8d70651"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In4_Out7.asc",
+          "sha256": "ddb7ffb8e2cecc90330a4d2243fcb67d0c31071ba6657ebafcf26e367de5bbdb"
+        },
+        {
+          "file": "UMa_CDL-C_NLOS_In4_Out8.asc",
+          "sha256": "6e95201d372670abaede4020d39a625d9ce59e25a34477cac451924779c7e92f"
+        }
+      ],
+      "sha256": "9f42172b9a8d14f3d5c5e6be52be28bee0caef3353eb4db47396dc41f92f1588",
+      "condition": "NLOS",
+      "station_id": "BS1",
+      "tx_count": 4,
+      "ue_velocity_mps": null,
+      "generation_id": "f92a3e25-50c1-46b2-919a-e5a762235285"
+    },
+    "binding": {
+      "execution_mode": "simulated",
+      "mock_only": true
+    },
+    "probe_mapping": [
+      {
+        "probe_id": "2c064ac6-ed1d-4fcf-9dfd-04d6774d125d",
+        "output_port": 1,
+        "polarization": "V",
+        "position": {
+          "azimuth": 0,
+          "elevation": 0,
+          "radius": 4
+        }
+      },
+      {
+        "probe_id": "e6469a23-0029-4bf6-91f3-d0112a81a5dc",
+        "output_port": 2,
+        "polarization": "V",
+        "position": {
+          "azimuth": 45,
+          "elevation": 0,
+          "radius": 4
+        }
+      },
+      {
+        "probe_id": "9e207bc4-12e7-48ad-9efc-a3f85f80978a",
+        "output_port": 3,
+        "polarization": "V",
+        "position": {
+          "azimuth": 90,
+          "elevation": 0,
+          "radius": 4
+        }
+      },
+      {
+        "probe_id": "988bca71-9255-4b4c-8da2-df8375058db1",
+        "output_port": 4,
+        "polarization": "V",
+        "position": {
+          "azimuth": 135,
+          "elevation": 0,
+          "radius": 4
+        }
+      },
+      {
+        "probe_id": "9126334a-dfaf-47a9-87d0-ef7a1259dea8",
+        "output_port": 5,
+        "polarization": "V",
+        "position": {
+          "azimuth": 180,
+          "elevation": 0,
+          "radius": 4
+        }
+      },
+      {
+        "probe_id": "21487338-371b-4097-b52c-b5178c2dce14",
+        "output_port": 6,
+        "polarization": "V",
+        "position": {
+          "azimuth": 225,
+          "elevation": 0,
+          "radius": 4
+        }
+      },
+      {
+        "probe_id": "b9220153-9ea4-47c1-8441-515c8e1445c4",
+        "output_port": 7,
+        "polarization": "V",
+        "position": {
+          "azimuth": 270,
+          "elevation": 0,
+          "radius": 4
+        }
+      },
+      {
+        "probe_id": "d56efe7d-df29-4a19-a92f-fe4c70447a36",
+        "output_port": 8,
+        "polarization": "V",
+        "position": {
+          "azimuth": 315,
+          "elevation": 0,
+          "radius": 4
+        }
+      }
+    ],
+    "calibration": {
+      "frequency_min_mhz": 3480.0,
+      "frequency_max_mhz": 3520.0,
+      "bandwidth_mhz": 20.0,
+      "quiet_zone_diameter_m": 2.0,
+      "valid_until": "2099-11-01T04:00:00Z",
+      "mock_only": true
+    },
+    "adaptation_checks": [
+      {
+        "key": "working_point",
+        "label": "工作点与通带覆盖",
+        "status": "passed",
+        "detail": "5G_NR n78 · 3500 MHz · 带宽 20 MHz"
+      },
+      {
+        "key": "ota_asset",
+        "label": "OTA 工程归属（拒传导与孪生代用）",
+        "status": "passed",
+        "detail": "两频段模拟参考（仅模拟）"
+      },
+      {
+        "key": "probe_mapping",
+        "label": "暗室探头极化与端口映射",
+        "status": "passed",
+        "detail": "已核对 8 路暗室探头映射"
+      },
+      {
+        "key": "calibration",
+        "label": "本实验室本暗室校准（不可跨实验室放行）",
+        "status": "passed",
+        "detail": "3480.0–3520.0 MHz · 仅模拟校准"
+      }
+    ],
+    "ready": true,
+    "reasons": []
+  },
+  "observations": [
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T02:11:05.287191Z",
+      "time_s": 0.020999999716877937,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 423.75077344254186,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T02:11:05.285237Z",
+      "time_s": 0.020999999716877937,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T02:11:05.281817Z",
+      "time_s": 0.020999999716877937,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    }
+  ],
+  "execution_id": "f1ebae69-2870-4b9c-a388-59b424835e57",
+  "scenario_name": "3GPP UMa Handover",
+  "mode": "ota",
+  "status": "completed",
+  "scenario": {
+    "id": "3gpp-uma-handover-001",
+    "name": "3GPP UMa Handover",
+    "category": "standard",
+    "description": "Urban Macro cell scenario with single handover event. Vehicle drives from BS1 coverage to BS2 coverage at 60 km/h.",
+    "tags": [
+      "3GPP",
+      "UMa",
+      "handover",
+      "5G NR",
+      "urban"
+    ]
+  },
+  "network": {
+    "type": "5G_NR",
+    "band": "n78",
+    "bandwidth_mhz": 20.0,
+    "duplex_mode": "TDD",
+    "scs_khz": 30
+  },
+  "environment": {
+    "type": "urban_street",
+    "channel_model": "UMa",
+    "weather": "clear",
+    "traffic_density": "medium"
+  },
+  "route": {
+    "duration_s": 59.940000000002264,
+    "distance_m": 999.0000000000379,
+    "waypoint_count": 30,
+    "avg_speed_kmh": 60.0
+  },
+  "base_stations": [
+    {
+      "bs_id": "BS1",
+      "name": "Base Station 1",
+      "tx_power_dbm": 46.0,
+      "antenna_config": "4T4R",
+      "antenna_height_m": 25.0
+    },
+    {
+      "bs_id": "BS2",
+      "name": "Base Station 2",
+      "tx_power_dbm": 46.0,
+      "antenna_config": "4T4R",
+      "antenna_height_m": 25.0
+    }
+  ],
+  "step_configs": [],
+  "start_time": "2026-12-11T02:11:05.255231Z",
+  "end_time": "2026-12-11T02:11:05.387212Z",
+  "duration_s": 0.131981,
+  "phases": [],
+  "kpi_summary": [],
+  "overall_result": "undetermined",
+  "pass_rate": null,
+  "events": [],
+  "time_series": [],
+  "trajectory": [],
+  "network_config_detail": null,
+  "base_station_config_detail": null,
+  "digital_twin_config": null,
+  "custom_config_highlights": [],
+  "generated_at": "2026-12-11T02:11:07.511802Z",
+  "notes": null,
+  "logs": [
+    {
+      "timestamp": "2026-12-11T02:11:04.325522Z",
+      "level": "INFO",
+      "message": "Execution created",
+      "source": "System"
+    },
+    {
+      "timestamp": "2026-12-11T02:11:04.520960Z",
+      "level": "INFO",
+      "message": "正在启动模拟传导播放。",
+      "source": "System"
+    },
+    {
+      "timestamp": "2026-12-11T02:11:05.260753Z",
+      "level": "INFO",
+      "message": "Execution started",
+      "source": "System"
+    },
+    {
+      "timestamp": "2026-12-11T02:11:05.270027Z",
+      "level": "INFO",
+      "message": "模拟驱动已确认播放。",
+      "source": "System"
+    },
+    {
+      "timestamp": "2026-12-11T02:11:05.392014Z",
+      "level": "INFO",
+      "message": "Execution completed",
+      "source": "System"
+    }
+  ]
+}

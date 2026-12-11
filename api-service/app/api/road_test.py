@@ -1859,6 +1859,19 @@ def project_capabilities(source: str, version: str, lab_id: Optional[UUID] = Non
                                           name=resolved_asset.get("name") or snapshot["scenario_snapshot"]["name"],
                                           asset_kind=("模拟播放清单" if resolved_mock else "设备工程登记") if resolved_asset else "待核对工程",
                                           ready=snapshot["ready"], reasons=snapshot["reasons"]))
+            if is_ota and scenario_id and lab.chamber_config_id and playback_mode == "simulated" and not any(
+                    r["scenario_id"] == scenario_id and r["asset_kind"] == "模拟播放清单" for r in registrations):
+                selection = ota.Selection(scenario_id=scenario_id, lab_profile_id=lab.id,
+                    chamber_id=lab.chamber_config_id, asset_id=record["project_id"],
+                    road_project={"source_sha256":source,"version":version},
+                    channel_reference={"kind":"ota_manifest","sha256":manifest_digest})
+                state = ota.resolve(db, selection)
+                if state.get("asset"):
+                    registrations.append(dict(selection=selection.model_dump(mode="json", exclude_none=True),
+                        scenario_id=scenario_id, name=record["name"], asset_kind="模拟播放清单",
+                        ready=state["ready"], reasons=state["reasons"]))
+                else:
+                    reasons.extend(state["reasons"])
             if not registrations and not reasons:
                 reasons.append("实验室尚未登记与此版本匹配的模拟播放清单或设备工程。"
                                if not is_ota else "实验室尚未登记与此版本匹配的空口模拟播放清单。")

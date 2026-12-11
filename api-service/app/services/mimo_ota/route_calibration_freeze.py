@@ -436,6 +436,14 @@ def freeze_execution_route_compensation(db,execution,test_case):
     frozen['execution_id']=str(execution.id)
     frozen['digest']=canonical_payload_digest(frozen)
     _validate(frozen,execution.id)
+    from app.config import settings
+    from app.services.mimo_ota.training_calibration import KEY, select_training_calibration
+    config = {k: v for k, v in config.items() if k != KEY}
+    from app.services.mimo_ota.path_loss_preflight import compensation_engine_mode
+    if settings.training_workspace and compensation_engine_mode(execution, configuration) == 'mimo_first_asc':
+        training = select_training_calibration(db, frozen)
+        if training:
+            config[KEY] = {**training, "digest": canonical_payload_digest(training)}
     execution.config={**config,FREEZE_KEY:frozen}
     db.flush()
     return copy.deepcopy(frozen)

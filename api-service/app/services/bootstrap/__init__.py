@@ -259,6 +259,10 @@ def run_bootstrap_on_startup(session_factory: Callable[[], Session]) -> bool:
                 DEMO_LAB_ENV_VAR,
             )
             seeders.append(demo_lab_seeder)
+            from app.config import settings
+            if settings.training_workspace:
+                from .training_wiring import training_wiring_seeder
+                seeders.append(training_wiring_seeder)
         report = run_all(db, seeders)
     finally:
         if lock_acquired:

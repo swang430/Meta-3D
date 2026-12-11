@@ -1,0 +1,83 @@
+{
+  "id": "687492a5-79e4-41f1-a432-e4c572717c93",
+  "lab_id": "a1bccf12-d065-4fa4-96a3-b8c4dc146e92",
+  "topology_id": "7fb7e773-b32a-4e9a-9cb6-c2cb5e6aa15d",
+  "topology_revision": 0,
+  "operating_mode": "mimo_ota",
+  "chain_id": "fixed-h",
+  "route_digest": "b055a5529a0bc25810fc8a4a4d32dc9a3d62ef97b0fae5e8337bb8a649163fd9",
+  "ce_port": "B1.2",
+  "probe_id": 0,
+  "polarization": "H",
+  "stage": "completed",
+  "measurement_provenance": "simulated",
+  "formal_adoption_eligible": false,
+  "frequencies_mhz": [
+    1842.0
+  ],
+  "wiring_guide": {
+    "reference_setup": "【参考测量接法】断开被测通路，将外部信号源（R&S SMW200A（模拟演练））经已知参考测试线直接连接至接收仪（R&S FSVA3000（模拟演练））输入口，核准与 F64 输出口 B1.2 对应的注入接头（F64 输出对应注入接头 J1）处的实际送入功率；不以信号源面板设定值代替连接器实测功率。",
+    "route_setup": "【被测通路接法】确认停发后，将外部信号源（R&S SMW200A（模拟演练））改接至注入接头（F64 输出对应注入接头 J1，对应通路 fixed-h 起点 B1.2），经功放、线缆与发射探头（探头 0 H 极化）辐射至暗室测试区，由位于「暗室静区中心 1.5m」的参考天线（ETS 3126-1800 参考偶极子）经接收线缆接入接收仪（R&S FSVA3000（模拟演练））。",
+    "outputs_to_stop_before_rewire": [
+      "外部信号源（R&S SMW200A（模拟演练））射频输出 RF OFF",
+      "确认 F64 输出口 B1.2 及其他未测支路处于停发状态（本方法不启动 F64 连续波）"
+    ],
+    "coverage_boundary": "本方法只覆盖注入接头（F64 输出对应注入接头 J1）之后的路径（功放、馈线、探头 0 H、空间传播至参考天线输出接头），不包含 F64 内部链路；参考天线之后的接收线缆损耗单独扣除，不重复计入。"
+  },
+  "cleanup_state": {
+    "output_stop_confirmed": true,
+    "control_released": true,
+    "safe_to_rewire": true,
+    "last_stop_error": null,
+    "stop_checked_at": "2026-12-11T02:14:58.997736Z"
+  },
+  "reference_readings": {
+    "1842": {
+      "frequency_mhz": 1842.0,
+      "requested_source_power_dbm": -15.0,
+      "measured_receiver_dbm": -15.343333,
+      "reference_cable_loss_db": 0.0,
+      "injected_power_dbm": -15.343333,
+      "raw_samples_dbm": [
+        -15.33,
+        -15.37,
+        -15.33
+      ],
+      "measured_at": "2026-12-11T02:14:58.526476Z",
+      "provenance": "simulated"
+    }
+  },
+  "route_readings": {
+    "1842": {
+      "frequency_mhz": 1842.0,
+      "injected_power_dbm": -15.343333,
+      "received_dbm": -41.9333,
+      "receive_cable_loss_db": 2.0,
+      "receive_cable_source": "接收线缆标定记录 RX-CAL-01",
+      "net_loss_db": 24.589967,
+      "sample_std_db": 0.034641,
+      "raw_samples_dbm": [
+        -41.9133,
+        -41.9733,
+        -41.9133
+      ],
+      "measured_at": "2026-12-11T02:14:58.997736Z",
+      "provenance": "simulated"
+    }
+  },
+  "missing_items": [],
+  "warnings": [
+    "当前为全模拟驱动演练，用于验证接法提示、停发门禁、逐频采集与异常清理流程；不授予正式校准或认证资格。",
+    "本方法不调用 F64 内置连续波，也不生成任何虚构的 F64 交互记录。"
+  ],
+  "error": null,
+  "external_source_label": "R&S SMW200A（模拟演练）",
+  "receiver_label": "R&S FSVA3000（模拟演练）",
+  "injection_connector": "F64 输出对应注入接头 J1",
+  "reference_antenna_description": "ETS 3126-1800 参考偶极子",
+  "reference_antenna_position": "暗室静区中心 1.5m",
+  "receive_cable_loss_db": 2.0,
+  "receive_cable_source": "接收线缆标定记录 RX-CAL-01",
+  "created_at": "2026-12-11T02:14:56.726255Z",
+  "updated_at": "2026-12-11T02:14:58.997736Z"
+}

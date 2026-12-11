@@ -1,0 +1,118 @@
+[
+  {
+    "task": "build-conducted",
+    "status": "通过",
+    "result": "00a73d75-3c88-4941-a857-b45c891c5426"
+  },
+  {
+    "task": "rt-conducted",
+    "status": "通过",
+    "result": "52e1586e-af23-4bb9-9a6c-16783c6425af"
+  },
+  {
+    "task": "report-calibration",
+    "status": "通过",
+    "result": {
+      "source": "simulated_topology",
+      "mock_only": true,
+      "formal_eligible": false,
+      "lab_id": "7aea2b69-19d7-4e43-a6ec-9c0691156fc8",
+      "topology_sha256": "24e415e12a63c4e5c700a249c45f4be5de7ea9344ab302c9d6bb83e5c35493ac",
+      "frequency_mhz": 2565.0,
+      "bandwidth_mhz": 100.0,
+      "ports": [
+        {
+          "tx": 1,
+          "rx": 1,
+          "input_port": 1,
+          "output_port": 1,
+          "tx_cable": "conn-bs-ce-1",
+          "rx_cable": "conn-ce-dut-1",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 1,
+          "rx": 2,
+          "input_port": 1,
+          "output_port": 2,
+          "tx_cable": "conn-bs-ce-1",
+          "rx_cable": "conn-ce-dut-2",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 2,
+          "rx": 1,
+          "input_port": 2,
+          "output_port": 1,
+          "tx_cable": "conn-bs-ce-2",
+          "rx_cable": "conn-ce-dut-1",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 2,
+          "rx": 2,
+          "input_port": 2,
+          "output_port": 2,
+          "tx_cable": "conn-bs-ce-2",
+          "rx_cable": "conn-ce-dut-2",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 3,
+          "rx": 1,
+          "input_port": 3,
+          "output_port": 1,
+          "tx_cable": "tx-3",
+          "rx_cable": "conn-ce-dut-1",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 3,
+          "rx": 2,
+          "input_port": 3,
+          "output_port": 2,
+          "tx_cable": "tx-3",
+          "rx_cable": "conn-ce-dut-2",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 4,
+          "rx": 1,
+          "input_port": 4,
+          "output_port": 1,
+          "tx_cable": "tx-4",
+          "rx_cable": "conn-ce-dut-1",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 4,
+          "rx": 2,
+          "input_port": 4,
+          "output_port": 2,
+          "tx_cable": "tx-4",
+          "rx_cable": "conn-ce-dut-2",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        }
+      ],
+      "sha256": "ac6c314f1b01537f7edd956e094ec2bd1909bcc006fecdd71497246b5ab676fa"
+    }
+  },
+  {
+    "task": "build-ota",
+    "status": "通过",
+    "result": "315ca3aa-fbd2-410f-9065-fe0eb6015eac"
+  },
+  {
+    "task": "rt-ota",
+    "status": "通过",
+    "result": "58e5dfe3-aece-42b0-a1ae-fc36b0c3bc02"
+  }
+]

@@ -81,6 +81,15 @@ def options(db: Session = Depends(get_db)):
                 **asset_profiles)
 
 
+def project_plan(db, lab, ref, bandwidth):
+    from app.services.road_test.propsim_build import BuildScope, read_plan
+
+    archive, prefix, plan = read_plan(db, BuildScope(**ref.model_dump(), lab_id=lab.id, bandwidth_mhz=bandwidth))
+    if plan["mode"] != "ota" or prefix != "dynamic/" or plan["configuration"]["id"] != str(lab.chamber_config_id):
+        raise ValueError("工程与本实验室绑定的暗室不符。")
+    return archive, plan
+
+
 def manifest_asset(registration, playback_files, playback_clock):
     directory = Path(registration['manifest_dir'])
     if not directory.is_absolute():
@@ -383,12 +392,14 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
         candidates = [r for r in candidates if r.get("kind") != "ota_manifest"]
     if standard and selection.road_project:
         add_reason("RT 场景测试必须使用对应版本的 OTA 工程；标准 CDL 请从普通场景选择。", asset_issues)
+    from_project = bool(manifest_selected and selection.road_project and not candidates and lab and chamber
+                        and lab.is_active and lab.chamber_config_id == chamber.id)
     if manifest_selected:
         try:
             candidates = selection.channel_reference.manifest_entries(candidates, "ota_manifest")
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
-        if not candidates and lab and selection.chamber_id:
+        if not candidates and lab and selection.chamber_id and not from_project:
             add_reason("所选模拟清单与该实验室的文件摘要或场景登记不匹配，请更换清单或核对登记。", asset_issues)
     try:
         if selection.device_configuration_key:
@@ -511,6 +522,41 @@ def resolve(db, selection, *, playback_files=None, generation_id=None, preview=F
             else:
                 ids["calibration_id"] = choice["id"]
                 calibration = choice["calibration"]
+    elif from_project:
+        try:
+            archive, plan = project_plan(db, lab, selection.road_project, network.bandwidth_mhz)
+            scene = json.loads((archive.parent / "scene.json").read_text())
+            if str(selection.asset_id) != scene["project_id"] or selection.channel_reference.sha256 != plan["manifest_sha256"]:
+                raise ValueError("所选工程编号或波形摘要已改变。")
+            mapping = plan["probe_mapping"]
+            links = [{k: row[k] for k in ("file", "sha256", "tx", "probe", "polarization")} for row in plan["routes"]]
+            asset = dict(id=scene["project_id"], name=scene["name"], sha256=plan["manifest_sha256"],
+                         links=links, mock_only=True, kind="ota_manifest", mock_ref="mock-ota:"+plan["manifest_sha256"])
+            if playback_files is not None:
+                playback_files["directory"] = archive / "dynamic"
+            matches = [asset]
+            errors = []
+            frequency = check_asset_frequency(frequency, plan["carrier_hz"]/1e6, errors)
+            for err in errors:
+                add_reason(err, wp_issues)
+            if frequency and cdl_chamber.positive(chamber.freq_min_mhz) and cdl_chamber.positive(chamber.freq_max_mhz):
+                gaps = cdl_chamber.band_gaps(chamber.freq_min_mhz, chamber.freq_max_mhz, frequency, network.bandwidth_mhz)
+                if gaps:
+                    add_reason("暗室工作频段未覆盖 " + "、".join(gaps), wp_issues)
+            else:
+                add_reason("暗室频段或本次中心频率尚未确认。", wp_issues)
+            choice, options, issue = cdl_chamber.choose_calibration(
+                registrations(lab), chamber, selection.direction, mapping, frequency, network.bandwidth_mhz, selection.calibration_id)
+            if preview:
+                ids["calibration_options"] = [{k:o[k] for k in ("id","name","reasons")} for o in options]
+                ids["wiring_sha256"] = cdl_chamber.mapping_key(mapping)
+            if issue:
+                add_reason(issue, cal_issues)
+            else:
+                ids["calibration_id"] = choice["id"]
+                calibration = choice["calibration"]
+        except (KeyError, ValueError, TypeError, OSError, BadZipFile) as exc:
+            add_reason(f"当前暗室的空口模拟工程无法核对：{exc}", asset_issues)
     elif len(matches) != 1:
         if candidates and not matches:
             add_reason('场景版本或内容已变化，请重新核对 OTA 登记。', asset_issues)
@@ -770,6 +816,7 @@ Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class ChamberCalibration(BaseModel):
+    road_project: RoadProjectReference | None = None
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     lab_profile_id: UUID
     chamber_id: UUID
@@ -789,11 +836,18 @@ def register_calibration(request: ChamberCalibration, db: Session=Depends(get_db
     chamber = db.get(ChamberConfiguration, request.chamber_id)
     if not lab or not chamber or lab.chamber_config_id != chamber.id:
         raise HTTPException(409, "请重新选择实验室及其绑定的暗室。")
-    mapping, errors = cdl_chamber.wiring(chamber, cdl_chamber.chamber_probes(db, chamber))
+    if request.road_project:
+        try:
+            _, plan = project_plan(db, lab, request.road_project, request.bandwidth_mhz)
+        except (KeyError, ValueError, TypeError, OSError, BadZipFile) as exc:
+            raise HTTPException(409, f"工程的探头接线无法核对：{exc}") from exc
+        mapping, errors = plan["probe_mapping"], []
+    else:
+        mapping, errors = cdl_chamber.wiring(chamber, cdl_chamber.chamber_probes(db, chamber))
     key = cdl_chamber.mapping_key(mapping)
     if errors or key != request.wiring_sha256:
         raise HTTPException(409, "暗室接线已变化，请重新核对。" + " ".join(errors))
-    cal = request.model_dump(mode="json", exclude={"name","lab_profile_id","chamber_id","wiring_sha256"})
+    cal = request.model_dump(mode="json", exclude={"name","lab_profile_id","chamber_id","wiring_sha256","road_project"})
     cal["mock_only"] = True
     problems = cdl_chamber.coverage(cal, None, None, None)
     if problems:

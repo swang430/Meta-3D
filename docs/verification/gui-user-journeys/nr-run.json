@@ -1,0 +1,355 @@
+{
+  "execution_id": "8811a78c-cbea-4e89-ac7b-7091c1e5acf5",
+  "status": "completed",
+  "source_test_case_id": "97d6a6c8-7cb3-4138-ada3-8e56c042dd15",
+  "asc_playback_evidence": null,
+  "phase_progress": [
+    {
+      "type": "MIMO_OTA_PRECHECK",
+      "status": "success"
+    },
+    {
+      "type": "MIMO_OTA_REFERENCE",
+      "status": "skipped"
+    },
+    {
+      "type": "MIMO_OTA_MEASURE",
+      "status": "success"
+    },
+    {
+      "type": "MIMO_OTA_ANALYSIS",
+      "status": "success"
+    },
+    {
+      "type": "MIMO_OTA_REPORT",
+      "status": "success"
+    }
+  ],
+  "failed_phase": null,
+  "error_message": null,
+  "started_at": "2026-12-11T02:09:56.512526",
+  "completed_at": "2026-12-11T02:10:49.617672",
+  "execution_evidence_outcome": {
+    "schema_version": 1,
+    "compatibility_classification": "diagnostic",
+    "completion_semantic": "diagnostic_completed",
+    "formal_eligible": false,
+    "compatibility_digest": "b8ff0f51f79bab2249889eadab80b9a6872ca5f9d1812523d4507d1c74f56c51",
+    "qualification_classification": "diagnostic",
+    "reasons": [
+      "base_station_execution_not_real",
+      "site_certification_not_active",
+      "execution_policy_diagnostic",
+      "channel_emulator_execution_not_real",
+      "simulated channelEmulator is excluded from formal KPI"
+    ],
+    "pipeline_status": "completed",
+    "channel_emulator_operation_evidence": {
+      "schema_version": 1,
+      "status": "diagnostic",
+      "reasons": [
+        "simulated channelEmulator is excluded from formal KPI"
+      ],
+      "sessions": [
+        {
+          "session_id": "d2342dcc6f494df080d8e8207be81a6c",
+          "operation_scope": "formal-case:8811a78c-cbea-4e89-ac7b-7091c1e5acf5",
+          "status": "diagnostic",
+          "receipt_count": 4,
+          "receipt_chain_digest": "220ac2a7bf8c48a72d199ad48ec017c72480448b4d522893f68cbe53d8563460",
+          "receipts": [
+            {
+              "sequence": 0,
+              "phase": "load",
+              "operation": "load_channel",
+              "terminal_state": "completed",
+              "operation_succeeded": true,
+              "simulated": true,
+              "status": "diagnostic",
+              "fields": [
+                {
+                  "field": "load_mode",
+                  "status": "unknown",
+                  "provenance": "simulated",
+                  "exchange_ids": [],
+                  "source_reference": null
+                },
+                {
+                  "field": "model_name",
+                  "status": "unknown",
+                  "provenance": "simulated",
+                  "exchange_ids": [],
+                  "source_reference": null
+                },
+                {
+                  "field": "scenario",
+                  "status": "unknown",
+                  "provenance": "simulated",
+                  "exchange_ids": [],
+                  "source_reference": null
+                },
+                {
+                  "field": "waveform_dir",
+                  "status": "unknown",
+                  "provenance": "simulated",
+                  "exchange_ids": [],
+                  "source_reference": null
+                }
+              ],
+              "exchange_ids": [],
+              "error_queue_exchange_ids": []
+            },
+            {
+              "sequence": 1,
+              "phase": "start",
+              "operation": "start_emulation",
+              "terminal_state": "completed",
+              "operation_succeeded": true,
+              "simulated": true,
+              "status": "diagnostic",
+              "fields": [
+                {
+                  "field": "state",
+                  "status": "unknown",
+                  "provenance": "simulated",
+                  "exchange_ids": [],
+                  "source_reference": null
+                }
+              ],
+              "exchange_ids": [
+                "effb4d54fdfb41e08270318463cc98e4",
+                "d433d68d2b5946d68ed0de31dc74b884"
+              ],
+              "error_queue_exchange_ids": []
+            },
+            {
+              "sequence": 2,
+              "phase": "stop",
+              "operation": "stop_emulation",
+              "terminal_state": "completed",
+              "operation_succeeded": true,
+              "simulated": true,
+              "status": "diagnostic",
+              "fields": [
+                {
+                  "field": "state",
+                  "status": "unknown",
+                  "provenance": "simulated",
+                  "exchange_ids": [],
+                  "source_reference": null
+                }
+              ],
+              "exchange_ids": [],
+              "error_queue_exchange_ids": []
+            },
+            {
+              "sequence": 3,
+              "phase": "release",
+              "operation": "transport_release",
+              "terminal_state": "completed",
+              "operation_succeeded": true,
+              "simulated": true,
+              "status": "diagnostic",
+              "fields": [
+                {
+                  "field": "control_mode",
+                  "status": "not_applicable",
+                  "provenance": "simulated",
+                  "exchange_ids": [],
+                  "source_reference": null
+                }
+              ],
+              "exchange_ids": [],
+              "error_queue_exchange_ids": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "scpi_evidence": {
+    "schema_version": 1,
+    "execution_id": "8811a78c-cbea-4e89-ac7b-7091c1e5acf5",
+    "environments": {
+      "baseStation_86cda0e5": {
+        "instrument_id": "baseStation_86cda0e5",
+        "instrument": "uxm",
+        "adapter_id": "uxm",
+        "options": [],
+        "model": "simulated:MockBaseStation",
+        "firmware_version": null,
+        "test_application": null,
+        "application_version": null,
+        "hardware_firmware_version": null,
+        "serial_number": null,
+        "captured_from_live_connection": false
+      }
+    },
+    "required": [
+      {
+        "requirement_id": "base_station.pcell.config_applied",
+        "evidence_key": "base_station.config_apply",
+        "requested": 636666,
+        "required_evidence_level": "E3"
+      },
+      {
+        "requirement_id": "f64.model_loaded",
+        "evidence_key": "f64.model_load",
+        "requested": null,
+        "required_evidence_level": "E3"
+      },
+      {
+        "requirement_id": "f64.output_state",
+        "evidence_key": "f64.simulation_state",
+        "requested": "RUNNING",
+        "required_evidence_level": "E3"
+      },
+      {
+        "requirement_id": "positioner.azimuth.000",
+        "evidence_key": "positioner.angle",
+        "requested": {
+          "angle_deg": 0.0
+        },
+        "required_evidence_level": "E3"
+      },
+      {
+        "requirement_id": "base_station.throughput.azimuth.000",
+        "evidence_key": "base_station.dl_throughput",
+        "requested": {
+          "azimuth_deg": 0.0,
+          "window_s": 5.0
+        },
+        "required_evidence_level": "E4"
+      },
+      {
+        "requirement_id": "positioner.azimuth.001",
+        "evidence_key": "positioner.angle",
+        "requested": {
+          "angle_deg": 90.0
+        },
+        "required_evidence_level": "E3"
+      },
+      {
+        "requirement_id": "base_station.throughput.azimuth.001",
+        "evidence_key": "base_station.dl_throughput",
+        "requested": {
+          "azimuth_deg": 90.0,
+          "window_s": 5.0
+        },
+        "required_evidence_level": "E4"
+      },
+      {
+        "requirement_id": "positioner.azimuth.002",
+        "evidence_key": "positioner.angle",
+        "requested": {
+          "angle_deg": 180.0
+        },
+        "required_evidence_level": "E3"
+      },
+      {
+        "requirement_id": "base_station.throughput.azimuth.002",
+        "evidence_key": "base_station.dl_throughput",
+        "requested": {
+          "azimuth_deg": 180.0,
+          "window_s": 5.0
+        },
+        "required_evidence_level": "E4"
+      },
+      {
+        "requirement_id": "positioner.azimuth.003",
+        "evidence_key": "positioner.angle",
+        "requested": {
+          "angle_deg": 270.0
+        },
+        "required_evidence_level": "E3"
+      },
+      {
+        "requirement_id": "base_station.throughput.azimuth.003",
+        "evidence_key": "base_station.dl_throughput",
+        "requested": {
+          "azimuth_deg": 270.0,
+          "window_s": 5.0
+        },
+        "required_evidence_level": "E4"
+      }
+    ],
+    "items": [
+      {
+        "requirement_id": "base_station.throughput.azimuth.000",
+        "instrument": "uxm",
+        "evidence_key": "base_station.dl_throughput",
+        "requested": {
+          "azimuth_deg": 0.0,
+          "window_s": 5.0
+        },
+        "command_sent": null,
+        "readback": null,
+        "exchange_ids": [],
+        "evidence_level": "E1",
+        "source_reference": null,
+        "verdict": "unknown",
+        "reason": "invalid_evidence_provenance:exchange_ids_empty,source_reference_missing,live_environment_missing_or_mismatched"
+      },
+      {
+        "requirement_id": "base_station.throughput.azimuth.001",
+        "instrument": "uxm",
+        "evidence_key": "base_station.dl_throughput",
+        "requested": {
+          "azimuth_deg": 90.0,
+          "window_s": 5.0
+        },
+        "command_sent": null,
+        "readback": null,
+        "exchange_ids": [],
+        "evidence_level": "E1",
+        "source_reference": null,
+        "verdict": "unknown",
+        "reason": "invalid_evidence_provenance:exchange_ids_empty,source_reference_missing,live_environment_missing_or_mismatched"
+      },
+      {
+        "requirement_id": "base_station.throughput.azimuth.002",
+        "instrument": "uxm",
+        "evidence_key": "base_station.dl_throughput",
+        "requested": {
+          "azimuth_deg": 180.0,
+          "window_s": 5.0
+        },
+        "command_sent": null,
+        "readback": null,
+        "exchange_ids": [],
+        "evidence_level": "E1",
+        "source_reference": null,
+        "verdict": "unknown",
+        "reason": "invalid_evidence_provenance:exchange_ids_empty,source_reference_missing,live_environment_missing_or_mismatched"
+      },
+      {
+        "requirement_id": "base_station.throughput.azimuth.003",
+        "instrument": "uxm",
+        "evidence_key": "base_station.dl_throughput",
+        "requested": {
+          "azimuth_deg": 270.0,
+          "window_s": 5.0
+        },
+        "command_sent": null,
+        "readback": null,
+        "exchange_ids": [],
+        "evidence_level": "E1",
+        "source_reference": null,
+        "verdict": "unknown",
+        "reason": "invalid_evidence_provenance:exchange_ids_empty,source_reference_missing,live_environment_missing_or_mismatched"
+      }
+    ],
+    "missing_requirements": [
+      "base_station.pcell.config_applied",
+      "f64.model_loaded",
+      "f64.output_state",
+      "positioner.azimuth.000",
+      "positioner.azimuth.001",
+      "positioner.azimuth.002",
+      "positioner.azimuth.003"
+    ],
+    "formal_verdict": "unknown",
+    "formal_acceptance": false,
+    "reason": "execution_classified_diagnostic"
+  }
+}

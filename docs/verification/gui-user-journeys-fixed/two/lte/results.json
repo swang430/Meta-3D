@@ -1,0 +1,23 @@
+[
+  {
+    "task": "case-lte",
+    "status": "通过",
+    "result": "46ae2894-5d80-4247-8c67-9fb788e9254a"
+  },
+  {
+    "task": "execute-lte",
+    "status": "通过",
+    "result": "1c5b18dc-d952-4c75-a221-4f33059f6b2d"
+  },
+  {
+    "task": "execute-lte-notice",
+    "status": "通过",
+    "execution_id": "1c5b18dc-d952-4c75-a221-4f33059f6b2d",
+    "messages": [
+      "完成 4 个阶段，跳过 1 个阶段。本次未取得正式判定（执行 1c5b18dc…）"
+    ],
+    "non_success_phases": [
+      "MIMO_OTA_REFERENCE"
+    ]
+  }
+]

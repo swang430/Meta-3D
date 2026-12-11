@@ -20,10 +20,11 @@ GUI = ROOT / "gui"
 API = ROOT / "api-service"
 
 
-def local_service(stack, directory, name, env, command, cwd, health):
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+def local_service(stack, directory, name, env, command, cwd, health, *, port=None):
+    if port is None:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     log = directory / (name + ".log")
     output = stack.enter_context(log.open("wb"))

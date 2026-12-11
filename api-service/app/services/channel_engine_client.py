@@ -61,7 +61,7 @@ _AUTO_SELECT_PATH_LOSS = object()
 _AUTO_SELECT_CALIBRATION_ENTRIES = object()
 
 # 硬件产物存储根目录
-HARDWARE_ARTIFACTS_DIR = os.path.join(
+HARDWARE_ARTIFACTS_DIR = os.environ.get("META3D_HARDWARE_ARTIFACTS_DIR") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "data", "hardware_artifacts"
 )

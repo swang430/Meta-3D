@@ -63,6 +63,21 @@ class Settings(BaseSettings):
     # For SQLite (development fallback)
     # database_url: str = "sqlite:///./meta3d_ota.db"
 
+    training_workspace: bool = False
+
+    @model_validator(mode="after")
+    def _check_training_database(self):
+        from sqlalchemy.engine import make_url
+        url = make_url(self.database_url)
+        if self.training_workspace:
+            if (not self.use_mock_instruments or url.get_backend_name() != "postgresql"
+                    or url.database != "meta3d_mock" or url.username != "meta3d_trainer"
+                    or url.host not in {"localhost", "127.0.0.1"} or url.query):
+                raise ValueError("培训环境需要本机独立模拟库 meta3d_mock、培训账号和模拟仪表。")
+        elif url.database == "meta3d_mock" or "meta3d_mock" in url.normalized_query.get("dbname", ()):
+            raise ValueError("模拟培训库只能从培训入口启动。")
+        return self
+
     # API
     api_v1_prefix: str = "/api/v1"
 

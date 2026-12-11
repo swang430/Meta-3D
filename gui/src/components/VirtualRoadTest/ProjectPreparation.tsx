@@ -57,7 +57,7 @@ export function ProjectPreparation({scene, initiallyExpanded=false, scenarioId, 
     queryFn:async () => (await client.get<{labs:{id:string;name:string}[]}>('/road-test/'+backend+'/options')).data})
   const check = useQuery({queryKey:['project-conditions',scene.source_sha256,scene.version,lab,scenarioId,playbackMode],enabled:expanded,
     queryFn:async () => (await client.get<Conditions>('/road-test/project-capabilities/'+scene.source_sha256+'/'+scene.version,
-      {params:{lab_id:lab || undefined, scenario_id:scenarioId || undefined, playback_mode:matchProject ? playbackMode : undefined}})).data})
+      {params:{lab_id:lab || undefined, scenario_id:scenarioId || undefined, playback_mode:matchProject ? playbackMode : scene.mode === 'ota' ? 'simulated' : undefined}})).data})
   const registrations = check.data?.registrations.filter(r=>!scenarioId || r.scenario_id===scenarioId)
   const error = check.error || options.error
   return <Stack gap="xs">

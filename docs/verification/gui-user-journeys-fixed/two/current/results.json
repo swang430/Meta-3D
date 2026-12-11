@@ -1,0 +1,179 @@
+[
+  {
+    "task": "draft-create",
+    "status": "通过",
+    "result": "显式路径甲 · 换件草稿 fixed-v"
+  },
+  {
+    "task": "draft-resume",
+    "status": "通过",
+    "result": "显式路径甲 · 换件草稿 fixed-v"
+  },
+  {
+    "task": "case-nr",
+    "status": "通过",
+    "result": "c0762c8d-ad05-4d50-a413-60a0084eede0"
+  },
+  {
+    "task": "execute-nr",
+    "status": "通过",
+    "result": "aa64f295-1302-4277-a7e5-b10d2a9f8973"
+  },
+  {
+    "task": "execute-nr-notice",
+    "status": "通过",
+    "execution_id": "aa64f295-1302-4277-a7e5-b10d2a9f8973",
+    "messages": [
+      "完成 4 个阶段，跳过 1 个阶段。本次未取得正式判定（执行 aa64f295…）"
+    ],
+    "non_success_phases": [
+      "MIMO_OTA_REFERENCE"
+    ]
+  },
+  {
+    "task": "case-lte",
+    "status": "通过",
+    "result": "727ff502-2c3b-43df-8b39-70d42d1706c9"
+  },
+  {
+    "task": "wrong-adapter",
+    "status": "通过",
+    "result": "基站 adapter profile 无法冻结: TestCase execution requirements are incompatible with the resolved baseStation adapter: requested RAT 'lte' is not implemented by adapter 'uxm' (manifest rats: nr5g); adapter 'uxm' does not declare the frozen MAC profile kind/version/RAT/source"
+  },
+  {
+    "task": "cal-low",
+    "status": "通过",
+    "result": "f62ab9b5-df6d-4886-84dc-2a5b46eb6fe3"
+  },
+  {
+    "task": "cal-high",
+    "status": "通过",
+    "result": "9f60aa60-a858-4601-952a-167240a6a508"
+  },
+  {
+    "task": "source-selection",
+    "status": "通过",
+    "result": "三次查询均指出两条链路没有可用的正式校准"
+  },
+  {
+    "task": "replacement",
+    "status": "通过",
+    "result": "fixed-v 更换后需复校，另一条通路独立显示"
+  },
+  {
+    "task": "build-conducted",
+    "status": "通过",
+    "result": "9a0f00a2-79a6-4010-99f2-4e482d9c59e6"
+  },
+  {
+    "task": "rt-conducted",
+    "status": "通过",
+    "result": "6ab6c916-e521-4f08-a1fe-f557de9ab20d"
+  },
+  {
+    "task": "report-calibration",
+    "status": "通过",
+    "result": {
+      "source": "simulated_topology",
+      "mock_only": true,
+      "formal_eligible": false,
+      "lab_id": "7aea2b69-19d7-4e43-a6ec-9c0691156fc8",
+      "topology_sha256": "24e415e12a63c4e5c700a249c45f4be5de7ea9344ab302c9d6bb83e5c35493ac",
+      "frequency_mhz": 2565.0,
+      "bandwidth_mhz": 100.0,
+      "ports": [
+        {
+          "tx": 1,
+          "rx": 1,
+          "input_port": 1,
+          "output_port": 1,
+          "tx_cable": "conn-bs-ce-1",
+          "rx_cable": "conn-ce-dut-1",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 1,
+          "rx": 2,
+          "input_port": 1,
+          "output_port": 2,
+          "tx_cable": "conn-bs-ce-1",
+          "rx_cable": "conn-ce-dut-2",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 2,
+          "rx": 1,
+          "input_port": 2,
+          "output_port": 1,
+          "tx_cable": "conn-bs-ce-2",
+          "rx_cable": "conn-ce-dut-1",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 2,
+          "rx": 2,
+          "input_port": 2,
+          "output_port": 2,
+          "tx_cable": "conn-bs-ce-2",
+          "rx_cable": "conn-ce-dut-2",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 3,
+          "rx": 1,
+          "input_port": 3,
+          "output_port": 1,
+          "tx_cable": "tx-3",
+          "rx_cable": "conn-ce-dut-1",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 3,
+          "rx": 2,
+          "input_port": 3,
+          "output_port": 2,
+          "tx_cable": "tx-3",
+          "rx_cable": "conn-ce-dut-2",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 4,
+          "rx": 1,
+          "input_port": 4,
+          "output_port": 1,
+          "tx_cable": "tx-4",
+          "rx_cable": "conn-ce-dut-1",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        },
+        {
+          "tx": 4,
+          "rx": 2,
+          "input_port": 4,
+          "output_port": 2,
+          "tx_cable": "tx-4",
+          "rx_cable": "conn-ce-dut-2",
+          "tx_loss_db": 0.5,
+          "rx_loss_db": 0.3
+        }
+      ],
+      "sha256": "ac6c314f1b01537f7edd956e094ec2bd1909bcc006fecdd71497246b5ab676fa"
+    }
+  },
+  {
+    "task": "build-ota",
+    "status": "通过",
+    "result": "5aad7cc4-4795-4407-a62e-2353a1bb7a9c"
+  },
+  {
+    "task": "rt-ota",
+    "status": "通过",
+    "result": "12636f81-2eba-47e7-abe3-811f9b46ca20"
+  }
+]

@@ -199,6 +199,23 @@ def _mapping(rows, topology):
     return [p.model_dump() for p in paths], None
 
 
+def simulated_port_reference(topology, mapping, frequency, bandwidth, lab_id):
+    """冻结模拟拓扑内两段电缆的设定；不进入现场校准库或设备补偿。"""
+    connections = {(c.source_device_id, c.source_port, c.target_device_id, c.target_port): c
+                   for c in topology.connections}
+    rows = []
+    for path in mapping:
+        emu = topology.channel_emulator.device_id
+        tx = connections[topology.base_station.device_id, path["tx"], emu, path["input_port"]]
+        rx = connections[emu, path["output_port"], topology.dut.device_id, path["rx"]]
+        rows.append({**path, "tx_cable": tx.connection_id, "rx_cable": rx.connection_id,
+                     "tx_loss_db": tx.loss_db, "rx_loss_db": rx.loss_db})
+    reference = dict(source="simulated_topology", mock_only=True, formal_eligible=False,
+                     lab_id=str(lab_id), topology_sha256=_wiring_digest(topology),
+                     frequency_mhz=frequency, bandwidth_mhz=bandwidth, ports=rows)
+    return {**reference, "sha256":scenario_digest(reference)}
+
+
 def _wiring_digest(topology):
     return scenario_digest(topology.model_dump(mode="json", include={"base_station","channel_emulator","dut","connections"}))
 
@@ -1183,6 +1200,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
         ids["dut_profile_snapshot"] = dut_snap
     if sim_snap is not None:
         ids["sim_profile_snapshot"] = sim_snap
+    if mock_registration and summary and summary.get("mock_only") and topology and mapping and frequency is not None:
+        ids["calibration"] = simulated_port_reference(topology, mapping, frequency, network.bandwidth_mhz, lab.id)
     if frequency is not None:
         ids["operating_frequency_mhz"] = frequency
     if playback:
@@ -1228,6 +1247,7 @@ class ConductedBinding(BaseModel):
 
 
 class ConductedPreparation(Selection):
+    calibration: dict | None = None
     diagnostic_mac_profile: dict | None = None
     network_test_case: CmwTestCaseTemplate | None = None
     network_test_case_changes: dict | None = None

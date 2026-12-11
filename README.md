@@ -96,6 +96,10 @@ export USE_MOCK_INSTRUMENTS=true
   .venv/bin/python -m scripts.bootstrap)
 ```
 
+### 本机模拟培训
+
+macOS 上调试或培训可运行 `npm run dev:training`，打开独立工作区。模拟校准和测试记录保存在本机 PostgreSQL 的 `meta3d_mock` 库，关闭服务后仍可继续。[启动、切换和重开校准记录](docs/guides/mock-training-workspace.md)
+
 ### 启动开发服务
 
 在已导出上述变量的同一终端、仓库根目录执行：
