@@ -270,6 +270,13 @@ def report_calibration(page, run):
     return ref
 
 
+def guide_shot(page, run, mode, step, control):
+    """保存操作员点下一步之前的浏览器画面。"""
+    expect(control).to_be_visible()
+    control.evaluate("(element) => element.scrollIntoView({block: 'center', behavior: 'instant'})")
+    page.screenshot(path=run.out / f"guide-{mode}-{step}.png", animations="disabled")
+
+
 def build_project(page, run, mode):
     tab(page, "信道工作台")
     page.locator("label").get_by_text("RT 动态", exact=True).click()
@@ -296,6 +303,7 @@ def build_project(page, run, mode):
             "这份数据没有已收录的射线分组，请选择分组方式",
             re.compile("按每帧共享"),
         )
+    guide_shot(page, run, mode, "01-build", button(panel, "生成信道工程"))
     with page.expect_response(
         lambda r: r.url.endswith("/build") and r.request.method == "POST",
         timeout=900000,
@@ -304,6 +312,7 @@ def build_project(page, run, mode):
     assert generated.value.ok, generated.value.text()[:1000]
     data = generated.value.json()
     expect(panel.get_by_role("link", name="下载工程")).to_be_visible()
+    guide_shot(page, run, mode, "02-download", panel.get_by_role("link", name="下载工程"))
     with page.expect_download(timeout=180000) as dl:
         panel.get_by_role("link", name="下载工程").click()
     package = Path(dl.value.path())
@@ -339,6 +348,7 @@ def project_test(page, run, mode):
     choose(page, page, "本次测试场景", re.compile("Highway High Speed"))
     name = "界面回归-" + mode
     page.get_by_label("场景版本名称").fill(name)
+    guide_shot(page, run, mode, "03-scene", button(page, "保存版本并准备测试"))
     with page.expect_response(
         lambda r: r.url.endswith("/scene") and r.request.method == "POST"
     ) as archived:
@@ -361,6 +371,7 @@ def project_test(page, run, mode):
         expect(configure.or_(reason)).to_be_visible()
         if reason.is_visible():
             raise AssertionError(reason.inner_text())
+    guide_shot(page, run, mode, "04-lab", configure)
     configure.click()
     dlg = page.get_by_role(
         "dialog",
@@ -369,6 +380,7 @@ def project_test(page, run, mode):
     dlg.get_by_label("调整本次网络、终端、业务和指标").check()
     dlg.get_by_label("本次频段").fill("n41")
     dlg.get_by_label("中心频率（MHz）", exact=True).fill("2565")
+    guide_shot(page, run, mode, "05-network", dlg.get_by_label("中心频率（MHz）", exact=True))
     if mode == "conducted":
         dlg.get_by_label("从起点开始模拟播放的秒数", exact=False).fill("1")
     else:
@@ -379,6 +391,7 @@ def project_test(page, run, mode):
                            ("最高频率（MHz）", 2650), ("支持带宽（MHz）", 100),
                            ("测试区直径（米）", 2), ("模拟校准有效至（本地时间）", "2099-11-01T12:00")):
             panel.get_by_label(label).fill(str(val))
+        guide_shot(page, run, mode, "06-cal", button(panel, "保存模拟校准"))
         button(panel, "保存模拟校准").click()
         expect(dlg.get_by_role("textbox", name="本次使用的暗室校准")).to_have_value(re.compile(name))
     run.capture(page, mode + "-prepare")
@@ -396,10 +409,12 @@ def project_test(page, run, mode):
     assert snapshot["ready"], snapshot["reasons"]
     assert snapshot["ready"] and snapshot["binding"]["execution_mode"] == "simulated"
     assert snapshot["road_project"]["version"] == scene["version"]
+    guide_shot(page, run, mode, "07-start", button(dlg, "启动传导测试" if mode == "conducted" else "启动辐射测试"))
     button(dlg, "启动传导测试" if mode == "conducted" else "启动辐射测试").click()
     expect(dlg.get_by_text(f"执行编号 {ident} · 服务端状态 执行完成")).to_be_visible(
         timeout=180000
     )
+    guide_shot(page, run, mode, "08-finish", button(dlg, "查看报告"))
     with page.expect_response(
         lambda r: r.url.endswith("/" + ident + "/report")
     ) as reported:
@@ -425,9 +440,11 @@ def project_test(page, run, mode):
     assert data["observations"] and all(
         x["provenance"] in ("simulated", "unverified") for x in data["observations"]
     )
+    guide_shot(page, run, mode, "09-report", page.get_by_role("dialog", name="测试报告", exact=True).get_by_text("测试报告", exact=True).first)
     run.capture(page, mode + "-report")
     page.keyboard.press("Escape")
     button(dlg, "归档报告").click()
+    guide_shot(page, run, mode, "10-archive", dlg.get_by_role("link", name="下载归档报告"))
     with page.expect_download() as dl:
         dlg.get_by_role("link", name="下载归档报告").click()
     pdf = run.out / (mode + "-archive.pdf")

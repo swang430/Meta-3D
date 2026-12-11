@@ -1,0 +1,17 @@
+{
+  "build": "ef14fa930af228810f0e975b4e1281e00cd64ee9",
+  "channel_engine": "27dfbf352a58b45c2b80095c538c88ec88a4ba29",
+  "browser": "157.0.8103.81",
+  "database": "一次性 SQLite",
+  "drivers": {
+    "channelEmulator": "MockChannelEmulator",
+    "baseStation": "MockBaseStation",
+    "signalAnalyzer": "MockSignalAnalyzer",
+    "positioner": "MockPositioner",
+    "vna": "MockVNA",
+    "rfSwitch": "MockRfSwitch",
+    "vectorSignalGenerator": "MockSignalGenerator"
+  },
+  "run": "pc06a2-entry-af6017892e54416aa6b0051a11965158",
+  "network": "仅本机回环"
+}
