@@ -1,0 +1,33 @@
+[
+  {
+    "task": "draft-resume",
+    "status": "通过",
+    "result": "显式路径甲 · 换件草稿 fixed-v"
+  },
+  {
+    "task": "copy-case",
+    "status": "通过",
+    "result": "80d78650-d741-44ee-9a87-3e56b8f5449d"
+  },
+  {
+    "task": "rerun",
+    "status": "通过",
+    "result": "cd7b6a5c-ef33-4aa4-abde-5f850b730537"
+  },
+  {
+    "task": "rerun-notice",
+    "status": "通过",
+    "execution_id": "cd7b6a5c-ef33-4aa4-abde-5f850b730537",
+    "messages": [
+      "完成 4 个阶段，跳过 1 个阶段。本次未取得正式判定（执行 cd7b6a5c…）"
+    ],
+    "non_success_phases": [
+      "MIMO_OTA_REFERENCE"
+    ]
+  },
+  {
+    "task": "old-report",
+    "status": "通过",
+    "result": "cf34006c-6462-43a5-8334-9a63e13c713b"
+  }
+]

@@ -262,7 +262,7 @@ def run_cohort(args, root, cohort, errors):
                 )
                 if not preserved:
                     errors.append(("upgraded", "retention"))
-            browser.close()
+            # 每个浏览器上下文均已关闭，由 Playwright 外层退出时统一回收浏览器和驱动。
     finally:
         shutil.rmtree(directory)
 

@@ -18,7 +18,7 @@ api-service/.venv/bin/python gui/test/user_journeys/run.py \
   --out "/tmp/meta3d-gui-evidence-001"
 ```
 
-如需复现某个问题，添加 `--suites current`、`--suites lte`、`--suites legacy`、`--suites cdl` 或只跑校准的 `--suites calibration`。首次启动时 Chrome 要加载前端，建议按默认顺序串行运行。证据目录存在时命令会退出，避免覆盖前一次结果。
+如需复现某个问题，添加 `--suites current`、`--suites lte`、`--suites legacy`、`--suites cdl`、只跑同源传导与空口的 `--suites projects` 或只跑校准的 `--suites calibration`。首次启动时 Chrome 要加载前端，建议按默认顺序串行运行。证据目录存在时命令会退出，避免覆盖前一次结果。
 
 ## 检查范围
 
@@ -31,6 +31,6 @@ api-service/.venv/bin/python gui/test/user_journeys/run.py \
 | legacy | 上一版生成草稿、用例、执行与 PDF，然后新版本接手同一库及浏览器来源 | 恢复非默认部件、复制并改为 10 MHz、重跑、重新下载原 PDF、比对旧行及 PDF 字节 |
 | cdl | 单独从界面创建 CDL-C，登记两段模拟校准范围并准备辐射测试 | 过期与跨频拒用、修改输出口 1 后原校准失效、模拟资格、报告；与 MPDB 空口工程独立计分 |
 
-API、Vite 和信道服务的子进程均限制只能向本机回环地址发起网络连接。夹具新建 SQLite 和工程文件目录，只增设模拟仪表、实验室、接线与探头，启动时逐个检查实际加载的驱动。测试不接管浏览器请求。记录中的接口响应来自界面操作；只读 SQLite 检查用于核对已完成执行的工作点、校准快照及旧数据完整性。
+API、Vite 和信道服务的子进程均限制只能向本机回环地址发起网络连接。夹具新建 SQLite 和工程文件目录，只增设模拟仪表、实验室、接线与探头，启动时逐个检查实际加载的驱动。上一版 `61172519` 的完成提示已知会误报，升级组会显式核对这条历史反例；所有新版本运行均要求完成数、跳过数、执行编号和正式判定资格同时正确。测试不接管浏览器请求。记录中的接口响应来自界面操作；只读 SQLite 检查用于核对已完成执行的工作点、校准快照及旧数据完整性。
 
-每组的 `results.json` 给出步骤结果，配套 PNG 和 TXT 是该步骤当时的屏幕及可见文字。保存报告时另留 PDF、执行编号和摘要。失败不终止同组其他可运行的步骤，存在失败时进程最终退出码为 1。现场验证范围见[回归记录](../../../docs/verification/gui-user-journeys/README.md)。
+每组的 `results.json` 给出步骤结果，配套 PNG 和 TXT 是该步骤当时的屏幕及可见文字。保存报告时另留 PDF、执行编号和摘要。失败不终止同组其他可运行的步骤，存在失败时进程最终退出码为 1。两轮结果、实际下载的 PDF 和真机待验范围见[回归记录](../../../docs/verification/gui-user-journeys-fixed/README.md)。

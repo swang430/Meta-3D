@@ -1,0 +1,38 @@
+[
+  {
+    "task": "draft-create",
+    "status": "通过",
+    "result": "显式路径甲 · 换件草稿 fixed-v"
+  },
+  {
+    "task": "case-lte",
+    "status": "通过",
+    "result": "d9dbbfd1-41f4-43d8-a27d-51a8e7b88622"
+  },
+  {
+    "task": "old-case-execute",
+    "status": "通过",
+    "result": "ee040f6d-6a56-47d8-bdf6-093651f0e72b"
+  },
+  {
+    "task": "old-case-execute-旧版误报复现",
+    "status": "通过",
+    "execution_id": "ee040f6d-6a56-47d8-bdf6-093651f0e72b",
+    "messages": [
+      "5 相位全部通过 (execution ee040f6d…)"
+    ],
+    "non_success_phases": [
+      "MIMO_OTA_REFERENCE"
+    ]
+  },
+  {
+    "task": "build-conducted",
+    "status": "通过",
+    "result": "187dfaa6-313e-40b5-9e6b-efd9af931290"
+  },
+  {
+    "task": "rt-conducted",
+    "status": "通过",
+    "result": "c8231942-0db5-4c7d-b5f3-cda37758b8ca"
+  }
+]

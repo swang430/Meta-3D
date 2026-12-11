@@ -1,0 +1,3638 @@
+{
+  "simulation_input": null,
+  "simulation_timeline": null,
+  "conducted_setup": null,
+  "ota_setup": {
+    "test_settings": {
+      "center_frequency_mhz": 2565.0,
+      "band": "n41",
+      "expected_network": null,
+      "terminal_protocol": null,
+      "playback_seconds": null,
+      "traffic": {
+        "type": "ftp",
+        "direction": "BOTH",
+        "data_rate_mbps": 80.0,
+        "packet_size_bytes": null,
+        "inter_arrival_ms": null
+      },
+      "kpi_definitions": [
+        {
+          "kpi_type": "throughput",
+          "target_value": 70.0,
+          "unit": "Mbps",
+          "percentile": 50.0,
+          "threshold_min": 50.0,
+          "threshold_max": null
+        },
+        {
+          "kpi_type": "handover_success_rate",
+          "target_value": 98.0,
+          "unit": "%",
+          "percentile": null,
+          "threshold_min": 95.0,
+          "threshold_max": null
+        },
+        {
+          "kpi_type": "latency",
+          "target_value": 30.0,
+          "unit": "ms",
+          "percentile": 95.0,
+          "threshold_min": null,
+          "threshold_max": 60.0
+        }
+      ]
+    },
+    "scenario_id": "highway-high-speed-001",
+    "lab_profile_id": "7aea2b69-19d7-4e43-a6ec-9c0691156fc8",
+    "chamber_id": "59c73fbe-7362-4004-9a80-f72dd8779c3e",
+    "asset_id": "951a1125-8a2a-4b95-ad5c-cf52b2fc3cbc",
+    "direction": "downlink",
+    "channel_reference": {
+      "kind": "ota_manifest",
+      "sha256": "f92f2cc128d99713ca7446a511e74c1b65813d47f4b0eeaaa64379933bc03f87"
+    },
+    "road_project": {
+      "source_sha256": "217585159349afe88ca9864be4a98158625996fefc2639af4403e9727682a2dd",
+      "version": "5ce68a90c3563ec6b4c9ad68b9d72e1fb52d8ac7a41487ed099dbb9e594041ec"
+    },
+    "calibration_id": "401524604d281b4436cd5d304742814d53d15b64446b876245a7754517676c44",
+    "operating_frequency_mhz": 2565.0,
+    "playback": {
+      "project_name": "界面回归-ota",
+      "package_sha256": "086ee8ada87813a3c81a4edbd0f52ae6b6789c006600d3f1dc863c511abe4070",
+      "source_duration_s": 36.182911948349,
+      "time_source": "operator_constant_speed",
+      "source_frames": 38,
+      "full_duration_s": 36.174418604651166,
+      "duration_source": "模拟文件首末响应间隔",
+      "start_s": 0,
+      "duration_s": 36.174418604651166
+    },
+    "scenario_version": "1.0",
+    "scenario_sha256": "6bf545bba59e6200eb0e135e09d71da72d5114e30094780118ecf938380a9e64",
+    "scenario_snapshot": {
+      "id": "highway-high-speed-001",
+      "name": "Highway High Speed",
+      "category": "environment",
+      "source": "standard",
+      "tags": [
+        "highway",
+        "high-speed",
+        "5G NR",
+        "rural"
+      ],
+      "description": "Highway scenario at 120 km/h with 3 handovers. Tests high Doppler and cell edge performance.",
+      "network": {
+        "type": "5G_NR",
+        "band": "n78",
+        "bandwidth_mhz": 100.0,
+        "duplex_mode": "TDD",
+        "scs_khz": 30.0
+      },
+      "base_stations": [
+        {
+          "bs_id": "BS1",
+          "name": "Highway Base Station 1",
+          "position": {
+            "lat": 31.23039,
+            "lon": 121.473702,
+            "alt": 35.0
+          },
+          "tx_power_dbm": 46.0,
+          "antenna_height_m": 35.0,
+          "antenna_config": "4T4R",
+          "azimuth_deg": 0.0,
+          "tilt_deg": 8.0
+        },
+        {
+          "bs_id": "BS2",
+          "name": "Highway Base Station 2",
+          "position": {
+            "lat": 31.23539,
+            "lon": 121.473702,
+            "alt": 35.0
+          },
+          "tx_power_dbm": 46.0,
+          "antenna_height_m": 35.0,
+          "antenna_config": "4T4R",
+          "azimuth_deg": 180.0,
+          "tilt_deg": 8.0
+        },
+        {
+          "bs_id": "BS3",
+          "name": "Highway Base Station 3",
+          "position": {
+            "lat": 31.24039,
+            "lon": 121.473702,
+            "alt": 35.0
+          },
+          "tx_power_dbm": 46.0,
+          "antenna_height_m": 35.0,
+          "antenna_config": "4T4R",
+          "azimuth_deg": 0.0,
+          "tilt_deg": 8.0
+        },
+        {
+          "bs_id": "BS4",
+          "name": "Highway Base Station 4",
+          "position": {
+            "lat": 31.24539,
+            "lon": 121.473702,
+            "alt": 35.0
+          },
+          "tx_power_dbm": 46.0,
+          "antenna_height_m": 35.0,
+          "antenna_config": "4T4R",
+          "azimuth_deg": 180.0,
+          "tilt_deg": 8.0
+        }
+      ],
+      "route": {
+        "type": "generated",
+        "waypoints": [
+          {
+            "time_s": 0.0,
+            "position": {
+              "lat": 31.22839,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 1.7076923076922714,
+            "position": {
+              "lat": 31.228902820512822,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 3.415384615384543,
+            "position": {
+              "lat": 31.229415641025643,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 5.123076923076814,
+            "position": {
+              "lat": 31.229928461538464,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 6.830769230769086,
+            "position": {
+              "lat": 31.230441282051284,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 8.538461538461357,
+            "position": {
+              "lat": 31.2309541025641,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 10.246153846153629,
+            "position": {
+              "lat": 31.231466923076923,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 11.9538461538459,
+            "position": {
+              "lat": 31.231979743589743,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 13.661538461538171,
+            "position": {
+              "lat": 31.232492564102564,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 15.369230769230445,
+            "position": {
+              "lat": 31.233005384615385,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 17.076923076922714,
+            "position": {
+              "lat": 31.233518205128206,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 18.784615384614987,
+            "position": {
+              "lat": 31.234031025641027,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 20.492307692307257,
+            "position": {
+              "lat": 31.234543846153848,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 22.199999999999527,
+            "position": {
+              "lat": 31.23505666666667,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 23.9076923076918,
+            "position": {
+              "lat": 31.23556948717949,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 25.615384615384073,
+            "position": {
+              "lat": 31.236082307692307,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 27.323076923076343,
+            "position": {
+              "lat": 31.236595128205128,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 29.030769230768616,
+            "position": {
+              "lat": 31.23710794871795,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 30.73846153846089,
+            "position": {
+              "lat": 31.23762076923077,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 32.44615384615316,
+            "position": {
+              "lat": 31.23813358974359,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 34.15384615384543,
+            "position": {
+              "lat": 31.23864641025641,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 35.8615384615377,
+            "position": {
+              "lat": 31.239159230769232,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 37.569230769229975,
+            "position": {
+              "lat": 31.239672051282053,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 39.276923076922245,
+            "position": {
+              "lat": 31.240184871794874,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 40.984615384614514,
+            "position": {
+              "lat": 31.240697692307695,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 42.69230769230679,
+            "position": {
+              "lat": 31.241210512820512,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 44.399999999999054,
+            "position": {
+              "lat": 31.241723333333333,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 46.10769230769133,
+            "position": {
+              "lat": 31.242236153846154,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 47.8153846153836,
+            "position": {
+              "lat": 31.242748974358975,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 49.52307692307588,
+            "position": {
+              "lat": 31.243261794871795,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 51.230769230768146,
+            "position": {
+              "lat": 31.243774615384616,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 52.93846153846041,
+            "position": {
+              "lat": 31.244287435897437,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 54.646153846152686,
+            "position": {
+              "lat": 31.244800256410258,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 56.353846153844955,
+            "position": {
+              "lat": 31.24531307692308,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 58.06153846153723,
+            "position": {
+              "lat": 31.2458258974359,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 59.7692307692295,
+            "position": {
+              "lat": 31.246338717948717,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 61.47692307692178,
+            "position": {
+              "lat": 31.246851538461538,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 63.18461538461404,
+            "position": {
+              "lat": 31.24736435897436,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 64.89230769230632,
+            "position": {
+              "lat": 31.24787717948718,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          },
+          {
+            "time_s": 66.59999999999859,
+            "position": {
+              "lat": 31.24839,
+              "lon": 121.473702,
+              "alt": 1.5
+            },
+            "velocity": {
+              "speed_kmh": 120.0,
+              "heading_deg": 0.0
+            }
+          }
+        ],
+        "duration_s": 66.59999999999859,
+        "total_distance_m": 2219.9999999999527,
+        "description": null,
+        "trajectory_origin": null,
+        "rt_source_evidence": null
+      },
+      "environment": {
+        "type": "highway",
+        "channel_snapshots": [
+          {
+            "timestamp_s": 0.0,
+            "duration_s": 3600.0,
+            "channel_type": "3GPP",
+            "standard_model": "RMa",
+            "custom_matrix_config": null
+          }
+        ],
+        "weather": "clear",
+        "traffic_density": "low",
+        "obstructions": null
+      },
+      "traffic": {
+        "type": "ftp",
+        "direction": "BOTH",
+        "data_rate_mbps": 80.0,
+        "packet_size_bytes": null,
+        "inter_arrival_ms": null
+      },
+      "events": [
+        {
+          "event_type": "handover",
+          "trigger_time_s": 20.0,
+          "description": "First handover",
+          "origin": null,
+          "execution_scope": null,
+          "segment_id": null,
+          "participant_ids": [],
+          "source_cell_id": "BS1",
+          "target_cell_id": "BS2",
+          "handover_type": "intra-freq"
+        },
+        {
+          "event_type": "handover",
+          "trigger_time_s": 40.0,
+          "description": "Second handover",
+          "origin": null,
+          "execution_scope": null,
+          "segment_id": null,
+          "participant_ids": [],
+          "source_cell_id": "BS2",
+          "target_cell_id": "BS3",
+          "handover_type": "intra-freq"
+        },
+        {
+          "event_type": "handover",
+          "trigger_time_s": 60.0,
+          "description": "Third handover",
+          "origin": null,
+          "execution_scope": null,
+          "segment_id": null,
+          "participant_ids": [],
+          "source_cell_id": "BS3",
+          "target_cell_id": "BS4",
+          "handover_type": "intra-freq"
+        }
+      ],
+      "segments": [],
+      "participants": [],
+      "kpi_definitions": [
+        {
+          "kpi_type": "throughput",
+          "target_value": 70.0,
+          "unit": "Mbps",
+          "percentile": 50.0,
+          "threshold_min": 50.0,
+          "threshold_max": null
+        },
+        {
+          "kpi_type": "handover_success_rate",
+          "target_value": 98.0,
+          "unit": "%",
+          "percentile": null,
+          "threshold_min": 95.0,
+          "threshold_max": null
+        },
+        {
+          "kpi_type": "latency",
+          "target_value": 30.0,
+          "unit": "ms",
+          "percentile": 95.0,
+          "threshold_min": null,
+          "threshold_max": 60.0
+        }
+      ],
+      "step_configuration": null,
+      "author": "Meta-3D Team",
+      "version": "1.0"
+    },
+    "lab_name": "隔离模拟实验室",
+    "chamber": {
+      "id": "59c73fbe-7362-4004-9a80-f72dd8779c3e",
+      "name": "CAICT-16-Probe-Dual",
+      "quiet_zone_diameter_m": 0.2,
+      "freq_min_mhz": 400.0,
+      "freq_max_mhz": 7125.0
+    },
+    "asset": {
+      "id": "951a1125-8a2a-4b95-ad5c-cf52b2fc3cbc",
+      "name": "界面回归-ota",
+      "sha256": "f92f2cc128d99713ca7446a511e74c1b65813d47f4b0eeaaa64379933bc03f87",
+      "links": [
+        {
+          "file": "TX0_PROBE00_theta.asc",
+          "sha256": "a9461fc4e542e37395e7f5fe158bb8d323dac4ef2cae0f1b67fc4c6b8ccadf82",
+          "tx": 0,
+          "probe": 0,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE00_phi.asc",
+          "sha256": "e85296372565909210df12daeacea096ee00e27e5b7a7296ddf9ca67ba69319c",
+          "tx": 0,
+          "probe": 0,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE01_theta.asc",
+          "sha256": "a7102b939e39baf60e96783eb8e5c4604fe667542c8a37398584a2677be2fa81",
+          "tx": 0,
+          "probe": 1,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE01_phi.asc",
+          "sha256": "43521538ec2842bbf9929bb96d477ce30e1273c0b4ff1c16bfc0c32194d1d8b1",
+          "tx": 0,
+          "probe": 1,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE02_theta.asc",
+          "sha256": "39f36e18d3a4f5578897f65a36ec6061456a5b57dadae54dba024fa4bfcf9dc2",
+          "tx": 0,
+          "probe": 2,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE02_phi.asc",
+          "sha256": "203dc23441c6b6c712617f9a41827db065796f454281b7fb15093ca32b19bada",
+          "tx": 0,
+          "probe": 2,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE03_theta.asc",
+          "sha256": "4b1f9d11e424656679c5c0f800a4ebc6c0bf65289da2d0a01e2f086a63cc39d3",
+          "tx": 0,
+          "probe": 3,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE03_phi.asc",
+          "sha256": "79e4496e864aee3539abacf041860d349e85abdb1066512217108438e33dccfe",
+          "tx": 0,
+          "probe": 3,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE04_theta.asc",
+          "sha256": "0748fec107fc57a76ce45512be14eb1aaed129e1aa8a527c392f302e87445527",
+          "tx": 0,
+          "probe": 4,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE04_phi.asc",
+          "sha256": "120254e0cf90e86d31f22de33c128663cc0a54d91c9092165c283e9ec4f515ae",
+          "tx": 0,
+          "probe": 4,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE05_theta.asc",
+          "sha256": "40012c2689b90326d1e81f727ada5da0edd086f601f27abb69df8397c2da83ac",
+          "tx": 0,
+          "probe": 5,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE05_phi.asc",
+          "sha256": "d7a94db2ba16d5f42a282d3f450a48088b88663173908305724868283f31d12e",
+          "tx": 0,
+          "probe": 5,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE06_theta.asc",
+          "sha256": "0f57e6391f5118e660ab01e273495163b59bcea341aae4d9ef71e594b754c917",
+          "tx": 0,
+          "probe": 6,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE06_phi.asc",
+          "sha256": "4053fc054d8959ad18fce4d326b2459f66affc6111c5b8d435f980dca57242dc",
+          "tx": 0,
+          "probe": 6,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE07_theta.asc",
+          "sha256": "948b7148e70cad308c729ba634dc0fe03f5fba6c65f9ec688afa2ab4f9bb2cfc",
+          "tx": 0,
+          "probe": 7,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE07_phi.asc",
+          "sha256": "b674ac110ca4441eb9253e71d14c5d4a2ae6b75eb0ec5cda6cb576bcd0343c5c",
+          "tx": 0,
+          "probe": 7,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE08_theta.asc",
+          "sha256": "db418fccd491d72160a167efd23520fec5365a296ac3f25e28b90d3d0bd7d317",
+          "tx": 0,
+          "probe": 8,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE08_phi.asc",
+          "sha256": "2dc5a6aba32fcf9c204790c4563a595e03cb3a6a63441ab5e349bb46ed089af1",
+          "tx": 0,
+          "probe": 8,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE09_theta.asc",
+          "sha256": "187ab3f5800d813c183364f00ec56b22bcf8422edd2f95a02ec13f5b2dc7620a",
+          "tx": 0,
+          "probe": 9,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE09_phi.asc",
+          "sha256": "05599f830c45a93a967570ca67e6330d59ce2d674d0cacd38e1329b0a4b29713",
+          "tx": 0,
+          "probe": 9,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE10_theta.asc",
+          "sha256": "a7f58e95a590a9d2a764e5c8a4ca5b75a4ea210147a1192d6d564051ac225ded",
+          "tx": 0,
+          "probe": 10,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE10_phi.asc",
+          "sha256": "e4fe15b07a056c942a172a707708c4f36343f6b6ef8c25ecd1318dbcf375d2ef",
+          "tx": 0,
+          "probe": 10,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE11_theta.asc",
+          "sha256": "3f3d6fb5b26f60e4e27017c9b1c6ffafceff6e2525bc642f967412851a6225d6",
+          "tx": 0,
+          "probe": 11,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE11_phi.asc",
+          "sha256": "26e7395346e4dbcac37bdfd2ec8a76ae960916e98815352f9812b9459ff7e888",
+          "tx": 0,
+          "probe": 11,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE12_theta.asc",
+          "sha256": "e0eff70d611f53c9383426cbe8c7de8e683efb7daa2c22c1acae9863c4351ccf",
+          "tx": 0,
+          "probe": 12,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE12_phi.asc",
+          "sha256": "94f738743568e103ec99e725d34f9f0cab3672b5fa122354e680d07b3cd6555f",
+          "tx": 0,
+          "probe": 12,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE13_theta.asc",
+          "sha256": "591c8420f2df325a8600142e89bbfbc99ed4c3b0b8625c6b7aca39283dfb73da",
+          "tx": 0,
+          "probe": 13,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE13_phi.asc",
+          "sha256": "7bec5a2b158eb7caa4e26b9740668f18cee33524b3e3ab3924c9cc32af128d05",
+          "tx": 0,
+          "probe": 13,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE14_theta.asc",
+          "sha256": "e1ae7ef525a20a095bbb1b2a1815a50e544eb0703da511f7db238992b642ab9a",
+          "tx": 0,
+          "probe": 14,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE14_phi.asc",
+          "sha256": "b240c703905a70f4e8e5cf677e356d14334f0f38ec365b04e78feab9967f947e",
+          "tx": 0,
+          "probe": 14,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX0_PROBE15_theta.asc",
+          "sha256": "d7be54a4adcc8876375939740e160eac17198670b627d8a2fb86d7d1ca1c96d6",
+          "tx": 0,
+          "probe": 15,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX0_PROBE15_phi.asc",
+          "sha256": "a337efc05e9fec19f0d3797491fb7163658b967e2ac5660cf8b4d944daeecba8",
+          "tx": 0,
+          "probe": 15,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE00_theta.asc",
+          "sha256": "9d77db12378ba89ab1f97a98a11b951170a48c5532a805f0946afb95e9be1eab",
+          "tx": 1,
+          "probe": 0,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE00_phi.asc",
+          "sha256": "2012ed427f68fb988a44a3470cdfd6f7b17961ca21066f6cae215cf87e9f6337",
+          "tx": 1,
+          "probe": 0,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE01_theta.asc",
+          "sha256": "c68ad690759f436056c9630050dd0e5b50892771c1e8b11a154cf733816d9ace",
+          "tx": 1,
+          "probe": 1,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE01_phi.asc",
+          "sha256": "2aa849fac10bcd2164b87e51bfba62e54122b1f62e582a279d8649ec5fc2b7de",
+          "tx": 1,
+          "probe": 1,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE02_theta.asc",
+          "sha256": "2126870344f1c252fc154a7a0cbb20de642a4400c39d414946e116d1c3281780",
+          "tx": 1,
+          "probe": 2,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE02_phi.asc",
+          "sha256": "d1faac217a83edf3daf9fb9f39195985a5aacc0d240116f41d12f82e7b7007bc",
+          "tx": 1,
+          "probe": 2,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE03_theta.asc",
+          "sha256": "e9c3ed1128b29cb62d4d8d2c14024faf79455086829e5556e33273ff50743efe",
+          "tx": 1,
+          "probe": 3,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE03_phi.asc",
+          "sha256": "93125df2b33a854c9dfe6cac65f29eae6f26ce1e9b52100fe5582c188a869084",
+          "tx": 1,
+          "probe": 3,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE04_theta.asc",
+          "sha256": "f3683a4ff09654598db08c61dda88c9f88a98cd176a3d07e950c54be5b5a3a91",
+          "tx": 1,
+          "probe": 4,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE04_phi.asc",
+          "sha256": "a7ec9754085ad280ad2b4ad4975547d05dc8fa4ce9f75df5d4091860d86fe312",
+          "tx": 1,
+          "probe": 4,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE05_theta.asc",
+          "sha256": "26b50a92ac3bd4fb5ba60969c5cabd375c2c8e0565e0d5463bf4dcb686fd7c53",
+          "tx": 1,
+          "probe": 5,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE05_phi.asc",
+          "sha256": "87bde054e080619b58de1d6bf5184a2d4d9fbf3706a5da932e84ed4926ab2313",
+          "tx": 1,
+          "probe": 5,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE06_theta.asc",
+          "sha256": "1ff844e1ca938bfe0240b47ad2da4ef20db8890b4847931b4ab79e71e4c121fe",
+          "tx": 1,
+          "probe": 6,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE06_phi.asc",
+          "sha256": "03515b1921505ced215ee9b16ae10da8bfe5956ecd3783513666c5d104984850",
+          "tx": 1,
+          "probe": 6,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE07_theta.asc",
+          "sha256": "ceb475a7bf5e96e9687279406e38f48651f269ce89314e450aea980ef00ea7ba",
+          "tx": 1,
+          "probe": 7,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE07_phi.asc",
+          "sha256": "e9e276d9b4685da2860050604c21ef4818f99764e2ab47ecedfb2775e5b312ce",
+          "tx": 1,
+          "probe": 7,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE08_theta.asc",
+          "sha256": "a82628a3a6fba02fbfe50f676d1f7733f63c97b0dd96fcc3966632dd7b811147",
+          "tx": 1,
+          "probe": 8,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE08_phi.asc",
+          "sha256": "01b2990948f9fe820e3732629933048e896d0ad5e0f71671fff1d380ea3a6594",
+          "tx": 1,
+          "probe": 8,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE09_theta.asc",
+          "sha256": "0c0626fc2557f2014fb988bfc4780d03a7208e24e8e1459964915bb9dc90d678",
+          "tx": 1,
+          "probe": 9,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE09_phi.asc",
+          "sha256": "126c5dede38eb86ba41b1ecd5cbc1ad2d268a0ed3570629b0a97dee35a24e7ec",
+          "tx": 1,
+          "probe": 9,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE10_theta.asc",
+          "sha256": "06366fbd335321306c0eb413728d5450970b7e6cbca8de9257aa3f30d9d280ac",
+          "tx": 1,
+          "probe": 10,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE10_phi.asc",
+          "sha256": "1ba55418f07362b56a375109f3fd28eb32a52e157af77a4799cee6a3b4137028",
+          "tx": 1,
+          "probe": 10,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE11_theta.asc",
+          "sha256": "76ebb0f875d41738c3fd48d0e73ba3a93564a68496b10f931d273e950683a98f",
+          "tx": 1,
+          "probe": 11,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE11_phi.asc",
+          "sha256": "73bfc22be022bfa34cd2fbae05d44b6a1e96921371cf59b260aa73365390c4ff",
+          "tx": 1,
+          "probe": 11,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE12_theta.asc",
+          "sha256": "4322151ef004b1e43ba104fdd11a6323d224e458a09f518faf7ac9d4cd754826",
+          "tx": 1,
+          "probe": 12,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE12_phi.asc",
+          "sha256": "2a9a4bb33eabb7e5596e82b13b8ceafaee42dc193259b67815f265578213c909",
+          "tx": 1,
+          "probe": 12,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE13_theta.asc",
+          "sha256": "8b5dc68451fa3bdb172f521a67088509306dc106c1ac927110eb33590e7841a2",
+          "tx": 1,
+          "probe": 13,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE13_phi.asc",
+          "sha256": "55dffc7bcdd7e704c81d1ec30e06de8c525c0ee71836efc6e30255e4e00be8b8",
+          "tx": 1,
+          "probe": 13,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE14_theta.asc",
+          "sha256": "13e087af15d34e12ea3562b64c16b032a87326a55be41f56e54e6d840b54dc1e",
+          "tx": 1,
+          "probe": 14,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE14_phi.asc",
+          "sha256": "5d00fc7ac13ebf7bd63f65986b4ab54fa8440007c95326d3ded257d3a010d962",
+          "tx": 1,
+          "probe": 14,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX1_PROBE15_theta.asc",
+          "sha256": "f7d2f05db0adf7106e3afe6a3de6df0fc9daa47fc7df80e427a7857df2939d68",
+          "tx": 1,
+          "probe": 15,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX1_PROBE15_phi.asc",
+          "sha256": "54e0084717f387ed4329eede22b0c9f70d357416800cd15ef4d0617ac8139ed7",
+          "tx": 1,
+          "probe": 15,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE00_theta.asc",
+          "sha256": "ccfa0d06c0c218b8ad87a04aa13c4b092124709768760940af2db5d4bc97e1a2",
+          "tx": 2,
+          "probe": 0,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE00_phi.asc",
+          "sha256": "af121ce9170ecae562eecea8eaf5c93f39707ae74300ae016c6acb0d8b8912cf",
+          "tx": 2,
+          "probe": 0,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE01_theta.asc",
+          "sha256": "04376cc66083871cfcf5c831637cda6a05e16975ea92e63cd0e0e3ff6e3e329f",
+          "tx": 2,
+          "probe": 1,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE01_phi.asc",
+          "sha256": "d3fa94cbbb3613c34bffd98aa97f1f80949186d0f5e4313814d6cc05310d658d",
+          "tx": 2,
+          "probe": 1,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE02_theta.asc",
+          "sha256": "dac474b2599516ae39506c9fa7642962b4e7c47b115ad87529c04b045708844d",
+          "tx": 2,
+          "probe": 2,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE02_phi.asc",
+          "sha256": "93ce44315e200f9f8f9520f0b7de504ce8c75634abab5e059a0ae7cda4cd7017",
+          "tx": 2,
+          "probe": 2,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE03_theta.asc",
+          "sha256": "27f3cd33150ef5a1093a5aac08b27b83c25a51d795672f4ff141942b4c9c435d",
+          "tx": 2,
+          "probe": 3,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE03_phi.asc",
+          "sha256": "07e84bc20d195a09615bfc14faa095e7f0cde0d943ac68ccab15800773f5a844",
+          "tx": 2,
+          "probe": 3,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE04_theta.asc",
+          "sha256": "fcfc2929f24cc364dbef335dac789305030081e44d62e22a182e70623a58d069",
+          "tx": 2,
+          "probe": 4,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE04_phi.asc",
+          "sha256": "dbd2f2201ef505ffffe87b439e2843c47f11d286f12ba9cda51be9e218f2fb99",
+          "tx": 2,
+          "probe": 4,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE05_theta.asc",
+          "sha256": "501f683bca2fb7b97d0f2720e9537180ef4ff5a920e360a8ecbfb619e225f40d",
+          "tx": 2,
+          "probe": 5,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE05_phi.asc",
+          "sha256": "c429458fb4daa06dc9da3a323803f6867448c3835c4492504f53ba20b9fbc588",
+          "tx": 2,
+          "probe": 5,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE06_theta.asc",
+          "sha256": "a0acc44ede71586717b42060d29a93164e4f338a6538e5c4722fb2e66a1ce46b",
+          "tx": 2,
+          "probe": 6,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE06_phi.asc",
+          "sha256": "5e47b0daccf73dad620085e26ef656777cc74f754529ffa8cdedba45d13d99e9",
+          "tx": 2,
+          "probe": 6,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE07_theta.asc",
+          "sha256": "bc5fb06ad400723ae63d4e43c8e4da46a375b31d4bd9b1b2596c85da4af5f0f6",
+          "tx": 2,
+          "probe": 7,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE07_phi.asc",
+          "sha256": "0b5a6502562f13769838b816264bbac51fc2f3f5c14928b6d18325f3d0fe7259",
+          "tx": 2,
+          "probe": 7,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE08_theta.asc",
+          "sha256": "b0c6381a7548ed1c471c152324d0ba61048a158a847f8148ab3512f1223ad6e1",
+          "tx": 2,
+          "probe": 8,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE08_phi.asc",
+          "sha256": "2ef49b447c17ad3f9e8fd03e31686bb4f89bc1bcf2ea149b8a9effbe7d095012",
+          "tx": 2,
+          "probe": 8,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE09_theta.asc",
+          "sha256": "73c819cd32f0e94ba0a4a702d06d0cc49932d4c74c78788040d79b73d7999f38",
+          "tx": 2,
+          "probe": 9,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE09_phi.asc",
+          "sha256": "aa07123a6cb41cfada3e282af4a6691e0604023276104e98d375a4abf63923f6",
+          "tx": 2,
+          "probe": 9,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE10_theta.asc",
+          "sha256": "066963b08c4c708be3b91c3f96a3d56f6922d5d1ac3f2998c169e8c133382979",
+          "tx": 2,
+          "probe": 10,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE10_phi.asc",
+          "sha256": "45e3b37fae464c464ddf670bb25cf427213c0f9a6fd713db538c02d0f7c544d5",
+          "tx": 2,
+          "probe": 10,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE11_theta.asc",
+          "sha256": "9855fe15b6ae1eb88840fc538f426b91824f7c3ac72273b6c5f37885a3132f2f",
+          "tx": 2,
+          "probe": 11,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE11_phi.asc",
+          "sha256": "11bc10db94dd3a02d0084648a7da4b82eabb6f06dfbbb96702fa54d6ea96e1dd",
+          "tx": 2,
+          "probe": 11,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE12_theta.asc",
+          "sha256": "5aedd1fb1a0e5ea53e1a2695148489f43945ef0bd06d0c8e7e31bf9b50df55c0",
+          "tx": 2,
+          "probe": 12,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE12_phi.asc",
+          "sha256": "49f9ac86d074c4eac8c3ae85698556f8310e4a1805d4485f190d445513f73042",
+          "tx": 2,
+          "probe": 12,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE13_theta.asc",
+          "sha256": "7f2cdf4673d1b225b79997f7c89c3520855179a66b98976513f0f151a151dbd8",
+          "tx": 2,
+          "probe": 13,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE13_phi.asc",
+          "sha256": "991b8d6c0011ce784078bd99b6dddb761b3c5d5be0fa9cd7b790ad5b3c957020",
+          "tx": 2,
+          "probe": 13,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE14_theta.asc",
+          "sha256": "6660681138746d869e02da095a33617b171826c80a80183850ddb2d395ed5f48",
+          "tx": 2,
+          "probe": 14,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE14_phi.asc",
+          "sha256": "81f5fc31524f50ea9055cf0c31abe90c093860ed9f1f79f082c32138ad99e3ee",
+          "tx": 2,
+          "probe": 14,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX2_PROBE15_theta.asc",
+          "sha256": "6faad8b0363bd81135b2e347f08dd4092b3377c2f8efe64ccf001df566ede5f9",
+          "tx": 2,
+          "probe": 15,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX2_PROBE15_phi.asc",
+          "sha256": "a07b1da4fca32def96fd8cc11f1c200def60ca2a8a06c054f106fd7fd0cc6481",
+          "tx": 2,
+          "probe": 15,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE00_theta.asc",
+          "sha256": "def4e3cc1e793a0979238470340a5df03a401b52bae67e1fd3736188430c93df",
+          "tx": 3,
+          "probe": 0,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE00_phi.asc",
+          "sha256": "1fdbb8767ac587a783f97ddda131e31f6ec4f94d40358b39af5c77931a75fb11",
+          "tx": 3,
+          "probe": 0,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE01_theta.asc",
+          "sha256": "ae492d17a01a175fa54b89110bb38451c5e7ed49e3d26d36fda869b4aa4e1855",
+          "tx": 3,
+          "probe": 1,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE01_phi.asc",
+          "sha256": "a79f62c9eaaf1c9df0fa94da31cbd34eb48da0c3282f2e3aaa2bc4e08f799db8",
+          "tx": 3,
+          "probe": 1,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE02_theta.asc",
+          "sha256": "0bf3a0900fccbe1ad984d1191d7b1ced1feb04e7aaf96d3b2a8771fb41e951de",
+          "tx": 3,
+          "probe": 2,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE02_phi.asc",
+          "sha256": "2743455fd1e2a927b225d2d39cb7f5df055bf8650baebce04877a2fddbb86b20",
+          "tx": 3,
+          "probe": 2,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE03_theta.asc",
+          "sha256": "c9f004c77513e05ac77b01c7a03ac973a7add83c5657caf3938b6d3cf42779ac",
+          "tx": 3,
+          "probe": 3,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE03_phi.asc",
+          "sha256": "525c04d001fa34bb24fdc7e95749384c578d2c971f90804e05be491056375769",
+          "tx": 3,
+          "probe": 3,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE04_theta.asc",
+          "sha256": "31d02c0093f0bd15c5720314fef9a854ce48e16d22844ab865caba767f153553",
+          "tx": 3,
+          "probe": 4,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE04_phi.asc",
+          "sha256": "2e8f499573fff092f4cade186f162ea16b7793569f921fd24735287aeaa24b40",
+          "tx": 3,
+          "probe": 4,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE05_theta.asc",
+          "sha256": "d465fc763b45f35f8cfeba9420b45be6f777249fd4ceb89536d801fc71af4be2",
+          "tx": 3,
+          "probe": 5,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE05_phi.asc",
+          "sha256": "14b916231baa117489694fe2b2a26700f2c5f3bfef7ed16838f2d8a892596ea0",
+          "tx": 3,
+          "probe": 5,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE06_theta.asc",
+          "sha256": "4a6366c98dfd738fdfb14a5890abaf8f4dff8f8ea790c598456e7fb0ec868c39",
+          "tx": 3,
+          "probe": 6,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE06_phi.asc",
+          "sha256": "cf7213027e19cbb56a3f90b7af8287f9246b612c2ecf820414bce2b7d2d3ee40",
+          "tx": 3,
+          "probe": 6,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE07_theta.asc",
+          "sha256": "e0083254439addaa8e087683a1b92be83b86e3ecb155a27510c9ba9135f34bc0",
+          "tx": 3,
+          "probe": 7,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE07_phi.asc",
+          "sha256": "eeeba858f90b40612ea709cd2debcae2b014a14cf250302038491956b2d24500",
+          "tx": 3,
+          "probe": 7,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE08_theta.asc",
+          "sha256": "768a49a9f63a1d32647473d4b6415eea86d1fb6806c22bb273f0282352fd351f",
+          "tx": 3,
+          "probe": 8,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE08_phi.asc",
+          "sha256": "636fc6ac03380bd611e5c70b629f30ba1eba0139af15dc55b737c63d563eeae6",
+          "tx": 3,
+          "probe": 8,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE09_theta.asc",
+          "sha256": "5a0082051f598026252d682b26c022bb94d61eaad6e5ee1c995b466cee87f7f0",
+          "tx": 3,
+          "probe": 9,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE09_phi.asc",
+          "sha256": "70d8ace5d9559877f451cc1eae2845b6a619f1a53aac1864c714413b46142a52",
+          "tx": 3,
+          "probe": 9,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE10_theta.asc",
+          "sha256": "637a279b347009b582152519bfdb1baec15504f4d9cf5f79f449bc2b0fe084bb",
+          "tx": 3,
+          "probe": 10,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE10_phi.asc",
+          "sha256": "71b5043b0a237461a45771bf3214b48f747b39a3867d137c03bc4dbcadfb7b87",
+          "tx": 3,
+          "probe": 10,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE11_theta.asc",
+          "sha256": "d391feed07fcd809b28ffd04628264cc4ccc96dce997daad9e5bd2c0d5ac4413",
+          "tx": 3,
+          "probe": 11,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE11_phi.asc",
+          "sha256": "05f31185e18daef59420e5e6d9a5bf693c8b085df52003fcf5d2fea69ec424a9",
+          "tx": 3,
+          "probe": 11,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE12_theta.asc",
+          "sha256": "0d3293f175e3d3c065b2079dbd3bcb2277c2d7054f084ae8d0380a6bdccf4df0",
+          "tx": 3,
+          "probe": 12,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE12_phi.asc",
+          "sha256": "6907e06fe34a2730f384425e92b1af852b7b18203c2e19e571d52e69aa6c9521",
+          "tx": 3,
+          "probe": 12,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE13_theta.asc",
+          "sha256": "f110ca6e7f95774d05fa96929eac326802a40a7c2568f9bd7ffa2806e87ded02",
+          "tx": 3,
+          "probe": 13,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE13_phi.asc",
+          "sha256": "e94a9726cace334f15a59265fd178b5b9340b21e593d090618299857317aa059",
+          "tx": 3,
+          "probe": 13,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE14_theta.asc",
+          "sha256": "a12041250ff6a50679ca896cf5414d8217a87456d832b9abc4f38605bddcb20d",
+          "tx": 3,
+          "probe": 14,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE14_phi.asc",
+          "sha256": "772c2b5712b18edf3b5969694b6799e819a5c6e43a4b27d38888823acd49cdaa",
+          "tx": 3,
+          "probe": 14,
+          "polarization": "phi"
+        },
+        {
+          "file": "TX3_PROBE15_theta.asc",
+          "sha256": "82126e7ee23126e85096c8b244b93ea512ff5b5ce50159f70ff61349251f80ec",
+          "tx": 3,
+          "probe": 15,
+          "polarization": "theta"
+        },
+        {
+          "file": "TX3_PROBE15_phi.asc",
+          "sha256": "81bf1f4d0fbbd0b6537adc6e2b266c6b45248bffabac1fe8adfc976451790f8f",
+          "tx": 3,
+          "probe": 15,
+          "polarization": "phi"
+        }
+      ],
+      "mock_only": true,
+      "kind": "ota_manifest",
+      "mock_ref": "mock-ota:f92f2cc128d99713ca7446a511e74c1b65813d47f4b0eeaaa64379933bc03f87"
+    },
+    "binding": {
+      "execution_mode": "simulated",
+      "mock_only": true
+    },
+    "probe_mapping": [
+      {
+        "probe_id": "d72c0869-b8df-40c8-ac1c-0e8d6cd3d6a4",
+        "polarization": "V",
+        "output_port": 1,
+        "position": {
+          "azimuth": 0.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "59480037-e913-4e74-8701-e71092ade311",
+        "polarization": "H",
+        "output_port": 2,
+        "position": {
+          "azimuth": 0.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "3b1ae8c1-37fd-40cf-b4f2-ffc4153a334d",
+        "polarization": "V",
+        "output_port": 5,
+        "position": {
+          "azimuth": 22.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "79713f95-d2dd-4f33-b454-3997d54e3343",
+        "polarization": "H",
+        "output_port": 6,
+        "position": {
+          "azimuth": 22.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "c7d516f8-e6ab-40cd-a7ce-cfaf7374e20d",
+        "polarization": "V",
+        "output_port": 9,
+        "position": {
+          "azimuth": 45.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "92a00f94-3768-4819-9fa8-37a73319d602",
+        "polarization": "H",
+        "output_port": 10,
+        "position": {
+          "azimuth": 45.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "5f1e9a6d-7739-4f3d-bd33-2b5ced9cc668",
+        "polarization": "V",
+        "output_port": 13,
+        "position": {
+          "azimuth": 67.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "ef997e81-16ba-4469-9eca-3b57056f8b6d",
+        "polarization": "H",
+        "output_port": 14,
+        "position": {
+          "azimuth": 67.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "8a5f657e-92cb-46a2-920f-e34a6f734ab9",
+        "polarization": "V",
+        "output_port": 17,
+        "position": {
+          "azimuth": 90.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "81646a6b-38ac-4b72-b6fe-7f98364806c9",
+        "polarization": "H",
+        "output_port": 18,
+        "position": {
+          "azimuth": 90.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "8dd0ca38-4f83-4f14-8e29-a8c15e9b0c7c",
+        "polarization": "V",
+        "output_port": 21,
+        "position": {
+          "azimuth": 112.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "86d21707-a2e3-45bf-b6f4-e043c448513c",
+        "polarization": "H",
+        "output_port": 22,
+        "position": {
+          "azimuth": 112.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "daf64337-912a-4ca1-903f-0ea2376ebd34",
+        "polarization": "V",
+        "output_port": 25,
+        "position": {
+          "azimuth": 135.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "e3275482-2db9-414e-bf03-641937da7eff",
+        "polarization": "H",
+        "output_port": 26,
+        "position": {
+          "azimuth": 135.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "8f04b7b4-9621-4603-a397-1242478f0d86",
+        "polarization": "V",
+        "output_port": 29,
+        "position": {
+          "azimuth": 157.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "df3af359-7d85-471e-8502-3432d89b2bb5",
+        "polarization": "H",
+        "output_port": 30,
+        "position": {
+          "azimuth": 157.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "b6cdc2f7-7a31-47ed-8371-8abf254cac28",
+        "polarization": "V",
+        "output_port": 3,
+        "position": {
+          "azimuth": 180.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "3dc97bb9-62b0-4808-8253-c8751a1c4eae",
+        "polarization": "H",
+        "output_port": 4,
+        "position": {
+          "azimuth": 180.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "c21aaa80-09c8-40e8-bdf4-d9099a2e055e",
+        "polarization": "V",
+        "output_port": 7,
+        "position": {
+          "azimuth": 202.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "c5833f2e-c9d9-4c61-b9db-63bdde6cb427",
+        "polarization": "H",
+        "output_port": 8,
+        "position": {
+          "azimuth": 202.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "06d9ea43-9e77-4718-83ff-9be283565030",
+        "polarization": "V",
+        "output_port": 11,
+        "position": {
+          "azimuth": 225.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "32c5703e-1f45-4f3e-a485-736bdcf478bb",
+        "polarization": "H",
+        "output_port": 12,
+        "position": {
+          "azimuth": 225.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "16dc0dfa-83bc-4f26-8b9c-58e59c204f0a",
+        "polarization": "V",
+        "output_port": 15,
+        "position": {
+          "azimuth": 247.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "7d8cf7b3-3f24-40ec-b8f0-4327829704b6",
+        "polarization": "H",
+        "output_port": 16,
+        "position": {
+          "azimuth": 247.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "19b17936-02f9-44e8-9ecc-97160fc749d8",
+        "polarization": "V",
+        "output_port": 19,
+        "position": {
+          "azimuth": 270.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "8dce0db3-2f61-47a1-956e-844500fd8df4",
+        "polarization": "H",
+        "output_port": 20,
+        "position": {
+          "azimuth": 270.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "c6cfdb1b-b46e-4a19-8364-145ed39c5953",
+        "polarization": "V",
+        "output_port": 23,
+        "position": {
+          "azimuth": 292.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "de35548a-e6fe-4d9b-a0cd-1f0c089be0e0",
+        "polarization": "H",
+        "output_port": 24,
+        "position": {
+          "azimuth": 292.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "1f4eb075-284e-4bda-b325-05bdd534d405",
+        "polarization": "V",
+        "output_port": 27,
+        "position": {
+          "azimuth": 315.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "0b71f609-02f2-4bc5-98d8-9cc65f003901",
+        "polarization": "H",
+        "output_port": 28,
+        "position": {
+          "azimuth": 315.0,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "fc136282-55a5-4b93-b739-d9822fd1f0bf",
+        "polarization": "V",
+        "output_port": 31,
+        "position": {
+          "azimuth": 337.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      },
+      {
+        "probe_id": "7302513c-8d7d-4126-9107-4c20719ee446",
+        "polarization": "H",
+        "output_port": 32,
+        "position": {
+          "azimuth": 337.5,
+          "elevation": 0.0,
+          "radius": 4.0
+        }
+      }
+    ],
+    "calibration": {
+      "frequency_min_mhz": 2480.0,
+      "frequency_max_mhz": 2650.0,
+      "bandwidth_mhz": 100.0,
+      "quiet_zone_diameter_m": 2.0,
+      "valid_until": "2099-11-01T04:00:00Z",
+      "mock_only": true
+    },
+    "adaptation_checks": [
+      {
+        "key": "working_point",
+        "label": "工作点与通带覆盖",
+        "status": "passed",
+        "detail": "5G_NR n41 · 2565 MHz · 带宽 100 MHz"
+      },
+      {
+        "key": "ota_asset",
+        "label": "OTA 工程归属（拒传导与孪生代用）",
+        "status": "passed",
+        "detail": "界面回归-ota（仅模拟）"
+      },
+      {
+        "key": "probe_mapping",
+        "label": "暗室探头极化与端口映射",
+        "status": "passed",
+        "detail": "已核对 32 路暗室探头映射"
+      },
+      {
+        "key": "calibration",
+        "label": "本实验室本暗室校准（不可跨实验室放行）",
+        "status": "passed",
+        "detail": "2480.0–2650.0 MHz · 仅模拟校准"
+      }
+    ],
+    "ready": true,
+    "reasons": []
+  },
+  "observations": [
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 412.22016795149585,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:08.814805Z",
+      "time_s": 0.009000000543892384,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:08.812839Z",
+      "time_s": 0.009000000543892384,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:08.816334Z",
+      "time_s": 0.009000000543892384,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:09.828865Z",
+      "time_s": 1.019000000320375,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:09.835860Z",
+      "time_s": 1.019000000320375,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 433.697903884383,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:09.833492Z",
+      "time_s": 1.019000000320375,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:10.862067Z",
+      "time_s": 2.0390000008046627,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 416.429364495232,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:10.858165Z",
+      "time_s": 2.0390000008046627,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:10.853472Z",
+      "time_s": 2.0390000008046627,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:11.888182Z",
+      "time_s": 3.064000000245869,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 407.8276432115039,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:11.883705Z",
+      "time_s": 3.064000000245869,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:11.877294Z",
+      "time_s": 3.064000000245869,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 438.9898537629945,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:12.902223Z",
+      "time_s": 4.091000000014901,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:12.905161Z",
+      "time_s": 4.091000000014901,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:12.899233Z",
+      "time_s": 4.091000000014901,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:13.920626Z",
+      "time_s": 5.108000000007451,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:13.924191Z",
+      "time_s": 5.108000000007451,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 409.1771495463674,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:13.922672Z",
+      "time_s": 5.108000000007451,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:14.934148Z",
+      "time_s": 6.126000000163913,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:14.930790Z",
+      "time_s": 6.126000000163913,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 410.3162398716257,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:14.932583Z",
+      "time_s": 6.126000000163913,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 458.1445190310739,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:15.955782Z",
+      "time_s": 7.135000000707805,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:15.959504Z",
+      "time_s": 7.135000000707805,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:15.950430Z",
+      "time_s": 7.135000000707805,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:16.971154Z",
+      "time_s": 8.162000000476837,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 419.6619715098581,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:16.969253Z",
+      "time_s": 8.162000000476837,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:16.967152Z",
+      "time_s": 8.162000000476837,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:17.981273Z",
+      "time_s": 9.173000000417233,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 430.3770232156553,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:17.984171Z",
+      "time_s": 9.173000000417233,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:17.986789Z",
+      "time_s": 9.173000000417233,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 437.6361057822608,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:18.995975Z",
+      "time_s": 10.18900000024587,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:18.994175Z",
+      "time_s": 10.18900000024587,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:18.997772Z",
+      "time_s": 10.18900000024587,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:20.011983Z",
+      "time_s": 11.200000000186265,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:20.018948Z",
+      "time_s": 11.200000000186265,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 371.2154727314219,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:20.015960Z",
+      "time_s": 11.200000000186265,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 414.5503104187187,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:21.029903Z",
+      "time_s": 12.222000000067055,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:21.031923Z",
+      "time_s": 12.222000000067055,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:21.027541Z",
+      "time_s": 12.222000000067055,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 441.5072008301486,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:22.053111Z",
+      "time_s": 13.235000000335276,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:22.048118Z",
+      "time_s": 13.235000000335276,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:22.056712Z",
+      "time_s": 13.235000000335276,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:23.065649Z",
+      "time_s": 14.259000000543892,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 404.7194031143629,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:23.068180Z",
+      "time_s": 14.259000000543892,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:23.070467Z",
+      "time_s": 14.259000000543892,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:24.087066Z",
+      "time_s": 15.273000000044703,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 427.9754819930475,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:24.091701Z",
+      "time_s": 15.273000000044703,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:24.095869Z",
+      "time_s": 15.273000000044703,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:25.110611Z",
+      "time_s": 16.299000000581145,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 440.8916418094528,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:25.108933Z",
+      "time_s": 16.299000000581145,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:25.106858Z",
+      "time_s": 16.299000000581145,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:26.125666Z",
+      "time_s": 17.312000000849366,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:26.135643Z",
+      "time_s": 17.312000000849366,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 414.7138530583237,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:26.131733Z",
+      "time_s": 17.312000000849366,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:27.148721Z",
+      "time_s": 18.338000000454485,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 428.4053762014408,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:27.146640Z",
+      "time_s": 18.338000000454485,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:27.144308Z",
+      "time_s": 18.338000000454485,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:28.157375Z",
+      "time_s": 19.351000000722706,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:28.161842Z",
+      "time_s": 19.351000000722706,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 432.4565145773587,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:28.159750Z",
+      "time_s": 19.351000000722706,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:29.171826Z",
+      "time_s": 20.364000000059605,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 410.8507920621973,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:29.175153Z",
+      "time_s": 20.364000000059605,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:29.177973Z",
+      "time_s": 20.364000000059605,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:30.195435Z",
+      "time_s": 21.380000000819564,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:30.201872Z",
+      "time_s": 21.380000000819564,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 428.51933542384364,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:30.199272Z",
+      "time_s": 21.380000000819564,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 439.60663108579354,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:31.213534Z",
+      "time_s": 22.404000000096858,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:31.215294Z",
+      "time_s": 22.404000000096858,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:31.211555Z",
+      "time_s": 22.404000000096858,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:32.238659Z",
+      "time_s": 23.416000000201166,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 441.6352686978665,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:32.234784Z",
+      "time_s": 23.416000000201166,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:32.230085Z",
+      "time_s": 23.416000000201166,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:33.248099Z",
+      "time_s": 24.441000000573695,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 441.7787102005973,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:33.250610Z",
+      "time_s": 24.441000000573695,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:33.253121Z",
+      "time_s": 24.441000000573695,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:34.265649Z",
+      "time_s": 25.455000000074506,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 411.15513426416396,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:34.263707Z",
+      "time_s": 25.455000000074506,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:34.261399Z",
+      "time_s": 25.455000000074506,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:35.272955Z",
+      "time_s": 26.467000000178814,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 401.6790773656746,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:35.275376Z",
+      "time_s": 26.467000000178814,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:35.277505Z",
+      "time_s": 26.467000000178814,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:36.290771Z",
+      "time_s": 27.47800000011921,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 430.0411981965693,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:36.295223Z",
+      "time_s": 27.47800000011921,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:36.298788Z",
+      "time_s": 27.47800000011921,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:37.313777Z",
+      "time_s": 28.502000000327826,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 416.1313888402465,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:37.318206Z",
+      "time_s": 28.502000000327826,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:37.321527Z",
+      "time_s": 28.502000000327826,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:38.347786Z",
+      "time_s": 29.523000000044703,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 432.8630230694461,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:38.344285Z",
+      "time_s": 29.523000000044703,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:38.339002Z",
+      "time_s": 29.523000000044703,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:39.373947Z",
+      "time_s": 30.55099999997765,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 443.675907018578,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:39.370264Z",
+      "time_s": 30.55099999997765,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:39.365344Z",
+      "time_s": 30.55099999997765,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 420.14051268841945,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:40.398505Z",
+      "time_s": 31.578000000678003,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:40.402712Z",
+      "time_s": 31.578000000678003,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:40.392774Z",
+      "time_s": 31.578000000678003,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:41.416062Z",
+      "time_s": 32.605000000447035,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:41.423780Z",
+      "time_s": 32.605000000447035,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 394.0124343053907,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:41.420274Z",
+      "time_s": 32.605000000447035,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:42.438005Z",
+      "time_s": 33.62600000016391,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:42.433038Z",
+      "time_s": 33.62600000016391,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 424.63300315678924,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:42.435735Z",
+      "time_s": 33.62600000016391,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:43.453950Z",
+      "time_s": 34.64100000075996,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:43.464872Z",
+      "time_s": 34.64100000075996,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 398.27148567865993,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:43.460600Z",
+      "time_s": 34.64100000075996,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "connection_state",
+      "value": true,
+      "unit": "",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:44.483979Z",
+      "time_s": 35.66800000052899,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "playback_position_s",
+      "value": null,
+      "unit": "s",
+      "source": "MockChannelEmulator",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:44.492270Z",
+      "time_s": 35.66800000052899,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    },
+    {
+      "window_id": null,
+      "statistical_basis_subframes": null,
+      "metric": "dl_throughput_mbps",
+      "value": 446.71785535527033,
+      "unit": "Mbps",
+      "source": "MockBaseStation",
+      "throughput_scope": null,
+      "provenance": "simulated",
+      "sampled_at": "2026-12-11T04:32:44.488479Z",
+      "time_s": 35.66800000052899,
+      "source_frame_time_s": null,
+      "device_playback_time_s": null
+    }
+  ],
+  "execution_id": "5b09890b-224d-4b97-8fec-e84a48e4e8c5",
+  "scenario_name": "Highway High Speed",
+  "mode": "ota",
+  "status": "completed",
+  "scenario": {
+    "id": "highway-high-speed-001",
+    "name": "Highway High Speed",
+    "category": "environment",
+    "description": "Highway scenario at 120 km/h with 3 handovers. Tests high Doppler and cell edge performance.",
+    "tags": [
+      "highway",
+      "high-speed",
+      "5G NR",
+      "rural"
+    ]
+  },
+  "network": {
+    "type": "5G_NR",
+    "band": "n41",
+    "bandwidth_mhz": 100.0,
+    "duplex_mode": "TDD",
+    "scs_khz": null
+  },
+  "environment": {
+    "type": "highway",
+    "channel_model": "RMa",
+    "weather": "clear",
+    "traffic_density": "low"
+  },
+  "route": {
+    "duration_s": 66.59999999999859,
+    "distance_m": 2219.9999999999527,
+    "waypoint_count": 40,
+    "avg_speed_kmh": 120.0
+  },
+  "base_stations": [
+    {
+      "bs_id": "BS1",
+      "name": "Highway Base Station 1",
+      "tx_power_dbm": 46.0,
+      "antenna_config": "4T4R",
+      "antenna_height_m": 35.0
+    },
+    {
+      "bs_id": "BS2",
+      "name": "Highway Base Station 2",
+      "tx_power_dbm": 46.0,
+      "antenna_config": "4T4R",
+      "antenna_height_m": 35.0
+    },
+    {
+      "bs_id": "BS3",
+      "name": "Highway Base Station 3",
+      "tx_power_dbm": 46.0,
+      "antenna_config": "4T4R",
+      "antenna_height_m": 35.0
+    },
+    {
+      "bs_id": "BS4",
+      "name": "Highway Base Station 4",
+      "tx_power_dbm": 46.0,
+      "antenna_config": "4T4R",
+      "antenna_height_m": 35.0
+    }
+  ],
+  "step_configs": [],
+  "start_time": "2026-12-11T04:32:08.803427Z",
+  "end_time": "2026-12-11T04:32:45.069855Z",
+  "duration_s": 36.266428,
+  "phases": [],
+  "kpi_summary": [],
+  "overall_result": "undetermined",
+  "pass_rate": null,
+  "events": [],
+  "time_series": [],
+  "trajectory": [],
+  "network_config_detail": null,
+  "base_station_config_detail": null,
+  "digital_twin_config": null,
+  "custom_config_highlights": [],
+  "generated_at": "2026-12-11T04:32:45.781370Z",
+  "notes": null,
+  "logs": [
+    {
+      "timestamp": "2026-12-11T04:32:07.297432Z",
+      "level": "INFO",
+      "message": "Execution created",
+      "source": "System"
+    },
+    {
+      "timestamp": "2026-12-11T04:32:07.465901Z",
+      "level": "INFO",
+      "message": "正在启动模拟传导播放。",
+      "source": "System"
+    },
+    {
+      "timestamp": "2026-12-11T04:32:08.806356Z",
+      "level": "INFO",
+      "message": "Execution started",
+      "source": "System"
+    },
+    {
+      "timestamp": "2026-12-11T04:32:08.808535Z",
+      "level": "INFO",
+      "message": "模拟驱动已确认播放。",
+      "source": "System"
+    },
+    {
+      "timestamp": "2026-12-11T04:32:45.073101Z",
+      "level": "INFO",
+      "message": "Execution completed",
+      "source": "System"
+    }
+  ]
+}

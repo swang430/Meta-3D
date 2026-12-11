@@ -1,0 +1,22 @@
+[
+  {
+    "task": "cdl-create",
+    "status": "通过",
+    "result": "5816b4e9-5b1a-42d4-81a6-3c9a4af8642d"
+  },
+  {
+    "task": "scope-high",
+    "status": "通过",
+    "result": "11de9e24-db10-4d56-b7a2-5675f9bbd82a"
+  },
+  {
+    "task": "scope-low",
+    "status": "通过",
+    "result": "0711030b-8eb9-4372-9fe2-8a4bd1945cce"
+  },
+  {
+    "task": "wiring-change",
+    "status": "通过",
+    "result": "模拟暗室输出口 1 的位置变化，原校准不可选，准备页指出具体端口"
+  }
+]
