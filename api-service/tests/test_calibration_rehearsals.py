@@ -14,8 +14,8 @@ from app.models.vrt_conducted_rehearsal import VrtConductedRehearsal
 from app.models.vrt_port_calibration import VrtPortCalibration
 from app.services.road_test.conducted_rehearsal import preview_rehearsal, save_rehearsal
 from tests.test_mock_batch_workflow import (
-    automatic, batch_mock, batch_wait, chamber, client, configured, db_session,
-    lab_profile, preview, root, topology_two_chains,
+    automatic, batch_body, batch_mock, batch_wait, chamber, client, configured, continuation, db_session,
+    lab_profile, preview, root, shared_switch, topology_two_chains,
 )
 from tests.test_pc04a13_shared_transaction import fast
 
@@ -205,3 +205,127 @@ def test_history_and_interruption(client, db_session, configured, batch, batch_m
     db_session.commit()
     assert client.get(url).json()["total"] == 0
     assert client.get(path).status_code == 404
+
+
+@pytest.fixture
+def model_batch(client, db_session, configured, topology_two_chains, batch_mock):
+    from app.models.instrument import InstrumentCategory
+    from tests.pc04a13_browser_fixture import full_graph
+    from tests.test_pc06a1_batch_plan import request_for
+
+    graph = full_graph()
+    analyzer = db_session.query(InstrumentCategory).filter_by(category_key="signalAnalyzer").one()
+    for node in graph["nodes"]:
+        if node["type"] == "signal_analyzer":
+            node["params"]["instrument_category_id"] = str(analyzer.id)
+        elif node["type"] == "receive_cable":
+            node["params"]["simulation_model"]["loss_db"] = 1.
+        elif node["type"] == "air_path":
+            node["params"]["simulation_model"]["loss_db"] = 40.
+    for field, values in graph.items():
+        setattr(topology_two_chains, field, values)
+    db_session.commit()
+    request = request_for(topology_two_chains, ("pc13-01-3", "pc13-02-3"), (3500.,)).model_dump(mode="json")
+    request.update(mock_model="full_route_v1", auto_virtual_steps=True)
+    for ref in request["references"]:
+        ref.update(reference_antenna="虚拟中心", receive_cable_loss_db=None, receive_cable_source=None)
+    url = root(configured)
+    body = preview(client, url, request)
+    response = client.post(url, json=body, headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 202, response.text
+    ident = response.json()["job_id"]
+    record = batch_wait(client, url + "/" + ident, "completed")
+    path = reports(configured.id) + "/batch/" + ident
+    assert client.get(path + "/csv").status_code == 200
+    return path, [db_session.get(DiagnosticRun, UUID(i["run_id"])) for i in record["items"]]
+
+
+def test_model_cable_identity_and_power(client, db_session, model_batch):
+    path, (first, second) = model_batch
+    original = first.sequence_evidence
+    for damage in ("same_loss_another_cable", "reference", "power", "params"):
+        evidence = deepcopy(original)
+        value = evidence["extra"]["fixed_route_acquisition"]
+        cable = value["receive_cable_calibration"]
+        obs = db_session.get(DiagnosticRun, UUID(cable["run_id"]))
+        if damage == "same_loss_another_cable":
+            other = second.sequence_evidence["extra"]["fixed_route_acquisition"]["receive_cable_calibration"]
+            assert other["loss_db"] == cable["loss_db"] and other["cable_node_id"] != cable["cable_node_id"]
+            value["receive_cable_calibration"] = other
+        elif damage == "params":
+            obs.params = {**obs.params, "frequency_mhz": 3000.}
+        else:
+            if damage == "power":
+                cable["received_power_dbm"] += 1
+            else:
+                cable["input_reference_plane"] = "另一个端口"
+                obs.params = {**obs.params, "input_reference_plane": "另一个端口"}
+            updated = deepcopy(obs.sequence_evidence)
+            updated["extra"]["receive_cable_calibration"] = cable
+            obs.sequence_evidence = updated
+        first.sequence_evidence = evidence
+        db_session.flush()
+        assert partial(client, path)["completed"] == 1, damage
+        db_session.rollback()
+
+
+def test_model_exchange_powers_and_identity(client, db_session, model_batch):
+    from app.hal.rs_fsva import FsvaScpi
+
+    path, (first, _) = model_batch
+    original = first.sequence_evidence
+    for damage in ("same_loss_different_power", "only_source", "wrong_analyzer", "wrong_source", "wrong_order"):
+        evidence = deepcopy(original)
+        value = evidence["extra"]["fixed_route_acquisition"]
+        events = value["exchanges"]
+        pos = next(i for i, e in enumerate(events) if e["command"] == FsvaScpi.READ_CHP)
+        if damage == "same_loss_different_power":
+            for key in ("source_before_dbm", "received_dbm", "source_after_dbm"):
+                value["samples"][0][key] += 1
+        elif damage == "only_source":
+            value["exchanges"] = events[:1]
+        elif damage == "wrong_analyzer":
+            events[pos]["instrument_id"] = "other"
+        elif damage == "wrong_source":
+            events[0]["instrument_id"] = "other"
+        else:
+            events.insert(0, events.pop(pos))
+        first.sequence_evidence = evidence
+        db_session.flush()
+        assert partial(client, path)["completed"] == 1, damage
+        db_session.rollback()
+
+
+def test_scope_payload_required(client, db_session, configured, batch):
+    child = db_session.get(DiagnosticRun, UUID(batch["items"][0]["run_id"]))
+    evidence = deepcopy(child.sequence_evidence)
+    evidence["extra"]["fixed_route_acquisition"]["configuration"]["snapshot"].pop("payload")
+    child.sequence_evidence = evidence
+    db_session.commit()
+    assert partial(client, reports(configured.id) + "/batch/" + batch["job_id"])["completed"] == 1
+
+
+def test_switch_receipt_identity(client, db_session, configured, shared_switch, batch_mock):
+    from app.hal.rf_switch import MockRfSwitch
+    from tests.test_pc04a11_auto_mock import set_policy
+
+    set_policy(db_session, configured, "mock")
+    jobs, hal = batch_mock
+    hal.drivers["rfSwitch"] = MockRfSwitch("switch", {})
+    url = root(configured)
+    body = preview(client, url, batch_body(shared_switch[0], ("ov",)))
+    first = client.post(url, json=body, headers={"Idempotency-Key": str(uuid4())}).json()
+    run = url + "/" + first["job_id"]
+    waiting = batch_wait(client, run, "waiting_manual")
+    assert client.post(run + "/continue", json=continuation(waiting)).status_code == 200
+    batch_wait(client, run, "completed")
+    path = reports(configured.id) + "/batch/" + first["job_id"]
+    assert client.get(path + "/csv").status_code == 200
+    parent = db_session.get(DiagnosticRun, UUID(first["job_id"]))
+    original = jobs._payload(parent)
+    for key in ("path_name", "node_id", "kind", "connection_id", "instrument_model_id", "category_id", "endpoint"):
+        changed = deepcopy(original)
+        changed["items"][0]["switch_receipts"][0][key] = "other"
+        jobs._save_parent(parent, changed)
+        db_session.commit()
+        assert partial(client, path)["completed"] == 0, key

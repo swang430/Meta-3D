@@ -1,5 +1,6 @@
 """从本实验室冻结证据生成演练报告。不查现用接线或驱动，不参与采用、补偿或证书。"""
 import csv
+import math
 import re
 from datetime import datetime, timezone
 from io import BytesIO, StringIO
@@ -11,11 +12,14 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import literal, or_, select, union_all
 
+from app.hal.propsim_f64 import RealPropsimF64Driver
+from app.hal.rs_fsva import FsvaScpi
 from app.models.diagnostic_run import DiagnosticRun
 from app.models.vrt_conducted_rehearsal import VrtConductedRehearsal
 from app.schemas.route_batch import BatchJobRecord
 from app.services.calibration import route_batch_jobs as jobs
 from app.services.calibration.fixed_route_acquisition import calculate_sample_losses
+from app.services.calibration.fixed_route_simulation import model_quantities
 from app.services.calibration.route_batch_plan import _digest
 from app.services.road_test.conducted_rehearsal import load_rehearsal
 
@@ -232,6 +236,46 @@ def _batch(db, parent, report):
             "批次尚未完成，或最终提交、模拟来源、样本与损耗未全部核实。只能查看已核实的部分。")
 
 
+def _sample_exchanges_match(result, ce_port):
+    """只核对已存模拟交互，顺序与固定通路采集事务相同；不连接任何驱动。"""
+    analyzer = result.configuration["analyzer_instrument_id"]
+    sources = {e.instrument_id for e in result.exchanges if e.instrument_id != analyzer}
+    if not isinstance(analyzer, str) or not analyzer.strip() or len(sources) != 1:
+        return False
+    source = sources.pop()
+    # 同 fixed_route_acquisition：PROPSIM User Reference Rev10.2 §20.4.1.5、§20.4.5.22；
+    # 分析仪读数沿用 capture_fixed_route_power（FSV/A3000 1178.8520.02─16 p883–885）。
+    identities = [e.response for e in result.exchanges if e.instrument_id == source and e.command == "*IDN?"]
+    if not source.strip() or not result.states.get("f64_identity") or identities != [result.states["f64_identity"]]:
+        return False
+    output = RealPropsimF64Driver._ce_port_to_output_num(ce_port)
+    power = f"OUTPut:MEASure:RESult:GET? {output},1"
+    readings = [(e.instrument_id, e.command, float(e.response)) for e in result.exchanges
+                if e.command in (power, FsvaScpi.READ_CHP)]
+    expected = []
+    for sample in result.samples:
+        expected.extend([(source, power, sample.source_before_dbm),
+                         (analyzer, FsvaScpi.READ_CHP, sample.received_dbm),
+                         (source, power, sample.source_after_dbm)])
+    return readings == expected
+
+
+def _switch_receipts_match(batch, item, steps):
+    """模拟步骤只保存命令预览，不要求真实位置回读或现场确认。"""
+    if len(item.switch_receipts) != len(steps):
+        return False
+    for receipt, step in zip(item.switch_receipts, steps):
+        if (receipt.get("simulated") is not True or receipt.get("error")
+                or receipt.get("kind") != "command_preview" or not receipt.get("command")
+                or receipt.get("job_id") != str(batch.job_id) or receipt.get("item_id") != item.item_id
+                or receipt.get("path_name") != step.path_name or receipt.get("node_id") != step.node_id
+                or receipt.get("connection_id") != str(step.connection_id) or receipt.get("endpoint") != step.endpoint
+                or receipt.get("category_id") != str(step.category_id)
+                or receipt.get("instrument_model_id") != str(step.instrument_model_id)):
+            return False
+    return True
+
+
 def _child(db, row, parents, report, frozen, item, batch):
     ctx = jobs.batch_child_context(db, row, parents=parents)
     if not ctx or ctx.get("job_id") != str(report.id):
@@ -248,26 +292,32 @@ def _child(db, row, parents, report, frozen, item, batch):
                 or result.states.get("batch_finalization_id") != batch.finalization_id))
             or raw["states"]["f64_control_released"] is not None
             or result.configuration["snapshot"]["digest"] != req.configuration_digest
+            or result.configuration["snapshot"]["payload"] != frozen.configuration_scope.payload.model_dump(mode="json")
             or result.configuration["route_selection"] != frozen.route_selection.model_dump(mode="json")
             or result.configuration["binding"]["lab_profile_id"] != str(report.lab_id)
             or result.configuration["analyzer_binding"]["driver_mode"] not in ("mock", "auto")
             or not jobs._simulation_cleanup_confirmed(result) or result.simulation_input_source != report.source
             or any(event["simulated"] is not True or event.get("error") for event in raw["exchanges"])
-            or len(item.switch_receipts) != len(frozen.switch_steps)
-            or any(r.get("simulated") is not True or r.get("error") or r.get("job_id") != str(report.id)
-                   or r.get("item_id") != item.item_id for r in item.switch_receipts)
-            or len(result.samples) != req.sample_count or any(not s.get("host_time") for s in raw["samples"])):
+            or not _switch_receipts_match(batch, item, frozen.switch_steps)
+            or len(result.samples) != req.sample_count or any(not s.get("host_time") for s in raw["samples"])
+            or not _sample_exchanges_match(result, frozen.route_selection.ce_port)):
         return None
     cable = result.receive_cable_calibration
     if req.mock_model:
+        # 只解析本次冻结的接线与模型参数；不按当前接线重做观测。
+        _, values, identity = model_quantities(result.configuration, req)
         if (not cable or raw["receive_cable_calibration"]["simulated"] is not True
-                or cable.lab_profile_id != report.lab_id or cable.frequency_mhz != req.frequency_mhz):
+                or cable.lab_profile_id != report.lab_id
+                or any(getattr(cable, key) != value for key, value in identity.items())
+                or not math.isclose(cable.source_power_dbm - cable.received_power_dbm, cable.loss_db, abs_tol=1e-12)
+                or not math.isclose(cable.loss_db, values[("node", identity["cable_node_id"])], abs_tol=1e-12)):
             return None
         observation = db.query(DiagnosticRun).filter_by(
             id=cable.run_id, lab_profile_id=report.lab_id, kind="scpi_sequence",
             target_name="simulated_receive_cable_calibration", success=True,
         ).one_or_none()
-        if not observation or observation.sequence_evidence["extra"]["receive_cable_calibration"] != raw["receive_cable_calibration"]:
+        if (not observation or observation.params != identity
+                or observation.sequence_evidence["extra"]["receive_cable_calibration"] != raw["receive_cable_calibration"]):
             return None
         loss, source = cable.loss_db, str(cable.run_id)
     else:
