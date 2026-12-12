@@ -6,7 +6,8 @@ from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api import road_test as api
@@ -124,6 +125,14 @@ async def test_restart_only_stops_confirmed_dead_owner_at_saved_progress(db, mon
     archive = db.query(Report).one().content_data
     assert archive["twin_playback"]["finish_reason"] == "interrupted"
     assert archive["twin_playback"]["playback_s"] == checkpoint
+    status = await api.get_execution_status(key, db)
+    summary = (await api.list_executions(db=db))[0]
+    assert status.elapsed_time_s is None and status.remaining_time_s is None
+    assert status.progress_percent == summary.progress_percent
+    if checkpoint is None:
+        assert status.progress_percent is None
+    else:
+        assert status.progress_percent == pytest.approx(100 * 21 / 66.6)
     timeline = archive["simulation_timeline"]
     assert [e["status"] for e in timeline["events"]].count("triggered") == (1 if checkpoint else 0)
     if checkpoint is None:
@@ -194,3 +203,100 @@ async def test_invalid_clock_cannot_complete_or_claim_elapsed_time(db):
     assert (await api.get_execution(key, db)).twin_playback.playback_s is None
     await control(db, key, "stop")
     assert db.query(Report).one().content_data["simulation_timeline"]["points"] == []
+
+
+@pytest.mark.parametrize("action,original", [
+    ("start", "idle"), ("resume", "paused"), ("natural", "running"), ("restart", "running"),
+])
+async def test_log_write_failure_cannot_strand_a_twin_transition(db, monkeypatch, action, original):
+    record = await api.create_execution(ExecutionCreate(
+        mode="digital_twin", scenario_id="highway-high-speed-001",
+    ), db)
+    key = record.execution_id
+    if action != "start":
+        await control(db, key, "start")
+    if action == "resume":
+        await control(db, key, "pause")
+    if action == "restart":
+        monkeypatch.setattr(api.twin_playback, "owner_gone", lambda owner: bool(owner))
+    if action == "natural":
+        now = datetime.now() + timedelta(days=1)
+        for module in (api, import_module("app.services.road_test.vrt_execution_service")):
+            monkeypatch.setattr(module, "_utcnow", lambda: now)
+
+    async def attempt():
+        if action == "natural":
+            interval = db.get(Execution, UUID(key)).vrt_runtime_status["twin_interval"]
+            await api._advance_twin(db, key, interval)
+        elif action == "restart":
+            await api.recover_twin_runs(db)
+        else:
+            await control(db, key, action)
+
+    # 只拒绝日志写入，检验状态是否在同一事务里回滚。
+    db.execute(text("""CREATE TRIGGER reject_log BEFORE UPDATE OF execution_logs ON test_executions
+                       BEGIN SELECT RAISE(ABORT, 'log rejected'); END"""))
+    db.commit()
+    with pytest.raises(IntegrityError, match="log rejected"):
+        await attempt()
+    db.rollback()
+    assert db.get(Execution, UUID(key)).status == original
+    db.execute(text("DROP TRIGGER reject_log"))
+    await attempt()
+    if action in ("start", "resume"):
+        await control(db, key, "stop")
+    assert db.query(Report).one().status == "completed"
+
+
+async def test_status_and_summary_use_live_clock_and_terminal_time(db, monkeypatch):
+    now = datetime(2026, 12, 1)
+    for module in (api, import_module("app.services.road_test.vrt_execution_service")):
+        monkeypatch.setattr(module, "_utcnow", lambda: now)
+    key = await start(db, 2)
+    now += timedelta(seconds=5)
+    state = await api.get_execution_status(key, db)
+    assert state.elapsed_time_s == 5 and state.current_time_s == 10
+    assert state.remaining_time_s == pytest.approx(28.3)
+    assert (await api.list_executions(db=db))[0].progress_percent == pytest.approx(100 * 10 / 66.6)
+    await control(db, key, "pause")
+    now += timedelta(seconds=30)
+    state = await api.get_execution_status(key, db)
+    assert state.elapsed_time_s == 35 and state.current_time_s == 10
+    await control(db, key, "stop")
+    now += timedelta(days=1)
+    state = await api.get_execution_status(key, db)
+    assert state.elapsed_time_s == 35 and state.remaining_time_s is None
+    assert state.current_time_s == 10
+
+
+@pytest.mark.parametrize("status", ["completed", "failed", "pending"])
+async def test_unverified_twin_archive_can_only_rebuild_from_matching_execution(db, status):
+    key = await start(db)
+    await control(db, key, "complete")
+    report = db.query(Report).one()
+    report.status = status
+    report.content_data = {"execution_id": key, "mode": "digital_twin"}
+    db.commit()
+    if status == "pending":
+        assert (await api.get_execution(key, db)).twin_archive.status == "generating"
+        with pytest.raises(HTTPException):
+            await api.archive_execution_report(key, db)
+        report.error_message = "旧版生成失败"
+        db.commit()
+    assert (await api.get_execution(key, db)).twin_archive.status == "rebuild"
+    assert (await api.archive_execution_report(key, db))["id"] == str(report.id)
+    assert (await api.get_execution(key, db)).twin_archive.status == "completed"
+
+
+async def test_archive_with_conflicting_execution_identity_is_not_rebuilt(db):
+    key = await start(db)
+    await control(db, key, "complete")
+    report = db.query(Report).one()
+    report.content_data = {"execution_id": "another", "mode": "digital_twin"}
+    db.commit()
+    assert (await api.get_execution(key, db)).twin_archive.status == "unknown"
+    with pytest.raises(HTTPException) as rejected:
+        await api.archive_execution_report(key, db)
+    assert rejected.value.status_code == 409
+    await api._archive_execution_report(key, db)
+    assert report.content_data["execution_id"] == "another"

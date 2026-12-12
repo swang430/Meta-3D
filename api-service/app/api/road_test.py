@@ -678,27 +678,38 @@ async def get_execution(execution_id: str, db: Session = Depends(get_db)):
 
 
 def _twin_archive(db, row):
-    from app.services.report_service import report_has_vrt_archive_trust
-
     report = db.query(TestReport).filter_by(road_test_execution_id=str(row.id)).first()
     if report is None:
         runtime = row.vrt_runtime_status or {}
         if runtime.get("twin_archive_pending"):
             return TwinArchive(status="generating")
         return TwinArchive(status="missing", error=runtime.get("twin_archive_error"))
+    return _twin_report_status(report, str(row.id))
+
+
+def _twin_report_status(report, execution_id):
+    from app.services.report_service import report_has_vrt_archive_trust
+
     key = str(report.id)
-    if report.status == ReportStatus.GENERATING:
+    if report.status == ReportStatus.GENERATING or (
+        report.status == ReportStatus.PENDING and not report.error_message
+    ):
+        # 刚登记到取得写入权之间也是 pending，不允许另一请求抢先重建。
         return TwinArchive(status="generating", report_id=key)
-    if report.status == ReportStatus.FAILED or (report.status == ReportStatus.PENDING and report.error_message):
+    content = report.content_data
+    if (report.status not in (ReportStatus.COMPLETED, ReportStatus.FAILED, ReportStatus.PENDING)
+            or report.test_execution_ids or not isinstance(content, dict)
+            or content.get("execution_id") not in (None, execution_id)
+            or content.get("mode") not in (None, "digital_twin")):
+        return TwinArchive(status="unknown", report_id=key, error="无法确认报告的归属或状态，请先核对报告记录。")
+    if not report_has_vrt_archive_trust(content):
+        return TwinArchive(status="rebuild", report_id=key, error="旧版报告的内容来源未核实，请从本次执行记录重新归档。")
+    if report.status != ReportStatus.COMPLETED:
         error = report.error_message or ""
         if not error.startswith("模拟报告"):
             error = "模拟报告文件生成失败，请在报告详情中重试。"
         return TwinArchive(status="failed", report_id=key, error=error)
-    if report.status == ReportStatus.PENDING:
-        return TwinArchive(status="generating", report_id=key)
-    if report.status == ReportStatus.COMPLETED and report_has_vrt_archive_trust(report.content_data):
-        return TwinArchive(status="completed", report_id=key)
-    return TwinArchive(status="unknown", report_id=key, error="未能确认该报告的归档状态，请先核对报告记录。")
+    return TwinArchive(status="completed", report_id=key)
 
 
 _twin_tasks: dict[str, asyncio.Task] = {}
@@ -1041,8 +1052,9 @@ async def archive_execution_report(execution_id: str, db: Session = Depends(get_
 
     if row.mode == "digital_twin":
         execution_id = str(row.id)
-        if _twin_archive(db, row).status == "generating":
-            raise HTTPException(409, "报告正在生成或尚未确认生成任务已结束，请勿重复归档。")
+        archive = _twin_archive(db, row)
+        if archive.status not in ("missing", "completed", "rebuild"):
+            raise HTTPException(409, archive.error or "报告正在生成或尚未确认生成任务已结束，请勿重复归档。")
     await _archive_execution_report(execution_id, db)
     db.expire_all()
     report = db.query(TestReport).filter(
@@ -1112,6 +1124,10 @@ async def _archive_execution_report(execution_id: str, db: Session):
         # 1. Generate full report (Pydantic model)
         # Note: We temporarily allow report generation even if status is just changed
         report_data: ExecutionReport = await _generate_execution_report(execution_id, db)
+        if (report_data.mode == TestMode.DIGITAL_TWIN and existing_report is not None
+                and _twin_report_status(existing_report, execution_id).status != "rebuild"):
+            # 自动归档与手动入口遵守相同的报告归属及写入状态限制。
+            return
         
         # 2. Convert to JSON dict
         content_data = report_data.model_dump(mode="json")

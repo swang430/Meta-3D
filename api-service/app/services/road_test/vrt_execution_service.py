@@ -83,6 +83,32 @@ def _matching_state(db, row, expected_status):
     return query
 
 
+def _logs_with_entry(row, level, message, source):
+    return [*(row.execution_logs or []), {
+        "timestamp": _utcnow().isoformat() + "Z",
+        "level": level, "message": message, "source": source,
+    }]
+
+
+def _twin_timing(row):
+    """详情、状态推送和执行列表都按同一时刻与冻结输入计算。"""
+    now = _utcnow()
+    cursor = twin_playback.elapsed(row, now)
+    wall = row.duration_sec
+    if row.status in ("running", "paused") and row.started_at:
+        wall = (now - row.started_at).total_seconds()
+    elif row.status == "idle":
+        wall = 0.0
+    progress = remaining = None
+    if cursor is not None:
+        duration = row.vrt_twin_input["scenario_snapshot"]["route"]["duration_s"]
+        progress = 100 * cursor / duration
+        if row.status in ("running", "paused", "idle"):
+            remaining = (duration - cursor) / row.vrt_twin_input["acceleration_factor"]
+    return dict(current_time_s=cursor, elapsed_time_s=wall,
+                progress_percent=progress, remaining_time_s=remaining)
+
+
 # ──────────────────────────────────────────────────────────────────────────
 # Service
 # ──────────────────────────────────────────────────────────────────────────
@@ -208,6 +234,8 @@ class VrtExecutionService:
             runtime["twin_elapsed_s"] = twin_playback.elapsed(row, now)
             twin_playback.set_interval(runtime, now, target_status == ExecutionStatus.RUNNING)
             values["vrt_runtime_status"] = runtime
+            # 日志不能在状态提交后单独失败，否则调用方会错过调度或归档。
+            values["execution_logs"] = _logs_with_entry(row, "INFO", log_message, "System")
 
         query = _matching_state(db, row, expected_status)
         if (expected_status in (ExecutionStatus.IDLE, ExecutionStatus.PAUSED)
@@ -231,7 +259,7 @@ class VrtExecutionService:
         db.commit()
         db.expire_all()
         transitioned_row = self.get(db, execution_id)
-        if transitioned_row is not None:
+        if transitioned_row is not None and "execution_logs" not in values:
             self.append_log(
                 db,
                 transitioned_row.id,
@@ -337,9 +365,10 @@ class VrtExecutionService:
                 cursor = twin_playback.elapsed(row, completed_at)
             runtime.update(twin_elapsed_s=cursor, twin_running_since=None, twin_finish_reason=reason,
                            twin_owner=None, twin_archive_pending=True)
-            if cursor is not None:
-                runtime["progress_percent"] = 100 * cursor / duration
+            runtime["progress_percent"] = None if cursor is None else 100 * cursor / duration
+            runtime["elapsed_time_s"] = values.get("duration_sec")
             values["vrt_runtime_status"] = runtime
+            values["execution_logs"] = _logs_with_entry(row, "INFO", log_message, "System")
 
         if partial_diagnostic:
             values["vrt_runtime_status"] = {**(row.vrt_runtime_status or {}), "diagnostic_result":"partial"}
@@ -351,7 +380,7 @@ class VrtExecutionService:
         db.commit()
         db.expire_all()
         terminal_row = self.get(db, execution_id)
-        if terminal_row is not None:
+        if terminal_row is not None and "execution_logs" not in values:
             self.append_log(
                 db,
                 terminal_row.id,
@@ -453,15 +482,7 @@ class VrtExecutionService:
         row = db.query(TestExecutionORM).filter(TestExecutionORM.id == uid).first()
         if row is None:
             return
-        entry = {
-            "timestamp": _utcnow().isoformat() + "Z",
-            "level": level,
-            "message": message,
-            "source": source,
-        }
-        existing = list(row.execution_logs or [])
-        existing.append(entry)
-        row.execution_logs = existing
+        row.execution_logs = _logs_with_entry(row, level, message, source)
         db.commit()
 
     def append_events(
@@ -698,10 +719,10 @@ class VrtExecutionService:
         if orm.mode == "digital_twin" and orm.vrt_twin_input:
             config["digital_twin"] = orm.vrt_twin_input
             if orm.started_at:
-                now = _utcnow()
+                timing = _twin_timing(orm)
                 playback = dict(
-                    playback_s=twin_playback.elapsed(orm, now),
-                    wall_time_s=orm.duration_sec if orm.completed_at else (now - orm.started_at).total_seconds(),
+                    playback_s=timing["current_time_s"],
+                    wall_time_s=timing["elapsed_time_s"],
                     finish_reason=(orm.vrt_runtime_status or {}).get("twin_finish_reason"),
                 )
         config.pop("ota", None)
@@ -730,17 +751,15 @@ class VrtExecutionService:
     @staticmethod
     def to_test_status(orm: TestExecutionORM) -> TestStatus:
         runtime = orm.vrt_runtime_status or {}
-        if getattr(orm, "vrt_twin_input", None):
-            cursor = twin_playback.elapsed(orm, _utcnow())
-            duration = orm.vrt_twin_input["scenario_snapshot"]["route"]["duration_s"]
-            if cursor is not None:
-                runtime = {**runtime, "current_time_s": cursor, "progress_percent": 100 * cursor / duration,
-                           "remaining_time_s": (duration - cursor) / orm.vrt_twin_input["acceleration_factor"]}
-        # elapsed_time_s preferentially comes from runtime status; fall back to derived
-        elapsed = runtime.get("elapsed_time_s")
-        if elapsed is None and orm.started_at is not None:
-            end = orm.completed_at or _utcnow()
-            elapsed = (end - orm.started_at).total_seconds()
+        if orm.mode == "digital_twin" and getattr(orm, "vrt_twin_input", None):
+            runtime = {**runtime, **_twin_timing(orm)}
+            elapsed = runtime["elapsed_time_s"]
+        else:
+            elapsed = runtime.get("elapsed_time_s")
+            if elapsed is None and orm.started_at is not None:
+                end = orm.completed_at or _utcnow()
+                elapsed = (end - orm.started_at).total_seconds()
+            elapsed = elapsed or 0.0
         hw = orm.hardware_status or {}
         status_text = hw.get("instrument_status")
         if ((getattr(orm, "vrt_conducted_setup", None) or {}).get("diagnostic") is not None
@@ -758,7 +777,7 @@ class VrtExecutionService:
             execution_id=str(orm.id),
             status=ExecutionStatus(orm.status),
             progress_percent=runtime.get("progress_percent", 0.0),
-            elapsed_time_s=elapsed or 0.0,
+            elapsed_time_s=elapsed,
             remaining_time_s=runtime.get("remaining_time_s"),
             cpu_usage_percent=runtime.get("cpu_usage_percent"),
             memory_usage_mb=runtime.get("memory_usage_mb"),
@@ -827,6 +846,8 @@ class VrtExecutionService:
     @staticmethod
     def to_summary(orm: TestExecutionORM, scenario_name: str) -> ExecutionSummary:
         runtime = orm.vrt_runtime_status or {}
+        if orm.mode == "digital_twin" and orm.vrt_twin_input:
+            runtime = _twin_timing(orm)
         return ExecutionSummary(
             diagnostic_result=_diagnostic_result(orm),
             conducted=orm.vrt_conducted_setup if orm.mode == "conducted" else None,
