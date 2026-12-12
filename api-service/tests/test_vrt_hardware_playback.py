@@ -417,3 +417,4 @@ async def test_disconnected_cell_records_missing_throughput_without_reading_reta
     assert samples["connection_state"]["value"] is False
     assert samples["dl_throughput_mbps"]["value"] is None
     assert samples["dl_throughput_mbps"]["throughput_readback"] is None
+    assert samples["playback_position_s"]["value"] is None

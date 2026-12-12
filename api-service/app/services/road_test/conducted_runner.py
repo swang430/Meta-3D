@@ -117,10 +117,12 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
     elif (not physical and lte_basis is None) or connected:
         rates = await station.get_throughput_metrics()
         throughput = rates.dl_throughput_current_mbps if physical else rates.dl_throughput_mbps
+    # 仅为模拟采样批次开始时的软件进度，不替代设备回读或路线帧时间。
+    position = elapsed if not physical and is_mock_driver(channel) else None
     for metric, value, driver in (
         ("connection_state", connected, station),
         ("dl_throughput_mbps", throughput, station),
-        ("playback_position_s", None, channel),
+        ("playback_position_s", position, channel),
     ):
         executions.record_observation(db, key, metric=metric, value=value, driver=driver, time_s=elapsed,
                                       throughput_readback=rates, current_throughput=physical and window is None,
