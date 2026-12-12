@@ -1,3 +1,4 @@
+import { formatVrtNumber } from './vrtNumber'
 import { preparationError } from './preparationError'
 import { useEffect, useState } from 'react'
 import {
@@ -249,7 +250,7 @@ function Editor({
           route.type !== 'generated' && (
             <Text>
               原始轨迹（只读） · {route.waypoints.length} 个航点 ·{' '}
-              {route.duration_s} 秒
+              {formatVrtNumber(route.duration_s)} 秒
             </Text>
           )
         )}

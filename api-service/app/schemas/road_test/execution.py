@@ -59,10 +59,10 @@ class TestStatus(BaseModel):
     diagnostic_result: Literal["partial"] | None = None
     execution_id: str = Field(description="Execution ID")
     status: ExecutionStatus = Field(description="Current status")
-    progress_percent: float = Field(description="Progress percentage (0-100)")
+    progress_percent: float | None = Field(description="进度百分比（0 至 100），数字孪生没有可靠进度时为空")
 
     # Timing
-    elapsed_time_s: float = Field(description="Elapsed time in seconds")
+    elapsed_time_s: float | None = Field(description="实际经过秒数，数字孪生中断后无法确认时为空")
     remaining_time_s: Optional[float] = Field(None, description="Estimated remaining time")
 
     # Resource status
@@ -166,9 +166,25 @@ class TestMetrics(BaseModel):
 
 # ===== Test Execution =====
 
+class TwinPlayback(BaseModel):
+    """模型播放进度与真实经过时间分开；重启后不推算中断期间的进度。"""
+    playback_s: float | None
+    wall_time_s: float | None
+    finish_reason: Literal["natural", "manual", "stopped", "interrupted"] | None
+
+
+class TwinArchive(BaseModel):
+    """从当前报告记录读取，不能由执行是否结束推断。"""
+    status: Literal["missing", "generating", "completed", "failed", "rebuild", "unknown"]
+    report_id: str | None = None
+    error: str | None = None
+
+
 class TestExecution(BaseModel):
     """Test execution instance"""
     diagnostic_result: Literal["partial"] | None = None
+    twin_playback: TwinPlayback | None = None
+    twin_archive: TwinArchive | None = None
     execution_id: str = Field(description="Unique execution ID")
     mode: TestMode = Field(description="Test mode")
     status: ExecutionStatus = Field(description="Current status")
@@ -230,7 +246,7 @@ class ExecutionSummary(BaseModel):
     scenario_name: str
     start_time: Optional[UTCDateTime]
     duration_s: Optional[float]
-    progress_percent: float
+    progress_percent: float | None
     created_by: Optional[str]
 
 
@@ -426,6 +442,7 @@ class TwinComparison(BaseModel):
 
 class ExecutionReport(BaseModel):
     """Complete execution report"""
+    twin_playback: TwinPlayback | None = None
     simulation_input: Optional[dict] = None
     simulation_timeline: Optional[TwinTimeline] = None
     conducted_setup: Optional[Dict[str, Any]] = None

@@ -64,10 +64,11 @@ async def lifespan(app: FastAPI):
         from app.services.road_test.conducted_runner import recover_conducted_runs
         with SessionLocal() as db:
             recover_conducted_runs(db)
+            await road_test.recover_twin_runs(db)
         logger.info("Database initialized successfully")
     except Exception as e:
         logger.error(f"Database initialization failed: {e}")
-        raise RuntimeError("无法读取传导和 OTA 执行的恢复记录，设备控制服务未启动。") from e
+        raise RuntimeError("无法读取虚拟路测执行的恢复记录，设备控制服务未启动。") from e
 
     # 门审 #217 F4 的后继: 复位计划链遗留的僵尸行。ARCH-1 S4b 删掉了
     # test_plan_runner, 该职责由 test_case_runner 接管 (三类行: TestPlan /
@@ -173,6 +174,7 @@ async def lifespan(app: FastAPI):
 
     from app.services.road_test.conducted_runner import shutdown_conducted_runs
     await shutdown_conducted_runs()
+    await road_test.shutdown_twin_runs()
 
     # Shutdown HAL service
     from app.services.instrument_hal_service import shutdown_hal_service

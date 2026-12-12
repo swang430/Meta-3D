@@ -27,6 +27,6 @@ export function useTestHistory(filters?: HistoryFilters) {
   return useQuery({
     queryKey: testHistoryKeys.list(filters),
     queryFn: () => api.getExecutionHistory(filters),
-    staleTime: 30000, // 30 seconds
+    staleTime: filters?.execution_id ? 0 : 30000,
   })
 }

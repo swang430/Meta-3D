@@ -10,6 +10,7 @@ import {
 import { TrialSceneSettings } from './ScenarioEditorDialog'
 import { ConductedBusinessSettings } from './ConductedBusinessSettings'
 import { CdlChamberSetup } from './CdlChamberSetup'
+import { formatVrtNumber } from './vrtNumber'
 import { OtaSetup } from './OtaSetup'
 import type { OtaPreparation, OtaSelection, ExecutionStatus } from '../../types/roadTest'
 import { TestReportModal } from './TestReportModal'
@@ -137,7 +138,7 @@ export function OtaExecutionModal({ opened, onClose, scenario, initialId, initia
       {snapshot && <OtaSetup snapshot={snapshot} />}
       {!id && <Button disabled={!snapshot || preview.isFetching || preview.isError || preview.isPlaceholderData} loading={save.isPending} onClick={() => save.mutate()}>保存准备记录</Button>}
       {id && <Text>执行编号 {id} · 服务端状态 {status ? labels[status] : '尚未取得'}</Text>}
-      {state.data && <Text>服务端进度 {state.data.progress_percent}% · 已用 {state.data.elapsed_time_s} 秒</Text>}
+      {state.data && <Text>服务端进度 {formatVrtNumber(state.data.progress_percent)}% · 已用 {formatVrtNumber(state.data.elapsed_time_s)} 秒</Text>}
       {state.data?.last_error && <Alert color="red">{state.data.last_error}</Alert>}
       {state.data?.warnings.map((message, i) => <Text key={i}>{message}</Text>)}
       {error && <Alert color="red" title="请求失败">{preparationError(error)}</Alert>}

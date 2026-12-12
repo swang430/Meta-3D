@@ -68,7 +68,7 @@ def get_dashboard(db: Session = Depends(get_db)):
         # ARCH-1 S4b: 原先这里读 TestPlanExecution (封存表) 取最近 10 条计划执行。
         # 计划链拆除后该表不再有写入方, 列表从 VRT 执行 (test_executions) 起头。
         # ⚠️ 用例执行 (executed_by=test_case_runner) 目前**不进这个列表** ——
-        # 但主控台真正显示的「最近执行」走的是 /test-executions (S2 换源),
+        # 但主控台真正显示的「最近执行」走的是 /test-executions/dashboard，
         # 不是这里; 本端点整条链的消费方是零 (设计稿 §1.5), 故不换源。
         recent_tests = []
 

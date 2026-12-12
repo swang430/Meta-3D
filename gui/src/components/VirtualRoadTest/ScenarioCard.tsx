@@ -4,6 +4,7 @@
  * Display scenario summary in card format with edit/delete actions
  */
 
+import { formatVrtNumber } from './vrtNumber'
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Modal, Card, Text, Badge, Group, Button, Stack, ActionIcon, Menu } from '@mantine/core'
@@ -180,7 +181,7 @@ export default function ScenarioCard({ scenario, onViewHistory, onRefresh, onPre
         <Group gap="xs">
           <IconClock size={14} />
           <Text size="xs" c="dimmed">
-            时长: {Math.round(scenario.duration_s)}秒 (~{Math.round(scenario.duration_s / 60)}分钟)
+            时长: {formatVrtNumber(scenario.duration_s)}秒 (~{Math.round(scenario.duration_s / 60)}分钟)
           </Text>
         </Group>
 

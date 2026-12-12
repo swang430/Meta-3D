@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import List, Optional, Any, Literal
+import asyncio
 import logging
 import json
 from uuid import UUID
@@ -17,6 +18,8 @@ from datetime import datetime
 
 from app.db.database import get_db
 from app.models.report import TestReport, ReportType, ReportStatus, ReportFormat
+from app.models.test_plan import TestExecution as ExecutionRow
+from app.schemas.road_test.execution import TwinArchive
 
 from app.schemas.road_test import (
     RoadTestScenario,
@@ -668,7 +671,100 @@ async def get_execution(execution_id: str, db: Session = Depends(get_db)):
     row = vrt_execution_service.get(db, execution_id)
     if row is None:
         raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
-    return vrt_execution_service.to_test_execution(row)
+    detail = vrt_execution_service.to_test_execution(row)
+    if row.mode == "digital_twin" and row.status in ("completed", "stopped", "failed"):
+        detail.twin_archive = _twin_archive(db, row)
+    return detail
+
+
+def _twin_archive(db, row):
+    report = db.query(TestReport).filter_by(road_test_execution_id=str(row.id)).first()
+    if report is None:
+        runtime = row.vrt_runtime_status or {}
+        # 终态中的待归档标记只记录意图，进程可能在创建报告前退出。
+        # 没有报告行就没有写入权；自动与手动入口仍由执行编号唯一约束仲裁。
+        if runtime.get("twin_archive_pending"):
+            return TwinArchive(status="missing", error="播放已结束，尚未找到报告记录。可从本次执行手动归档。")
+        return TwinArchive(status="missing", error=runtime.get("twin_archive_error"))
+    return _twin_report_status(report, str(row.id))
+
+
+def _twin_report_status(report, execution_id):
+    from app.services.report_service import report_has_vrt_archive_trust
+
+    key = str(report.id)
+    if report.status == ReportStatus.GENERATING or (
+        report.status == ReportStatus.PENDING and not report.error_message
+    ):
+        # 刚登记到取得写入权之间也是 pending，不允许另一请求抢先重建。
+        return TwinArchive(status="generating", report_id=key)
+    content = report.content_data
+    if (report.status not in (ReportStatus.COMPLETED, ReportStatus.FAILED, ReportStatus.PENDING)
+            or report.test_execution_ids or not isinstance(content, dict)
+            or content.get("execution_id") not in (None, execution_id)
+            or content.get("mode") not in (None, "digital_twin")):
+        return TwinArchive(status="unknown", report_id=key, error="无法确认报告的归属或状态，请先核对报告记录。")
+    if not report_has_vrt_archive_trust(content):
+        return TwinArchive(status="rebuild", report_id=key, error="旧版报告的内容来源未核实，请从本次执行记录重新归档。")
+    if report.status != ReportStatus.COMPLETED:
+        error = report.error_message or ""
+        if not error.startswith("模拟报告"):
+            error = "模拟报告文件生成失败，请在报告详情中重试。"
+        return TwinArchive(status="failed", report_id=key, error=error)
+    return TwinArchive(status="completed", report_id=key)
+
+
+_twin_tasks: dict[str, asyncio.Task] = {}
+
+
+async def shutdown_twin_runs():
+    tasks = [t for t in _twin_tasks.values() if t.get_loop() is asyncio.get_running_loop()]
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def _advance_twin(db, key, interval):
+    row = vrt_execution_service.get(db, key)
+    if not row or not twin_playback.valid_interval(row, interval):
+        return None
+    cursor = twin_playback.elapsed(row, _utcnow())
+    duration = row.vrt_twin_input["scenario_snapshot"]["route"]["duration_s"]
+    if cursor >= duration:
+        if vrt_execution_service.complete(db, key, twin_interval=interval) is not None:
+            await _archive_execution_report(key, db)
+        return None
+    # 只保存已经走过的进度，不修改本段计时起点。重启时只认这个检查点。
+    updated = db.query(ExecutionRow).filter(
+        ExecutionRow.id == row.id, ExecutionRow.mode == "digital_twin", ExecutionRow.status == "running",
+        ExecutionRow.vrt_runtime_status["twin_interval"].as_string() == interval,
+    ).update({"vrt_runtime_status": {**row.vrt_runtime_status, "twin_checkpoint_s": cursor,
+                                    "progress_percent": 100 * cursor / duration}}, synchronize_session=False)
+    remaining = (duration - cursor) / row.vrt_twin_input["acceleration_factor"]
+    db.commit()
+    return remaining if updated == 1 else None
+
+
+async def _run_twin(bind, key, interval, remaining):
+    while remaining is not None:
+        await asyncio.sleep(min(remaining, 1))
+        try:
+            with Session(bind) as db:
+                remaining = await _advance_twin(db, key, interval)
+        except Exception:
+            logger.exception("未能保存数字孪生 %s 的进度，稍后重新核对。", key)
+            remaining = 1
+
+
+async def recover_twin_runs(db):
+    rows = db.query(ExecutionRow).filter_by(mode="digital_twin", status="running").all()
+    for row in rows:
+        runtime = row.vrt_runtime_status or {}
+        interval = runtime.get("twin_interval")
+        if twin_playback.valid_interval(row, interval) and twin_playback.owner_gone(runtime.get("twin_owner")):
+            key = str(row.id)
+            if vrt_execution_service.stop(db, key, twin_interval=interval) is not None:
+                await _archive_execution_report(key, db)
 
 
 @router.post("/executions/{execution_id}/control", response_model=ExecutionControlReceipt,
@@ -686,11 +782,13 @@ async def control_execution(
         raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
 
     current = ExecutionStatus(row.status)
+    previous_interval = (row.vrt_runtime_status or {}).get("twin_interval")
+    if row.mode == "digital_twin":
+        execution_id = str(row.id)
     action = control.action.value if hasattr(control.action, "value") else control.action
     logger.info("[Control] %s requested for %s (current=%s)", action, execution_id, current.value)
 
     if action in ("start", "resume"):
-        from app.models.test_plan import TestExecution as ExecutionRow
         busy = db.query(ExecutionRow.id).filter(
             ExecutionRow.mode.in_(["digital_twin", "conducted", "ota"]),
             ExecutionRow.status.in_(["initializing", "running", "paused"]),
@@ -783,6 +881,16 @@ async def control_execution(
     else:
         raise HTTPException(status_code=400, detail=f"Unknown action: {action}")
 
+    if action in ("start", "resume"):
+        interval = (transitioned.vrt_runtime_status or {}).get("twin_interval")
+        if twin_playback.valid_interval(transitioned, interval):
+            remaining = vrt_execution_service.to_test_status(transitioned).remaining_time_s
+            task = asyncio.create_task(_run_twin(db.get_bind(), str(transitioned.id), interval, remaining))
+            _twin_tasks[interval] = task
+            task.add_done_callback(lambda finished: _twin_tasks.pop(interval, None))
+    elif previous_interval in _twin_tasks:
+        # 同一进程中不必再等待旧计时器唤醒。跨进程的撤销由数据库区间校验保证。
+        _twin_tasks[previous_interval].cancel()
     return {"status": "success", "execution_id": execution_id, "action": action}
 
 
@@ -944,6 +1052,11 @@ async def archive_execution_report(execution_id: str, db: Session = Depends(get_
             detail="VRT report archival is available only after the execution is terminal.",
         )
 
+    if row.mode == "digital_twin":
+        execution_id = str(row.id)
+        archive = _twin_archive(db, row)
+        if archive.status not in ("missing", "completed", "rebuild"):
+            raise HTTPException(409, archive.error or "报告正在生成或尚未确认生成任务已结束，请勿重复归档。")
     await _archive_execution_report(execution_id, db)
     db.expire_all()
     report = db.query(TestReport).filter(
@@ -952,7 +1065,7 @@ async def archive_execution_report(execution_id: str, db: Session = Depends(get_
     if report is None:
         raise HTTPException(
             status_code=500,
-            detail="VRT report archival failed before a recoverable report was created.",
+            detail="归档失败，未能创建报告记录。请核对本次执行资料后重试。",
         )
     payload = {"id": str(report.id), "title": report.title, "status": report.status}
     if report.status == ReportStatus.COMPLETED.value:
@@ -982,6 +1095,7 @@ async def _archive_execution_report(execution_id: str, db: Session):
     """
     Helper to generate and save execution report to database (Option B+)
     """
+    failure = "无法根据执行记录生成模拟报告内容，请核对本次执行资料后重新归档。"
     try:
         # DEBUG ENTRY
         logger.info(f"Archiving execution report for {execution_id}")
@@ -1012,6 +1126,10 @@ async def _archive_execution_report(execution_id: str, db: Session):
         # 1. Generate full report (Pydantic model)
         # Note: We temporarily allow report generation even if status is just changed
         report_data: ExecutionReport = await _generate_execution_report(execution_id, db)
+        if (report_data.mode == TestMode.DIGITAL_TWIN and existing_report is not None
+                and _twin_report_status(existing_report, execution_id).status != "rebuild"):
+            # 自动归档与手动入口遵守相同的报告归属及写入状态限制。
+            return
         
         # 2. Convert to JSON dict
         content_data = report_data.model_dump(mode="json")
@@ -1060,6 +1178,11 @@ async def _archive_execution_report(execution_id: str, db: Session):
                 notes=report_data.notes,
                 tags=["VRT", report_data.mode.value, report_data.overall_result]
             )
+            failure = "无法保存模拟报告记录，请检查数据库连接后重新归档。"
+            if report_data.mode == TestMode.DIGITAL_TWIN:
+                vrt_row = vrt_execution_service.get(db, execution_id)
+                vrt_row.vrt_runtime_status = {**(vrt_row.vrt_runtime_status or {}),
+                                              "twin_archive_pending": False, "twin_archive_error": None}
             db.add(new_report)
             try:
                 db.commit()
@@ -1132,13 +1255,17 @@ async def _archive_execution_report(execution_id: str, db: Session):
             # row out of generating, so this conditional update retains the
             # existing retryable pending behavior.
             if target_report:
+                error = f"PDF generation failed: {str(pdf_err)}"
+                if report_data.mode == TestMode.DIGITAL_TWIN:
+                    error = ("模拟报告文件读写失败，请检查写入权限和剩余空间后重试。"
+                             if isinstance(pdf_err, OSError) else "模拟报告文件生成失败，请核对报告内容后重试。")
                 reset = db.query(TestReport).filter(
                     TestReport.id == target_report.id,
-                    TestReport.status != ReportStatus.GENERATING.value,
+                    TestReport.status.in_([ReportStatus.PENDING.value, ReportStatus.FAILED.value]),
                 ).update(
                     {
                         TestReport.status: ReportStatus.PENDING.value,
-                        TestReport.error_message: f"PDF generation failed: {str(pdf_err)}",
+                        TestReport.error_message: error,
                     },
                     synchronize_session=False,
                 )
@@ -1160,7 +1287,14 @@ async def _archive_execution_report(execution_id: str, db: Session):
     except Exception as e:
         logger.error(f"Failed to archive VRT report for {execution_id}: {e}")
         logger.error(traceback.format_exc())
-        # Don't raise exception to client, just log error (background task style)
+        db.rollback()
+        row = vrt_execution_service.get(db, execution_id)
+        if row and row.mode == "digital_twin":
+            row.vrt_runtime_status = {
+                **(row.vrt_runtime_status or {}), "twin_archive_pending": False,
+                "twin_archive_error": failure,
+            }
+            db.commit()
 
 def get_attr_or_item(obj: Any, key: str, default: Any = None) -> Any:
     """Helper to get value from object or dict safely"""
@@ -1466,6 +1600,7 @@ async def _generate_execution_report(execution_id: str, db: Session) -> Executio
             # Results
             conducted_setup=row.vrt_conducted_setup if row.mode == "conducted" else None,
             ota_setup=row.vrt_ota_setup if row.mode == "ota" else None,
+            twin_playback=execution.twin_playback,
             simulation_input=row.vrt_twin_input,
             simulation_timeline=twin_playback.timeline(row, _utcnow()) if row.vrt_twin_input else None,
             observations=observations,

@@ -36,7 +36,7 @@ def _override_get_db():
 
 
 @pytest.fixture(autouse=True)
-def _isolated_db(monkeypatch):
+def _isolated_db(monkeypatch, client):
     Base.metadata.create_all(bind=_engine)
     prior = app.dependency_overrides.get(get_db)
     app.dependency_overrides[get_db] = _override_get_db
@@ -51,6 +51,8 @@ def _isolated_db(monkeypatch):
     try:
         yield
     finally:
+        from app.api.road_test import shutdown_twin_runs
+        client.portal.call(shutdown_twin_runs)
         if prior is None:
             app.dependency_overrides.pop(get_db, None)
         else:

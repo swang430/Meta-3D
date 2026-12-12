@@ -35,7 +35,7 @@ test('completed legacy reports offer recovery instead of unsafe download', () =>
   assert.match(listSource, /report\.regeneration_reason/)
   assert.match(
     listSource,
-    /report\.status === 'completed'\s*&&\s*!report\.requires_regeneration/,
+    /report\.status === 'completed'\s*&&\s*report\.calibration_revocation_impact\?\.status\s*!==\s*'revoked'\s*&&\s*!report\.requires_regeneration\s*&&\s*!isUntrustedVrtReport\(report\)/,
   )
   assert.match(listSource, /重生成安全报告/)
   assert.match(listSource, /不可安全恢复/)
@@ -48,7 +48,7 @@ test('legacy recovery is the only available report action until regeneration', (
   )
   assert.match(
     listSource,
-    /!report\.requires_regeneration\s*&&\s*!isUntrustedVrtReport\(report\)\s*&&\s*\(report\.status === 'pending' \|\| report\.status === 'failed'\)/,
+    /!report\.requires_regeneration\s*&&\s*report\.calibration_revocation_impact\?\.status\s*!==\s*'revoked'\s*&&\s*!isUntrustedVrtReport\(report\)\s*&&\s*\(report\.status === 'pending' \|\| report\.status === 'failed'\)/,
   )
 })
 

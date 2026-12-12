@@ -774,7 +774,19 @@ export interface ScenarioSummary {
 
 // ===== Execution Types =====
 
+export interface TwinPlayback {
+  playback_s: number | null
+  wall_time_s: number | null
+  finish_reason: 'natural' | 'manual' | 'stopped' | 'interrupted' | null
+}
+
 export interface TestExecution {
+  twin_playback?: TwinPlayback | null
+  twin_archive?: {
+    status: 'missing' | 'generating' | 'completed' | 'failed' | 'rebuild' | 'unknown'
+    report_id?: string | null
+    error?: string | null
+  } | null
   diagnostic_result?: 'partial' | null
   execution_id: string
   mode: TestMode
@@ -799,7 +811,7 @@ export interface ExecutionSummary {
   scenario_name: string
   start_time?: string
   duration_s?: number
-  progress_percent: number
+  progress_percent: number | null
   created_by?: string
 }
 
@@ -809,11 +821,11 @@ export interface TestStatus {
   conducted_stop_pending: boolean
   execution_id: string
   status: ExecutionStatus
-  progress_percent: number
-  elapsed_time_s: number
-  remaining_time_s?: number
+  progress_percent: number | null
+  elapsed_time_s: number | null
+  remaining_time_s?: number | null
   current_waypoint_index?: number
-  current_time_s?: number
+  current_time_s?: number | null
   current_position?: { lat: number; lon: number; alt: number }
   last_error?: string
   warnings: string[]
@@ -1142,7 +1154,7 @@ export interface ConductedPreparation extends ConductedSelection {
   idle_cell_configuration_available?: boolean
   pending_checks?: string[]
   operating_frequency_mhz?: number | null
-  playback?: { duration_s: number; full_duration_s: number; duration_source: string; source_duration_s?: number | null; project_name?: string; source_frames?: number; start_s?: number; package_sha256?: string; source_kind?: string; response_count?: number; rate_hz?: number; model_settings?: { delay_spread_ns:number; delay_spread_source:string; speed_kmh:number; duration_s:number; seed:number; standard:string; power_reference:string; ray_angles?: { reference:string; normalized_offsets:number[]; cluster_spreads_deg:Record<string,number> } } }
+  playback?: { duration_s: number; full_duration_s: number; duration_source: string; time_source?: string | null; speed_m_s?: number | null; source_duration_s?: number | null; project_name?: string; source_frames?: number; start_s?: number; package_sha256?: string; source_kind?: string; response_count?: number; rate_hz?: number; model_settings?: { delay_spread_ns:number; delay_spread_source:string; speed_kmh:number; duration_s:number; seed:number; standard:string; power_reference:string; ray_angles?: { reference:string; normalized_offsets:number[]; cluster_spreads_deg:Record<string,number> } } }
 
   binding?: { simulated_device_project?: boolean; project_working_point?: {center_frequency_hz:number;bandwidth_mhz:number}; receiver_power_plan?: {reference_frame:number;common_offset_db:number;predictions:{rx:number;physical_rx:number;output_port:number|null;frame:number;target_dut_dbm:number|null;f64_connector_target_dbm:number|null}[]}; execution_mode: 'simulated' | 'real' | null; real_preflight?: { calibration?: ConductedCalibrationCheck; diagnostic_power_policy?: 'not_evaluated'; diagnostic_power?: {applicable:boolean; estimates?:{port:number;output_peak_dbm:number;measured_loss_db:number;estimated_rx_peak_dbm:number}[]} } | null } | null
   scenario_version: string
@@ -1156,6 +1168,7 @@ export interface ConductedPreparation extends ConductedSelection {
 }
 
 export interface RunnerObservation {
+  time_s?: number
   metric: 'connection_state' | 'dl_throughput_mbps' | 'ul_throughput_mbps' | 'playback_position_s'
   value: string | number | boolean | null
   unit: string
@@ -1250,6 +1263,7 @@ export interface TwinInput {
 }
 
 export interface ExecutionReport {
+  twin_playback?: TwinPlayback | null
   simulation_timeline?: TwinTimeline | null
   simulation_input?: TwinInput | null
   conducted_setup?: ConductedPreparation | null

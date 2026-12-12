@@ -2,8 +2,11 @@
 import hashlib
 import json
 import math
+import os
+import socket
+import sys
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -349,13 +352,79 @@ def freeze(scenario, config):
     )
 
 
+def _host():
+    # 不同容器可能重用同一进程编号；看不到进程命名空间时不作自动恢复。
+    host = socket.gethostname()
+    if sys.platform.startswith("linux"):
+        try:
+            host += "/" + os.readlink("/proc/self/ns/pid")
+        except OSError:
+            return None
+    return host
+
+
+def owner_gone(owner):
+    """仅同一主机、同一进程命名空间且确认原进程不存在时才接管。"""
+    if os.name != "posix" or not isinstance(owner, dict) or not owner.get("host"):
+        return False
+    pid = owner.get("pid")
+    if owner["host"] != _host() or type(pid) is not int or not 0 < pid <= 2147483647:
+        return False
+    try:
+        os.kill(pid, 0)  # 零信号只检查进程是否存在。
+    except ProcessLookupError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def set_interval(runtime, now, running):
+    runtime.update(
+        twin_interval=uuid4().hex,
+        twin_running_since=now.isoformat() if running else None,
+        twin_checkpoint_s=runtime["twin_elapsed_s"],
+        twin_owner={"host": _host(), "pid": os.getpid()} if running else None,
+    )
+
+
+def valid_interval(row, interval):
+    runtime = row.vrt_runtime_status or {}
+    setup = row.vrt_twin_input or {}
+    if (row.mode != "digital_twin" or row.status != "running" or not row.started_at
+            or not interval or interval != runtime.get("twin_interval")
+            or setup.get("model_version") != "demo-v1"):
+        return False
+    try:
+        since = datetime.fromisoformat(runtime["twin_running_since"])
+        route = setup["scenario_snapshot"]["route"]
+        duration, speed, offset = route["duration_s"], setup["acceleration_factor"], runtime["twin_elapsed_s"]
+        return (since.tzinfo is None and since >= row.started_at
+                and all(type(n) in (int, float) and math.isfinite(n) for n in (duration, speed, offset))
+                and 0 < speed <= 10000 and duration > 0 and 0 <= offset <= duration
+                and bool(route["waypoints"]))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def elapsed(row, now):
     runtime = row.vrt_runtime_status or {}
-    seconds = runtime.get("twin_elapsed_s", 0)
-    if row.status == "running" and runtime.get("twin_running_since"):
-        since = datetime.fromisoformat(runtime["twin_running_since"])
-        seconds += max(0, (now - since).total_seconds()) * row.vrt_twin_input["acceleration_factor"]
-    return min(seconds, row.vrt_twin_input["scenario_snapshot"]["route"]["duration_s"])
+    seconds = runtime.get("twin_elapsed_s", 0 if row.status == "idle" else None)
+    if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+        return None
+    try:
+        duration = row.vrt_twin_input["scenario_snapshot"]["route"]["duration_s"]
+        if not 0 <= seconds <= duration or not math.isfinite(duration) or duration <= 0:
+            return None
+        if row.status == "running":
+            since = datetime.fromisoformat(runtime["twin_running_since"])
+            speed = row.vrt_twin_input["acceleration_factor"]
+            if since < row.started_at or not 0 < speed <= 10000:
+                return None
+            seconds += max(0, (now - since).total_seconds()) * speed
+        return min(seconds, duration)
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def timeline(row, now):
@@ -369,7 +438,7 @@ def timeline(row, now):
     points = []
     for waypoint in route["waypoints"]:
         t = waypoint["time_s"]
-        if row.started_at is None or t > cutoff:
+        if row.started_at is None or cutoff is None or t > cutoff:
             break
         key = f"{setup['scenario_sha256']}/{setup['model_parameters']['seed']}/{t}"
         number = int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big")
@@ -385,7 +454,7 @@ def timeline(row, now):
     for item in setup.get("event_schedule") or []:
         if not item.get("within_route", True):
             status = "out_of_route"
-        elif row.started_at is not None and item["trigger_time_s"] <= cutoff:
+        elif row.started_at is not None and cutoff is not None and item["trigger_time_s"] <= cutoff:
             status = "triggered"
         else:
             status = "pending"

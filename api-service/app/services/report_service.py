@@ -601,12 +601,19 @@ def claim_report_generation(
     *,
     expected_content_data: Any = _UNCONDITIONAL_REPORT_SNAPSHOT,
     require_unarchived: bool = False,
+    require_retryable_vrt: bool = False,
 ) -> None:
     """Atomically acquire the single writer slot for a report artifact."""
     claim_query = db.query(TestReport).filter(
         TestReport.id == report_id,
         TestReport.status != ReportStatus.GENERATING.value,
     )
+    if require_retryable_vrt:
+        # 旧窗口发出的重试可能晚于另一个窗口的成功归档；在写入时复核，
+        # 只允许首次生成或失败重试。生成失败可能已留下不完整的文件路径。
+        claim_query = claim_query.filter(
+            TestReport.status.in_([ReportStatus.PENDING.value, ReportStatus.FAILED.value])
+        )
     if require_unarchived:
         # 同一原子claim核对归档状态，拒绝入口读取之后才完成归档的迟到请求。
         claim_query = claim_query.filter(
@@ -631,6 +638,8 @@ def claim_report_generation(
     )
     if claimed != 1:
         db.rollback()
+        if require_retryable_vrt:
+            raise ReportGenerationConflict("路测报告当前不能重复生成，请刷新后核对归档状态。")
         raise ReportGenerationConflict("Report generation is already in progress")
     db.commit()
 
@@ -892,6 +901,11 @@ class ReportService:
             report_id,
             expected_content_data=expected_content_data,
             require_unarchived=bool(calibration_impact.checked_source_count),
+            # 只有按旧内容精确比对的不可信历史归档，才允许从已完成状态重建。
+            require_retryable_vrt=bool(report.road_test_execution_id and (
+                expected_content_data is _UNCONDITIONAL_REPORT_SNAPSHOT
+                or report_has_vrt_archive_trust(expected_content_data)
+            )),
         )
         db.refresh(report)
 

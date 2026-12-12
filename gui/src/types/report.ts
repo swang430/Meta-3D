@@ -185,6 +185,7 @@ export interface CustomConfigHighlight {
  * Used by both test plans and virtual road tests
  */
 export interface ReportContentData {
+  twin_playback?: import('./roadTest').TwinPlayback | null
   mode?: string
   simulation_input?: import('./roadTest').TwinInput | null
   simulation_timeline?: import('./roadTest').TwinTimeline | null

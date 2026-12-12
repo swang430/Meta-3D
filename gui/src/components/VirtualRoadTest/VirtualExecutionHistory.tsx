@@ -31,7 +31,9 @@ import { OtaExecutionModal } from './OtaExecutionModal'
 import { ConductedExecutionModal } from './ConductedExecutionModal'
 import { TestReportModal } from './TestReportModal'
 import { describeTraffic } from './roadTraffic'
-import { TestMode } from '../../types/roadTest'
+import type { TestMode, ExecutionSummary } from '../../types/roadTest'
+import { formatVrtNumber } from './vrtNumber'
+import { runLabel } from '../../features/Dashboard/dashboardExecutions'
 import { fetchExecutions } from '../../api/roadTestService'
 
 // Local type definition to avoid Vite ESM issues with type-only exports
@@ -49,11 +51,20 @@ const STATUS_CONFIG: Record<ExecutionStatus, { icon: typeof IconCheck; color: st
   stopped: { icon: IconX, color: 'orange', label: '已停止' },
 }
 
-// 测试模式标签
-const MODE_LABELS: Record<TestMode, string> = {
-  [TestMode.DIGITAL_TWIN]: '数字孪生',
-  [TestMode.CONDUCTED]: '传导测试',
-  [TestMode.OTA]: 'OTA测试',
+function modeLabel(exec: ExecutionSummary) {
+  const setup = exec.mode === 'conducted' ? exec.conducted : exec.ota
+  const binding = setup?.binding
+  const simulatedOnly = setup?.asset?.mock_only || (binding && (
+    ('mock_only' in binding && binding.mock_only) ||
+    ('simulated_device_project' in binding && binding.simulated_device_project)
+  ))
+  return runLabel({
+    mode: exec.mode,
+    provenance: exec.mode === 'digital_twin' ? 'software'
+      : binding?.execution_mode === 'simulated' ? 'simulated'
+      : binding?.execution_mode === 'real' && !simulatedOnly ? 'real_binding' : 'unknown',
+    executed_by: null,
+  })
 }
 
 /**
@@ -152,7 +163,7 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
           </Table.Thead>
           <Table.Tbody>
             {executions.map((exec) => {
-              const statusConfig = STATUS_CONFIG[exec.status] || STATUS_CONFIG.idle
+              const statusConfig = STATUS_CONFIG[exec.status] || { icon: IconAlertCircle, color: 'gray', label: '状态未知' }
               const StatusIcon = statusConfig.icon
               const partial = exec.mode === 'conducted' && exec.status === 'stopped' && exec.diagnostic_result === 'partial'
               const simulatedProject = exec.conducted?.binding?.execution_mode === 'simulated' && exec.conducted.binding.simulated_device_project === true
@@ -161,19 +172,16 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
               const traffic = setup?.test_settings?.traffic ?? setup?.scenario_snapshot?.traffic
 
               return (
-                <Table.Tr key={exec.execution_id}>
+                <Table.Tr key={exec.execution_id} data-execution-id={exec.execution_id}>
                   <Table.Td>
-                    <Text size="sm" ff="monospace">{exec.execution_id.slice(0, 12)}...</Text>
+                    <Text size="sm" ff="monospace" title={exec.execution_id}>{exec.execution_id.slice(0, 12)}...</Text>
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm">{exec.scenario_name}</Text>
                     {setup?.road_project && <Text size="xs">{setup.playback?.project_name || '工程名称未知'} · {describeTraffic(traffic)}</Text>}
                   </Table.Td>
                   <Table.Td>
-                    <Badge size="sm" variant="light">
-                      {MODE_LABELS[exec.mode] || exec.mode}{exec.mode === 'ota' && '（模拟硬件，现场待验）'}{exec.mode === 'conducted' && (exec.conducted?.binding?.execution_mode === 'simulated'
-                        ? '（模拟硬件）' : exec.conducted?.binding?.execution_mode === 'real' ? '（真实设备绑定）' : '（绑定待确认）')}
-                    </Badge>
+                    <Text size="sm">{modeLabel(exec)}</Text>
                   </Table.Td>
                   <Table.Td>
                     <Badge
@@ -185,7 +193,7 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
                     </Badge>
                   </Table.Td>
                   <Table.Td>
-                    <Text size="sm">{exec.progress_percent}%</Text>
+                    <Text size="sm">{exec.progress_percent == null ? '未知' : formatVrtNumber(exec.progress_percent) + '%'}</Text>
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm">
@@ -196,7 +204,7 @@ export function VirtualExecutionHistory({ scenarioId, scenarioName, initialExecu
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm">
-                      {exec.duration_s ? `${Math.round(exec.duration_s)}s` : '-'}
+                      {exec.duration_s == null ? '未知' : formatVrtNumber(exec.duration_s) + ' 秒'}
                     </Text>
                   </Table.Td>
                   <Table.Td>

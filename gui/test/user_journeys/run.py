@@ -17,6 +17,7 @@ from environment import ROOT, services
 from evidence import Evidence
 from playwright.sync_api import sync_playwright
 from scope_check import cdl_scope, create_standard, wiring_change
+from vrt_replay import history, twin
 from tasks import (
     build_project,
     calibration,
@@ -103,6 +104,7 @@ def run_cohort(args, root, cohort, errors):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(
                 channel="chrome",
+                headless=not args.headed,
                 args=[
                     "--disable-background-networking",
                     "--disable-component-update",
@@ -157,7 +159,10 @@ def run_cohort(args, root, cohort, errors):
                             errors.append((label, key + "-notice"))
                     return urlsplit(url).port
 
-            if cohort in ("current", "projects"):
+            twins = [("twin-" + action, twin, (action,)) for action in ("watch", "stop", "leave")]
+            if cohort == "twin":
+                phase(current, cohort, True, twins)
+            elif cohort in ("current", "projects"):
                 phase(
                     current,
                     cohort,
@@ -179,7 +184,9 @@ def run_cohort(args, root, cohort, errors):
                         ("report-calibration", report_calibration, ()),
                         ("build-ota", build_project, ("ota",)),
                         ("rt-ota", project_test, ("ota",)),
-                    ],
+                        ("history-conducted", history, ("conducted",)),
+                        ("history-ota", history, ("ota",)),
+                    ] + (twins if cohort == "current" else []),
                 )
             elif cohort == "calibration":
                 phase(
@@ -273,10 +280,11 @@ if __name__ == "__main__":
     p.add_argument("--design", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--previous", default="61172519")
+    p.add_argument("--headed", action="store_true", help="在屏幕上显示独立 Chrome 测试窗口")
     p.add_argument(
         "--suites",
         nargs="+",
-        choices=("current", "projects", "lte", "legacy", "cdl", "calibration"),
+        choices=("current", "projects", "lte", "legacy", "cdl", "calibration", "twin"),
         default=["current", "lte", "legacy", "cdl"],
     )
     raise SystemExit(run(p.parse_args()))

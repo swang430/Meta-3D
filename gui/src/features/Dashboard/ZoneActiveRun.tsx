@@ -2,7 +2,7 @@
  * P2-8 ② 运行态 — left main zone, titled "最近执行".
  *
  * ARCH-1 S2: 数据源换到 test_executions 本表 — 每次执行一行 (用例执行 /
- * 暗室首测 / 诊断), **含 running 行** (旧版"只有终态"的注记随换源作废)。
+ * 暗室首测 / 诊断 / 虚拟路测)，含运行中、暂停和已结束的执行。
  * 进度单位是相位 (phases_done/phases_total), 不再是伪造的"成功率"。
  * phases_* 为 null = 该执行链不记相位进度, 进度条不渲染。
  * Empty list → "暂无执行记录" + 一键去 TestManagement.
@@ -23,8 +23,10 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { IconHistory, IconArrowRight, IconClock } from '@tabler/icons-react'
-import { fetchTestExecutions } from '../../api/service'
-import type { TestExecutionItem, TestExecutionStatus } from '../../types/api'
+import { listRecentExecutions } from '../../api/service'
+import { formatVrtNumber } from '../../components/VirtualRoadTest/vrtNumber'
+import { historyTarget, runLabel, runState, unavailableMessage,
+  type DashboardExecution, type NavigateToTests } from './dashboardExecutions'
 
 const STATUS_COLOR: Record<string, string> = {
   running: 'blue',
@@ -32,30 +34,9 @@ const STATUS_COLOR: Record<string, string> = {
   failed: 'red',
   cancelled: 'gray',
   pending: 'gray',
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  running: '进行中',
-  completed: '已完成',
-  failed: '失败',
-  cancelled: '已取消',
-  pending: '待执行',
-}
-
-// 来源链显示名 (executed_by)
-const SOURCE_LABEL: Record<string, string> = {
-  test_case_runner: '用例执行',
-  test_plan_runner: '计划链(旧)',
-  commissioning_api: '暗室首测',
-  commissioning_adhoc: '单相位诊断',
-}
-
-function statusColor(status: TestExecutionStatus): string {
-  return STATUS_COLOR[status] ?? 'blue'
-}
-
-function statusLabel(status: TestExecutionStatus): string {
-  return STATUS_LABEL[status] ?? status
+  paused: 'yellow',
+  stopped: 'orange',
+  skipped: 'yellow',
 }
 
 function formatStarted(iso: string | null): string {
@@ -71,23 +52,25 @@ function formatDurationSec(seconds: number | null): string {
   return `${Math.round(seconds / 60)} 分钟`
 }
 
-function ExecutionRow({ item }: { item: TestExecutionItem }) {
+function ExecutionRow({ item, navigate }: { item: DashboardExecution; navigate: NavigateToTests }) {
   const hasPhases = item.phases_done !== null && item.phases_total !== null
+  const color = STATUS_COLOR[item.status] ?? 'gray'
   return (
-    <Card withBorder radius="sm" padding="sm">
+    <Card withBorder radius="sm" padding="sm" data-execution-id={item.id}>
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
-          <Text fw={600} lineClamp={1} title={item.case_name ?? '未命名用例'}>
-            {item.case_name ?? '未命名用例'}
-            <Text span size="xs" c="dimmed" ml={6}>
-              {(item.executed_by && SOURCE_LABEL[item.executed_by]) ||
-                item.executed_by ||
-                ''}
-            </Text>
+          <Text fw={600} lineClamp={1} title={item.name}>
+            {item.name}
           </Text>
-          <Badge color={statusColor(item.status)} variant="light">
-            {statusLabel(item.status)}
+          <Badge color={color} variant="light" style={{ flexShrink: 0 }}>
+            {runState(item)}
           </Badge>
+        </Group>
+        <Group justify="space-between" gap="xs">
+          <Text size="sm">{runLabel(item)}</Text>
+          <Button variant="light" size="compact-xs" onClick={() => navigate(historyTarget(item))}>
+            查看执行
+          </Button>
         </Group>
 
         {hasPhases && (
@@ -101,7 +84,7 @@ function ExecutionRow({ item }: { item: TestExecutionItem }) {
                   ? (item.phases_done! / item.phases_total!) * 100
                   : 0
               }
-              color={statusColor(item.status)}
+              color={color}
               size="sm"
               radius="sm"
               style={{ flex: 1 }}
@@ -116,7 +99,8 @@ function ExecutionRow({ item }: { item: TestExecutionItem }) {
           <Group gap={4}>
             <IconClock size={13} color="var(--mantine-color-gray-5)" />
             <Text size="xs" c="dimmed">
-              {formatDurationSec(item.duration_sec)}
+              {item.mode && item.duration_sec != null
+                ? formatVrtNumber(item.duration_sec) + ' 秒' : formatDurationSec(item.duration_sec)}
             </Text>
           </Group>
           {item.phases_failed !== null && item.phases_failed > 0 && (
@@ -127,6 +111,7 @@ function ExecutionRow({ item }: { item: TestExecutionItem }) {
           <Text size="xs" c="dimmed">
             {formatStarted(item.started_at)}
           </Text>
+          <Text size="xs" c="dimmed" title={item.id}>编号 {item.id.slice(0, 12)}…</Text>
         </Group>
 
         {item.error_message && (
@@ -139,15 +124,18 @@ function ExecutionRow({ item }: { item: TestExecutionItem }) {
   )
 }
 
-export function ZoneActiveRun({ onNavigateTestManagement }: { onNavigateTestManagement: () => void }) {
-  const { data, isLoading, error } = useQuery({
-    // ARCH-1 S2: key 换代 — 返回形状变了必须换 queryKey (旧缓存是计划摘要形状)
-    queryKey: ['cockpit', 'executions', 'v2'],
-    queryFn: () => fetchTestExecutions({ limit: 5 }),
+export function ZoneActiveRun({ onNavigateTestManagement }: { onNavigateTestManagement: NavigateToTests }) {
+  const { data, isLoading, error, fetchStatus } = useQuery({
+    queryKey: ['cockpit', 'executions', 'v3'],
+    queryFn: listRecentExecutions,
+    retry: false,
     refetchInterval: 5_000,
   })
 
-  const items = data?.items ?? []
+  const failed = Boolean(error) || fetchStatus === 'paused'
+  const items = failed ? [] : data?.items ?? []
+  const warning = failed ? '无法读取最新执行记录，请检查网络或稍后重试。'
+    : unavailableMessage(data?.unavailable_sources ?? [])
 
   return (
     <Card withBorder radius="md" padding="lg" h="100%">
@@ -159,9 +147,9 @@ export function ZoneActiveRun({ onNavigateTestManagement }: { onNavigateTestMana
               最近执行
             </Text>
           </Group>
-          <Tooltip label="终结态历史，非实时运行流">
+          <Tooltip label="按开始时间倒序，包含运行中、已暂停和已结束的执行">
             <Badge variant="light" color="gray">
-              历史
+              最近 5 条
             </Badge>
           </Tooltip>
         </Group>
@@ -175,22 +163,22 @@ export function ZoneActiveRun({ onNavigateTestManagement }: { onNavigateTestMana
           </Group>
         )}
 
-        {error && (
-          <Alert color="red" variant="light" title="执行记录读取失败">
-            {(error as Error).message}
+        {warning && (
+          <Alert color={failed ? 'red' : 'yellow'} variant="light">
+            {warning}
           </Alert>
         )}
 
-        {!isLoading && !error && items.length === 0 && (
+        {!isLoading && !warning && items.length === 0 && (
           <Stack gap="sm" align="center" py="lg">
             <Text fw={600}>暂无执行记录</Text>
             <Text size="sm" c="dimmed">
-              尚未运行过任何测试用例
+              尚无已启动的常规测试或虚拟路测
             </Text>
             <Button
               variant="light"
               rightSection={<IconArrowRight size={16} />}
-              onClick={onNavigateTestManagement}
+              onClick={() => onNavigateTestManagement()}
             >
               去测试管理
             </Button>
@@ -200,13 +188,13 @@ export function ZoneActiveRun({ onNavigateTestManagement }: { onNavigateTestMana
         {items.length > 0 && (
           <Stack gap="sm">
             {items.map((item) => (
-              <ExecutionRow key={item.id} item={item} />
+              <ExecutionRow key={item.id} item={item} navigate={onNavigateTestManagement} />
             ))}
             <Button
               variant="subtle"
               size="xs"
               rightSection={<IconArrowRight size={14} />}
-              onClick={onNavigateTestManagement}
+              onClick={() => onNavigateTestManagement({ source: 'case' })}
             >
               查看全部执行历史
             </Button>

@@ -7,6 +7,8 @@ radar charts, and comparison bar charts.
 """
 import os
 import logging
+import math
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, List, Any, Optional
 from datetime import datetime
 from io import BytesIO
@@ -43,6 +45,86 @@ pdfmetrics.registerFontFamily(REPORT_FONT, normal=REPORT_FONT, bold=REPORT_BOLD_
                             italic=REPORT_FONT, boldItalic=REPORT_BOLD_FONT)
 
 logger = logging.getLogger(__name__)
+
+
+def _vrt_number(value, *, coordinate=False, missing="未知"):
+    """只用于报告显示，不改归档数值、时间戳和摘要。"""
+    if type(value) not in (int, float) or not math.isfinite(value):
+        return missing
+    if abs(value) >= 1e21:
+        return str(value)
+    digits = 6 if coordinate else 3
+    # 与界面 toFixed 一样，对二进制数恰好在中点的情况向远离零的方向舍入。
+    rounded = Decimal(value or 0).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
+    if value and not rounded:
+        return (">-" if value < 0 else "<") + ("0.000001" if coordinate else "0.001")
+    text = str(rounded)
+    return text if coordinate else text.rstrip("0").rstrip(".")
+
+
+def _vrt_coordinates(position):
+    coordinates = [_vrt_number(position.get(key), coordinate=True) for key in ("lat", "lon")]
+    return "未知" if "未知" in coordinates else f"({coordinates[0]}, {coordinates[1]})"
+
+
+def _vrt_endpoint(route, key, index):
+    label = route.get(key)
+    if isinstance(label, str) and label.strip():
+        return label.strip()
+    points = route.get("waypoints") or []
+    return _vrt_coordinates(points[index].get("position") or {}) if points else "未知"
+
+
+def _vrt_clock_basis(playback):
+    source = playback.get("time_source")
+    if source == "operator_constant_speed":
+        speed = playback.get("speed_m_s")
+        if type(speed) in (int, float) and math.isfinite(speed) and speed > 0:
+            return f"假定恒速 {_vrt_number(speed)} m/s 推算（非原始车速）"
+        return "假定恒速推算，速度未知"
+    if source == "operator_segment_durations":
+        return "操作员填写的分段时长"
+    # 只承认 mpdb_playback.inspect_timing 和 match_plan 核对过的原始时钟类型。
+    if source in ("FRAME.TIME_SECONDS", "FRAME.TIME_S", "meta.rtSampleTimesSeconds",
+                  "meta.lauraycsPlatform.rtSampleTimesSeconds",
+                  "compute-link-plan.manifest.json:rtSampleTimesSeconds"):
+        return f"原始帧时间（{source}）"
+    if source in ("meta.rtSampleIntervalSeconds", "meta.lauraycsPlatform.rtSampleIntervalSeconds"):
+        return f"原始帧间隔（{source}）"
+    return "未知"
+
+
+def _vrt_observation_lines(observations):
+    labels = {"connection_state": "连接状态", "dl_throughput_mbps": "下行吞吐量",
+              "ul_throughput_mbps": "上行吞吐量", "playback_position_s": "播放位置"}
+    sources = {"simulated": "模拟", "server_measured": "设备实测",
+               "diagnostic_measured": "诊断读数", "unverified": "来源未核实"}
+    # 只按未舍入的同批次采样时刻匹配。旧记录无播放位置，不从经过时间推算。
+    positions = {item["time_s"]: item["value"] for item in observations
+                 if item["metric"] == "playback_position_s" and item["provenance"] == "simulated"
+                 and type(item.get("time_s")) in (int, float) and math.isfinite(item["time_s"])
+                 and item["time_s"] >= 0 and type(item.get("value")) in (int, float)
+                 and math.isfinite(item["value"]) and item["value"] >= 0}
+    for item in observations:
+        metric, value, origin = item["metric"], item["value"], item["provenance"]
+        if metric == "connection_state":
+            display = "缺测" if value is None else str(value)
+        else:
+            display = _vrt_number(value, missing="缺测")
+        text = f"{labels[metric]} {display} {item['unit']}".strip()
+        if origin == "simulated":
+            position = positions.get(item["time_s"])
+            progress = "模拟播放未知" if position is None else f"模拟播放 {_vrt_number(position)} 秒"
+            text = progress if metric == "playback_position_s" else f"{text}，{progress}"
+        text += (f"（{sources[origin]}，{item['source']}） 采样时间 {item['sampled_at']}，"
+                 f"执行经过 {_vrt_number(item['time_s'])} 秒")
+        if origin == "simulated":
+            text += "，设备时间未测，未建立与道路的对应关系"
+        else:
+            for field, name in (("source_frame_time_s", "路线源帧时间"), ("device_playback_time_s", "设备播放时间")):
+                clock = item.get(field)
+                text += f"，{name} " + ("未知" if clock is None else f"{_vrt_number(clock)} 秒")
+        yield text
 
 
 class PDFGenerator:
@@ -184,10 +266,14 @@ class PDFGenerator:
             # P1-47C：自定义模板不能删掉正式证据。只要报告数据含服务端证据摘要，
             # 就强制保留一节；位置优先紧跟执行摘要，避免模板选择造成“证据缺席”。
             sections = list(sections)
-            if "vrt_archive_trust_schema_version" in report_data and "observations" in report_data and not any(
-                section.get("type") == "vrt_kpi_summary" for section in sections
-            ):
-                sections.append({"type": "vrt_kpi_summary", "order": 4, "title": "虚拟路测采样及判定"})
+            if "vrt_archive_trust_schema_version" in report_data and "observations" in report_data:
+                # 没有专用模板或使用旧模板时，也要能核对本次路线、注记和采样。
+                required = [("vrt_scenario", 2, "路测场景"), ("vrt_kpi_summary", 4, "虚拟路测采样及判定")]
+                if report_data.get("mode") == "digital_twin":
+                    required.append(("vrt_events", 9, "时间线注记与网络事件"))
+                for kind, order, title in required:
+                    if not any(section.get("type") == kind for section in sections):
+                        sections.append({"type": kind, "order": order, "title": title})
             if 'parameter_groups' in report_data and not any(
                 section.get('type') == 'parameter_groups' for section in sections
             ):
@@ -239,13 +325,14 @@ class PDFGenerator:
                 covers = [section for section in sections if section.get('type') == 'cover']
                 sections = covers + mandatory + [section for section in sections if section not in covers]
 
-            for section in sections:
+            for index, section in enumerate(sections):
                 section_elements = self._generate_section(section, report_data, template)
                 story.extend(section_elements)
 
-                # Add page break if not the last section
-                if section != sections[-1] and section.get('page_break_after', False):
-                    story.append(PageBreak())
+                # 章节之间只使用一种分隔。分页前再加留白可能独占下一页。
+                if index < len(sections) - 1:
+                    page_break = section.get('type') == 'cover' or section.get('page_break_after')
+                    story.append(PageBreak() if page_break else Spacer(1, 20))
 
             # Build PDF
             doc.build(story)
@@ -318,8 +405,6 @@ class PDFGenerator:
             elements.extend(self._generate_calibration_probe_section(data))
         elif section_type == 'calibration_channel_summary':
             elements.extend(self._generate_calibration_channel_section(data))
-
-        elements.append(Spacer(1, 20))
 
         return elements
 
@@ -645,6 +730,9 @@ class PDFGenerator:
             ['Generated By:', data.get('generated_by', 'System')],
         ]
 
+        if 'vrt_archive_trust_schema_version' in data:
+            metadata.append(['执行编号:', data.get("execution_id") or "未知"])
+
         if dut_info != 'N/A':
             metadata.append(['Device Under Test:', dut_info])
 
@@ -670,7 +758,6 @@ class PDFGenerator:
         ]))
 
         elements.append(table)
-        elements.append(PageBreak())
 
         return elements
 
@@ -896,7 +983,9 @@ class PDFGenerator:
         duration = exec_summary.get('total_duration_sec')
 
         # Format duration
-        if duration is None:
+        if 'vrt_archive_trust_schema_version' in data:
+            duration_str = f"{_vrt_number(duration)} 秒" if duration is not None else "未知"
+        elif duration is None:
             duration_str = "N/A"
         elif duration >= 3600:
             duration_str = f"{duration/3600:.1f} hours"
@@ -912,7 +1001,7 @@ class PDFGenerator:
             ['Failed', Paragraph(f'<font color="red">{failed}</font>', self.styles['BodyText'])],
             ['Pending', str(pending)],
             ['Pass Rate', "未判定" if pass_rate is None else f"{pass_rate:.1f}%"],
-            ['Total Duration', duration_str],
+            ['实际耗时' if 'vrt_archive_trust_schema_version' in data else 'Total Duration', duration_str],
         ]
 
         # P1-48: 跑完但一条可信判决都没有的执行既不算 passed 也不算 failed
@@ -1046,7 +1135,8 @@ class PDFGenerator:
             if isinstance(stats, dict):
                 table_rows.append([
                     Paragraph(escape(metric_name), self.styles['BodyText']),
-                    *(f"{stats[key]:.3f}" if stats.get(key) is not None else "未提供"
+                    *(_vrt_number(stats.get(key), missing="未提供") if 'vrt_archive_trust_schema_version' in data
+                      else f"{stats[key]:.3f}" if stats.get(key) is not None else "未提供"
                       for key in ("mean", "median", "std", "min", "max")),
                     str(stats["count"]) if stats.get("count") is not None else "未提供",
                 ])
@@ -1302,7 +1392,7 @@ class PDFGenerator:
             if value is not None:
                 info_rows.append([
                     Paragraph(label, self.styles['BodyText']),
-                    Paragraph(str(value), self.styles['BodyText'])
+                    Paragraph(escape(_vrt_number(value) if type(value) in (int, float) else str(value)), self.styles['BodyText'])
                 ])
 
         if len(info_rows) > 1:
@@ -1317,17 +1407,17 @@ class PDFGenerator:
             ]))
             elements.append(table)
 
-        # Route info if available
-        route = data.get('route', scenario.get('route', {}))
-        if route:
-            elements.append(Spacer(1, 12))
-            elements.append(Paragraph('<b>Route Information</b>', self.styles['BodyText']))
-            elements.append(Spacer(1, 6))
-
-            route_text = f"Start: {route.get('start_location', 'N/A')} → End: {route.get('end_location', 'N/A')}"
-            if route.get('waypoints'):
-                route_text += f" (via {len(route.get('waypoints', []))} waypoints)"
-            elements.append(Paragraph(route_text, self.styles['BodyText']))
+        # 报告顶层的路线摘要不含航点，不能用当前工作台的场景补历史执行。
+        setup_key = {"digital_twin": "simulation_input", "ota": "ota_setup",
+                     "conducted": "conducted_setup"}.get(data.get("mode"))
+        snapshot = (data.get(setup_key) or {}).get("scenario_snapshot") or {}
+        route = snapshot.get("route") or {}
+        start = _vrt_endpoint(route, "start_location", 0)
+        end = _vrt_endpoint(route, "end_location", -1)
+        duration = _vrt_number(route.get("duration_s"))
+        count = len(route["waypoints"]) if route.get("waypoints") is not None else "未知"
+        for line in (f"场景路线时长 {duration} 秒，航点数 {count}", f"起点：{start}", f"终点：{end}"):
+            elements.append(Paragraph(escape(line), self.styles['BodyText']))
 
         return elements
 
@@ -1348,13 +1438,24 @@ class PDFGenerator:
             if inputs:
                 seed = (inputs.get("model_parameters") or {}).get("seed", "未知")
                 model = inputs.get("model_version", "未知")
-                speed = inputs.get("acceleration_factor", "未知")
+                speed = _vrt_number(inputs.get("acceleration_factor"))
                 details = f"模型版本 {model}，随机种子 {seed}，回放倍率 {speed}。"
                 elements.append(Paragraph(escape(details), self.styles["BodyText"]))
             timeline = data.get("simulation_timeline") or {}
+            basis = inputs.get("playback_basis")
+            basis_text = {"timed_demo": "场景预设时间（定时演示）",
+                          "source_spatiotemporal": "原始帧时间（软件模型回放）"}.get(basis, "未知")
+            elements.append(Paragraph(f"播放时间依据：{basis_text}", self.styles["BodyText"]))
+            progress = data.get("twin_playback")
+            if progress:
+                reason = {"natural": "自然结束", "manual": "主动补全", "stopped": "提前停止",
+                          "interrupted": "服务中断"}.get(progress.get("finish_reason"), "结束原因未知")
+                detail = (f"{reason}，播放时长 {_vrt_number(progress.get('playback_s'))} 秒，"
+                          f"实际耗时 {_vrt_number(progress.get('wall_time_s'))} 秒。")
+                elements.append(Paragraph(escape(detail), self.styles["BodyText"]))
             for point in timeline.get("points", []):
-                text = (f"路线时刻 {point['source_frame_time_s']} s，"
-                        f"模拟下行吞吐量 {point['dl_throughput_mbps']} Mbps")
+                text = (f"路线时刻 {_vrt_number(point.get('source_frame_time_s'))} 秒，"
+                        f"模拟下行吞吐量 {_vrt_number(point.get('dl_throughput_mbps'), missing='缺测')} Mbps")
                 elements.append(Paragraph(escape(text), self.styles["BodyText"]))
         setup = data.get("conducted_setup") or data.get("ota_setup")
         ota = data.get("ota_setup")
@@ -1398,15 +1499,17 @@ class PDFGenerator:
                         details.append("历史工程未记录生成时的子径偏移表，无法从原包复核该表。")
                     details.extend([f"标准 CDL-C 端口信道：{model['standard']}；下行四发两收，仅模拟播放。",
                                     f"目标均方根时延扩展 {model['delay_spread_ns']} ns（{model['delay_spread_source']}）；"
-                                    f"车速 {model['speed_kmh']} km/h，工程时长 {model['duration_s']} 秒，随机种子 {model['seed']}。",
+                                    f"车速 {_vrt_number(model['speed_kmh'])} km/h，工程时长 {_vrt_number(model['duration_s'])} 秒，随机种子 {model['seed']}。",
                                     f"每路 {playback['response_count']} 个响应，更新率 {playback['rate_hz']} Hz。{model['power_reference']}。"])
                 else:
                     frames = playback.get("source_frames")
                     details.append(f"工程登记的源帧数 {frames} 帧" if frames is not None else "工程登记的源帧数未知")
                     span = playback.get("source_duration_s")
-                    details.append(f"源轨迹时长 {span} 秒" if span is not None else "源轨迹时长未核验")
+                    details.append(f"源轨迹时长 {_vrt_number(span)} 秒" if span is not None else "源轨迹时长未核验")
+                    details.append(f"工程时间依据：{_vrt_clock_basis(playback)}")
             if playback:
-                details.append(f"计划从 {playback.get('start_s', '未知')} 秒开始，播放 {playback.get('duration_s', '未知')} 秒")
+                details.append(f"计划从 {_vrt_number(playback.get('start_s'))} 秒开始，播放 {_vrt_number(playback.get('duration_s'))} 秒")
+                details.append(f"播放窗口依据：{playback.get('duration_source') or '未知'}")
             if network:
                 details.append(f"本次网络 {network.get('type') or '未知'}，频段 {network.get('band') or '未知'}，"
                                f"带宽 {network.get('bandwidth_mhz', '未知')} MHz")
@@ -1416,18 +1519,18 @@ class PDFGenerator:
             if traffic:
                 details.append(f"业务目标 {traffic.get('type') or '未知'}，方向 {traffic.get('direction') or '未知'}")
                 if traffic.get("data_rate_mbps") is not None:
-                    details.append(f"目标速率 {traffic['data_rate_mbps']} Mbps")
+                    details.append(f"目标速率 {_vrt_number(traffic['data_rate_mbps'])} Mbps")
             targets = settings.get("kpi_definitions")
             if targets is None:
                 targets = preset.get("kpi_definitions")
             for target in targets or []:
                 unit = target.get("unit") or ""
-                parts = [f"指标目标 {target.get('kpi_type') or '未知'} {target.get('target_value', '未知')} {unit}"]
+                parts = [f"指标目标 {target.get('kpi_type') or '未知'} {_vrt_number(target.get('target_value'))} {unit}"]
                 if target.get("percentile") is not None:
                     parts.append(f"第 {target['percentile']} 百分位")
                 for field, label in (("threshold_min", "下限"), ("threshold_max", "上限")):
                     if target.get(field) is not None:
-                        parts.append(f"{label} {target[field]} {unit}")
+                        parts.append(f"{label} {_vrt_number(target[field])} {unit}")
                 details.append("，".join(parts))
             if ota and setup.get("target_field_v_m") is not None:
                 details.append(f"测试区目标场强 {setup['target_field_v_m']} V/m（仅记录）")
@@ -1481,17 +1584,7 @@ class PDFGenerator:
                 details.append(f"发射 {path['tx']} → 接收 {path['rx']}，"
                                f"仿真器输入端口 {path['input_port']}，输出端口 {path['output_port']}")
             elements.extend(Paragraph(escape(detail), self.styles["BodyText"]) for detail in details)
-        metric_labels = {"connection_state": "连接状态", "dl_throughput_mbps": "下行吞吐量",
-                         "ul_throughput_mbps": "上行吞吐量", "playback_position_s": "播放位置"}
-        sources = {"simulated": "模拟", "server_measured": "设备实测", "unverified": "来源未核实"}
-        for item in data.get("observations", []):
-            value = item["value"] if item["value"] is not None else "缺测"
-            label = metric_labels[item["metric"]]
-            text = (f"{label} {value} {item['unit']}（{sources[item['provenance']]}，{item['source']}）"
-                    f" 采样时间 {item['sampled_at']}，执行经过 {item['time_s']} s")
-            for field, name in (("source_frame_time_s", "路线源帧时间"), ("device_playback_time_s", "设备播放时间")):
-                clock = item.get(field)
-                text += f"，{name} " + ("未知" if clock is None else f"{clock} s")
+        for text in _vrt_observation_lines(data.get("observations", [])):
             elements.append(Paragraph(escape(text), self.styles["BodyText"]))
 
         kpi_summary = data.get('kpi_summary', [])
@@ -1511,9 +1604,6 @@ class PDFGenerator:
 
         for kpi in kpi_summary:
             name = kpi.get('name', 'Unknown')
-            mean = kpi.get('mean', 0)
-            min_val = kpi.get('min', 0)
-            max_val = kpi.get('max', 0)
             target = kpi.get('target')
             passed = kpi.get('passed', None)
 
@@ -1530,10 +1620,9 @@ class PDFGenerator:
 
             kpi_rows.append([
                 Paragraph(name, self.styles['BodyText']),
-                Paragraph(f'{mean:.2f}' if isinstance(mean, (int, float)) else str(mean), self.styles['BodyText']),
-                Paragraph(f'{min_val:.2f}' if isinstance(min_val, (int, float)) else str(min_val), self.styles['BodyText']),
-                Paragraph(f'{max_val:.2f}' if isinstance(max_val, (int, float)) else str(max_val), self.styles['BodyText']),
-                Paragraph(str(target) if target is not None else '未设定', self.styles['BodyText']),
+                *(Paragraph(escape(_vrt_number(kpi.get(key), missing="缺测")), self.styles["BodyText"])
+                  for key in ("mean", "min", "max")),
+                Paragraph(escape(_vrt_number(target, missing="未设定")), self.styles['BodyText']),
                 Paragraph(f'<font color="{result_color}">{result_text}</font>', self.styles['BodyText'])
             ])
 
@@ -1648,16 +1737,8 @@ class PDFGenerator:
             ))
             elements.append(Spacer(1, 6))
 
-            if start_point.get('lat') and start_point.get('lon'):
-                elements.append(Paragraph(
-                    f'Start: ({start_point.get("lat", 0):.6f}, {start_point.get("lon", 0):.6f})',
-                    self.styles['BodyText']
-                ))
-            if end_point.get('lat') and end_point.get('lon'):
-                elements.append(Paragraph(
-                    f'End: ({end_point.get("lat", 0):.6f}, {end_point.get("lon", 0):.6f})',
-                    self.styles['BodyText']
-                ))
+            for label, point in (("首个轨迹点", start_point), ("最后轨迹点", end_point)):
+                elements.append(Paragraph(escape(f"{label}：{_vrt_coordinates(point)}"), self.styles['BodyText']))
 
         # Note about visualization
         elements.append(Spacer(1, 12))
@@ -1723,10 +1804,34 @@ class PDFGenerator:
     def _generate_vrt_events_section(self, data: Dict[str, Any]) -> List:
         """Generate VRT events and handovers section"""
         elements = []
+        if data.get("mode") == "digital_twin":
+            timeline = data.get("simulation_timeline") or {}
+            notes = timeline.get("events") or []
+            names = {"handover": "切换", "beam_switch": "波束切换",
+                     "traffic_burst": "突发业务", "rf_impairment": "射频损伤"}
+            states = {"triggered": "已触发", "pending": "未触发", "out_of_route": "路线范围外"}
+            elements.append(Paragraph("数字孪生时间线注记（非实测网络事件，不计入切换成功率）",
+                                      self.styles["SubsectionTitle"]))
+            if not notes:
+                elements.append(Paragraph("本次时间线未记录注记。", self.styles["BodyText"]))
+            # 时间线在冻结时已按触发时刻排序；状态以本次执行的截止位置为准。
+            for outside in (False, True):
+                group = [note for note in notes if (note.get("status") == "out_of_route") == outside]
+                if outside and group:
+                    elements.append(Paragraph("路线范围外的注记", self.styles["SubsectionTitle"]))
+                for note in group:
+                    name = names.get(note.get("event_type"), "场景事件")
+                    description = note.get("description")
+                    if description:
+                        name += f"：{description}"
+                    text = (f"{_vrt_number(note.get('trigger_time_s'))} 秒 · {note.get('origin_label') or '来源未核验'}"
+                            f" · {states.get(note.get('status'), '状态未知')} · {name}")
+                    elements.append(Paragraph(escape(text), self.styles["BodyText"]))
 
         events = data.get('events', [])
+        elements.append(Paragraph("网络事件记录", self.styles["SubsectionTitle"]))
         if not events:
-            elements.append(Paragraph("<i>No events recorded during execution</i>", self.styles['BodyText']))
+            elements.append(Paragraph("没有已核验的实测网络事件。", self.styles['BodyText']))
             return elements
 
         # Events table

@@ -1,3 +1,4 @@
+import { formatVrtNumber } from './vrtNumber'
 import { RoadRunSummary } from './RoadRunSummary'
 import { CmwSourceSummary } from './CmwLteNetworkImport'
 import { Stack, Table, Text } from '@mantine/core'
@@ -21,7 +22,7 @@ export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation })
         {snapshot.sim_profile_snapshot ? `SIM 卡：${snapshot.sim_profile_snapshot.name}${snapshot.sim_profile_snapshot.imsi ? `（IMSI ${snapshot.sim_profile_snapshot.imsi}）` : ''}` : ''}
       </Text>
     )}
-    {snapshot.playback && <Text>{snapshot.playback.source_kind!=='standard_cdl_conducted' && '源轨迹时长 '+(snapshot.playback.source_duration_s == null ? '未核验' : snapshot.playback.source_duration_s+' 秒')+' · '}本次播放从起点开始，共 {snapshot.playback.duration_s} 秒（整段依据为{snapshot.playback.duration_source}）。</Text>}
+    {snapshot.playback && <Text>{snapshot.playback.source_kind!=='standard_cdl_conducted' && '源轨迹时长 '+(snapshot.playback.source_duration_s == null ? '未核验' : formatVrtNumber(snapshot.playback.source_duration_s)+' 秒')+' · '}本次播放从起点开始，共 {formatVrtNumber(snapshot.playback.duration_s)} 秒（整段依据为{snapshot.playback.duration_source}）。</Text>}
     <RoadRunSummary snapshot={snapshot} />
     {snapshot.binding?.project_working_point && <Text>设备工程登记：{snapshot.binding.project_working_point.center_frequency_hz / 1e6} MHz，工程带宽 {snapshot.binding.project_working_point.bandwidth_mhz} MHz。</Text>}
     <CmwSourceSummary snapshot={snapshot} />

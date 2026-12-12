@@ -447,6 +447,7 @@ export interface CancelExecutionRequest {
  * status 接受 running, 计划维度的 test_plan_id/started_by 过滤退场)
  */
 export interface HistoryFilters {
+  execution_id?: string
   skip?: number
   limit?: number
   status?: 'running' | 'completed' | 'failed' | 'cancelled'

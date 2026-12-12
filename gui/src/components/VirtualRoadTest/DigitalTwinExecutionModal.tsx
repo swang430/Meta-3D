@@ -8,6 +8,9 @@ import { TrialSceneSettings } from './ScenarioEditorDialog'
 import type { SceneEdits } from '../../types/roadTest'
 import { prepareTwin } from '../../api/roadTestService'
 import { TestReportModal } from './TestReportModal'
+import { ReportViewer } from '../Report/ReportViewer'
+import { generateReport } from '../../features/Reports/api/reportsAPI'
+import { formatVrtNumber } from './vrtNumber'
 
 import { ExecutionObservations } from './ExecutionObservations'
 import { ModelInput, SimulationTimeline, ThroughputPlot, TwinEventTable } from './SimulationTimeline'
@@ -30,8 +33,11 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
   const preparation=useQuery({queryKey:['twin-preparation',scenario.id,config],queryFn:()=>prepareTwin(scenario.id,config),enabled:!id,retry:false})
   const [conducted, setConducted] = useState<string | null>(null)
   const [report, setReport] = useState(false)
+  const [archiveDetail, setArchiveDetail] = useState(false)
   const detail = useQuery({ queryKey: ['twin-detail', id], queryFn: () => fetchExecutionDetail(id),
-    enabled: !!id, refetchInterval: query => query.state.data?.status === 'running' ? 1500 : false })
+    enabled: !!id, refetchOnMount: 'always',
+    refetchInterval: query => ['running', 'paused'].includes(query.state.data?.status ?? '')
+      || query.state.data?.twin_archive?.status === 'generating' ? 1500 : false })
   const matches = detail.data?.mode === 'digital_twin'
     && (initialId === id || detail.data.scenario_id === scenario.id)
   const missing = isAxiosError(detail.error) && detail.error.response?.status === 404
@@ -43,7 +49,19 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
   const comparison = useQuery({ queryKey: ['twin-comparison', id, conducted, status],
     queryFn: () => fetchTwinComparison(id, conducted!), enabled: !!conducted && !!status && status !== 'idle', refetchInterval: status === 'running' ? 1500 : false, retry: false })
   const observations = useQuery({ queryKey: ['twin-conducted-observations', conducted], queryFn: () => fetchExecutionObservations(conducted!), enabled: !!conducted })
-  const archive = useMutation({ mutationFn: () => archiveExecutionReport(id) })
+  const playback = matches ? detail.data?.twin_playback : null
+  const receipt = matches ? detail.data?.twin_archive : null
+  const archive = useMutation({
+    mutationFn: () => archiveExecutionReport(id),
+    onSettled: () => client.invalidateQueries({ queryKey: ['twin-detail', id] }),
+  })
+  const retry = useMutation({
+    mutationFn: generateReport,
+    onSettled: async (_, __, reportId) => {
+      await Promise.all([client.invalidateQueries({ queryKey: ['twin-detail', id] }),
+        client.invalidateQueries({ queryKey: ['report', reportId] })])
+    },
+  })
   const action = useMutation({
     mutationFn: async (command: 'start' | 'stop' | 'complete') => {
       let current = id
@@ -64,7 +82,7 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
   const frozenName = snapshot?.scenario_snapshot?.name
   const data = timeline.data
   const result = comparison.data
-  return <Modal opened closeOnEscape={!report} onClose={onClose} title={`数字孪生（模拟） · ${typeof frozenName === 'string' ? frozenName : id ? (matches && detail.data?.scenario_id || '场景未知') : scenario.name}`} size="lg">
+  return <Modal opened closeOnEscape={!report && !archiveDetail} onClose={onClose} title={`数字孪生（模拟） · ${typeof frozenName === 'string' ? frozenName : id ? (matches && detail.data?.scenario_id || '场景未知') : scenario.name}`} size="lg">
     <Stack>
       <Text>本次执行仅运行软件模型，模拟吞吐率不参与正式性能判定。</Text>
       {!id && <><TrialSceneSettings scenario={scenario} edits={edits} onChange={setEdits}/>
@@ -88,7 +106,7 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
             {preparation.data?.trajectory_summary && <Text size="sm" c="dimmed">
               轨迹来源：{preparation.data.trajectory_summary.trajectory_origin_label} ·
               {preparation.data.trajectory_summary.waypoint_count} 个航点 ·
-              车速 {preparation.data.trajectory_summary.min_speed_kmh ?? '未知'} ~ {preparation.data.trajectory_summary.max_speed_kmh ?? '未知'} km/h
+              车速 {formatVrtNumber(preparation.data.trajectory_summary.min_speed_kmh)} ~ {formatVrtNumber(preparation.data.trajectory_summary.max_speed_kmh)} km/h
               （{preparation.data.trajectory_summary.variable_speed ? '变速' : '恒速'}）
             </Text>}
             {!!preparation.data?.event_schedule?.length && <TwinEventTable events={preparation.data.event_schedule} />}
@@ -96,12 +114,26 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
       </>}
       {!id && <NumberInput label="随机种子（相同场景和种子可重现结果）" min={0} max={2147483647} allowDecimal={false} value={seed} onChange={setSeed} />}
       {id && <Text>执行记录 {id} · {status ? labels[status] || '状态待确认' : '正在读取状态'}</Text>}
+      {playback && <Text>播放时长 {formatVrtNumber(playback.playback_s)} 秒 · 实际耗时 {formatVrtNumber(playback.wall_time_s)} 秒</Text>}
+      {playback?.finish_reason && <Text>{{
+        natural: '播放已结束，已到达路线终点。',
+        manual: '播放已结束，操作员主动补全了剩余模拟样本。',
+        stopped: '播放已停止，未补全剩余模拟样本。',
+        interrupted: '播放因服务中断而停止，仅保留最后保存的进度，未补算中断期间的样本。',
+      }[playback.finish_reason]}</Text>}
+      {receipt?.status === 'generating' && <Alert>报告正在生成，或尚未确认生成任务已结束。请勿重复归档。</Alert>}
+      {receipt?.error && <Alert color="orange">{receipt.error}</Alert>}
+      {receipt?.status === 'failed' && receipt.report_id &&
+        <Button onClick={() => setArchiveDetail(true)}>查看报告详情并重试</Button>}
       <Group>
         {(!id || status === 'idle' || status === 'configured') && <Button disabled={(!id && (!preparation.isSuccess || preparation.isFetching)) || (!!id && !snapshot) || typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 2147483647} loading={action.isPending} onClick={() => action.mutate('start')}>启动数字孪生</Button>}
         {(status === 'running' || status === 'paused') && <Button loading={action.isPending} onClick={() => action.mutate('stop')}>停止数字孪生</Button>}
         {status === 'running' && <Button variant="light" loading={action.isPending} onClick={() => action.mutate('complete')}>生成剩余模拟样本并结束</Button>}
         {id && terminal && <Button variant="light" onClick={() => setReport(true)}>查看模拟报告</Button>}
-        {terminal && <Button disabled={archive.isSuccess} loading={archive.isPending} onClick={() => archive.mutate()}>归档模拟报告</Button>}
+        {terminal && receipt?.status === 'rebuild' &&
+          <Button loading={archive.isPending} onClick={() => archive.mutate()}>从原执行重建模拟报告</Button>}
+        {terminal && receipt?.status === 'missing' &&
+          <Button disabled={archive.isSuccess} loading={archive.isPending} onClick={() => archive.mutate()}>归档模拟报告</Button>}
         {(terminal || missing || (detail.data && !matches)) && !initialId && <Button variant="subtle" onClick={() => {
           sessionStorage.removeItem('vrt-twin:' + scenario.id)
           setSeed(snapshot?.model_parameters?.seed ?? 0)
@@ -109,15 +141,30 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
           setPlaybackBasis(snapshot?.playback_basis === 'source_spatiotemporal' ? 'source_spatiotemporal' : 'timed_demo')
           setConducted(null)
           archive.reset()
+          retry.reset()
+          setArchiveDetail(false)
           action.reset()
           setId('')
         }}>重新准备模拟执行</Button>}
       </Group>
-      {archive.data && <Group><Text>归档报告编号 {archive.data.id}</Text><Button component="a" href={`/api/v1/reports/${encodeURIComponent(archive.data.id)}/download`} download>下载模拟报告</Button></Group>}
+      {receipt?.status === 'completed' && receipt.report_id && <Group>
+        <Text>报告已归档 · 归档报告编号 {receipt.report_id}</Text>
+        <Button component="a" href={`/api/v1/reports/${encodeURIComponent(receipt.report_id)}/download`} download>下载模拟报告</Button>
+      </Group>}
+      {archiveDetail && receipt?.report_id && <Modal opened onClose={() => setArchiveDetail(false)} title="报告详情" size="xl">
+        <Stack>
+          <Text>报告编号 {receipt.report_id}</Text>
+          {receipt.status === 'failed' && <Button loading={retry.isPending}
+            onClick={() => retry.mutate(receipt.report_id!)}>重新生成模拟报告</Button>}
+          {receipt.status === 'completed' && <Text>报告已归档</Text>}
+          {retry.error && <Alert color="red">{retry.error.message}</Alert>}
+          <ReportViewer reportId={receipt.report_id} />
+        </Stack>
+      </Modal>}
       {[archive.error, observations.error, action.error, detail.error, timeline.error, records.error, comparison.error].map((error, index) => error && <Alert key={index} color="red">{preparationError(error)}</Alert>)}
       {detail.data && !matches && <Alert color="red">保存的执行编号与本场景和模式不符，请重新准备。</Alert>}
       {matches && <ModelInput input={snapshot} />}
-      {data && <SimulationTimeline timeline={data} />}
+      {data && <SimulationTimeline timeline={data} terminal={terminal} />}
       {matches && status !== 'idle' && <Select label="选择传导记录进行对照" searchable clearable value={conducted} onChange={setConducted}
         data={(records.data || []).filter(r => r.mode === 'conducted').map(r => ({ value: r.execution_id, label: r.scenario_name + ' · ' + r.execution_id }))} />}
       {observations.data && <>
@@ -129,7 +176,7 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
         <ExecutionObservations samples={observations.data} />
       </>}
       {result && <><Text>{result.reason}</Text>{result.comparable && result.formal_kpi === false ?
-        result.differences.map((d, i) => <Text key={i}>{d.source_frame_time_s} 秒 · 下行吞吐率差值（模拟减实测） {d.delta_dl_throughput_mbps} Mbps</Text>) :
+        result.differences.map((d, i) => <Text key={i}>{formatVrtNumber(d.source_frame_time_s)} 秒 · 下行吞吐率差值（模拟减实测） {formatVrtNumber(d.delta_dl_throughput_mbps)} Mbps</Text>) :
         <Text>对照未核验。</Text>}</>}
       {matches && onViewExecution && <Button variant="light" onClick={() => onViewExecution(id)}>在执行历史中查看本次执行</Button>}
     {report && <TestReportModal opened executionId={id} onClose={() => setReport(false)} />}

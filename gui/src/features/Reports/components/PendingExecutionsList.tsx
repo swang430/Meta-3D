@@ -39,6 +39,8 @@ import {
 
 // ARCH-1 S2: 待归档行来自 test_executions 本表 (与执行历史同源同形状),
 // id 就是 TestExecution.id — 报告 test_execution_ids 直接引用。
+import { formatVrtNumber } from '../../../components/VirtualRoadTest/vrtNumber'
+
 interface PendingExecutionItem {
   id: string
   case_name: string | null
@@ -177,13 +179,6 @@ export function PendingExecutionsList() {
     return (executedBy && sourceMap[executedBy]) || executedBy || '—'
   }
 
-  const formatSeconds = (seconds: number): string => {
-    if (seconds < 60) {
-      return `${Math.round(seconds)} 秒`
-    }
-    return `${Math.round(seconds / 60)} 分钟`
-  }
-
   if (isLoading) {
     return (
       <Center p="xl">
@@ -302,7 +297,7 @@ export function PendingExecutionsList() {
           {pendingRoadTests.length === 0 ? (
             <Alert icon={<IconAlertCircle size={16} />} color="gray" title="没有待归档的虚拟路测执行记录">
               <Text size="sm">
-                虚拟路测执行数据存储在当前会话中。如果服务已重启，请在"虚拟路测"页面重新执行测试。
+                请在“测试管理”的执行历史中查看虚拟路测记录。
                 已生成的报告可以在"我的报告"标签页中查看。
               </Text>
             </Alert>
@@ -334,7 +329,7 @@ export function PendingExecutionsList() {
                       </Table.Td>
                       <Table.Td>
                         <Text size="sm">
-                          {record.duration_s ? formatSeconds(record.duration_s) : '-'}
+                          {formatVrtNumber(record.duration_s)} 秒
                         </Text>
                       </Table.Td>
                       <Table.Td>

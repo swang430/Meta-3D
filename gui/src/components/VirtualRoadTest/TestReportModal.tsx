@@ -24,6 +24,7 @@ interface Props {
 function convertToReportContentData(report: ExecutionReport): ReportContentData {
   return {
     source: 'road_test',
+    twin_playback: report.twin_playback,
     simulation_input: report.simulation_input,
     simulation_timeline: report.simulation_timeline,
     conducted_setup: report.conducted_setup,

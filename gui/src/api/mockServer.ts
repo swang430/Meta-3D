@@ -316,6 +316,7 @@ export function setupMockServer() {
     .onGet(/\/lab-profiles\/[^/]+\/instrument-bindings\/channelEmulator\/preview$/)
     .reply(200, mockDatabase.getChannelEmulatorBindingPreview())
 
+  mock.onGet('/test-executions/dashboard').reply(() => [200, mockDatabase.getDashboardExecutions()])
   mock.onGet('/test-executions').reply((config) => {
     const limit = config.params?.limit ? Number(config.params.limit) : undefined
     const status = config.params?.status ? String(config.params.status) : undefined
@@ -324,7 +325,7 @@ export function setupMockServer() {
     const executedBy = rawChains === undefined || rawChains === null
       ? undefined
       : (Array.isArray(rawChains) ? rawChains.map(String) : [String(rawChains)])
-    return [200, mockDatabase.getTestExecutions(limit, status, executedBy)]
+    return [200, mockDatabase.getTestExecutions(limit, status, executedBy, config.params?.execution_id)]
   })
 
   mock.onGet('/system-logs/tail').reply((config) => {

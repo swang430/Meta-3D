@@ -1,3 +1,4 @@
+import { formatVrtNumber } from './vrtNumber'
 import { RoadRunSummary } from './RoadRunSummary'
 import { Alert, Badge, Group, Stack, Table, Text } from '@mantine/core'
 import type { OtaPreparation } from '../../types/roadTest'
@@ -36,7 +37,7 @@ export function OtaSetup({ snapshot }: { snapshot: OtaPreparation }) {
     <Text size="sm" style={{ overflowWrap: 'anywhere' }}>场景内容摘要（SHA-256） {snapshot.scenario_sha256}</Text>
     <Text>本次测试区目标场强 {snapshot.target_field_v_m == null ? '未指定' : snapshot.target_field_v_m+' V/m（仅记录）'}</Text>
     <RoadRunSummary snapshot={snapshot} />
-    {snapshot.playback && <Text>源轨迹时长 {snapshot.playback.source_duration_s == null ? '未核验' : snapshot.playback.source_duration_s+' 秒'} · 播放时长 {snapshot.playback.duration_s == null ? '未核验' : snapshot.playback.duration_s+' 秒'}</Text>}
+    {snapshot.playback && <Text>源轨迹时长 {snapshot.playback.source_duration_s == null ? '未核验' : formatVrtNumber(snapshot.playback.source_duration_s)+' 秒'} · 播放时长 {snapshot.playback.duration_s == null ? '未核验' : formatVrtNumber(snapshot.playback.duration_s)+' 秒'}</Text>}
     {snapshot.asset?.kind === 'standard_cdl' && <Text>标准模型 {snapshot.asset.model} · {snapshot.asset.condition} {snapshot.asset.tx_count ? snapshot.asset.tx_count+" 个发射口" : ""} · 保存时生成暗室探头 ASC，启动时由模拟驱动加载。校准在此仅核对模拟登记范围。</Text>}
     {snapshot.asset && <Stack gap={4}>
       <Text style={{ overflowWrap: 'anywhere' }}>{snapshot.asset.mock_only ? 'OTA 模拟工程' : 'OTA 设备工程'} {snapshot.asset.name} · {snapshot.asset.sha256 ? '文件摘要（SHA-256） ' + snapshot.asset.sha256 : '等待生成波形'}</Text>

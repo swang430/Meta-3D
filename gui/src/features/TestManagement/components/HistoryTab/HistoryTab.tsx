@@ -121,6 +121,7 @@ function formatDurationSec(seconds: number | null): string {
 }
 
 interface HistoryTabProps {
+  initialId?: string
   /**
    * P1-39: 点「查看日志」时回调, 参数是**完整 `execution_id`**。
    * 由 App 层接到「切到报告页 + 预填日志过滤」上。
@@ -129,7 +130,8 @@ interface HistoryTabProps {
   onViewLogs?: (executionId: string) => void
 }
 
-export function HistoryTab({ onViewLogs }: HistoryTabProps = {}) {
+export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
+  const [focusedId, setFocusedId] = useState(initialId)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined)
   const [currentPage, setCurrentPage] = useState(1)
@@ -139,10 +141,11 @@ export function HistoryTab({ onViewLogs }: HistoryTabProps = {}) {
 
   // Query hooks (内审 F2: data 是 {total, items} — total 来自后端,
   // "拿到的行数"不再冒充"总执行数")
-  const { data: historyPage, isLoading, refetch } = useTestHistory({
+  const { data: historyPage, isLoading, refetch, isError } = useTestHistory({
+    execution_id: focusedId,
     status: statusFilter as 'running' | 'completed' | 'failed' | 'cancelled' | undefined,
   })
-  const historyRecords = historyPage?.items
+  const historyRecords = isError ? undefined : historyPage?.items
   const backendTotal = historyPage?.total ?? 0
   const detailQuery = useQuery({
     queryKey: ['test-execution-detail', selectedRecord?.id],
@@ -219,12 +222,18 @@ export function HistoryTab({ onViewLogs }: HistoryTabProps = {}) {
         </Button>
       </Group>
 
+      {focusedId && (
+        <Group>
+          <Text size="sm">执行编号：{focusedId}</Text>
+          <Button variant="subtle" onClick={() => setFocusedId(undefined)}>查看全部常规测试</Button>
+        </Group>
+      )}
       {/* Statistics */}
       <Paper p="md" withBorder>
         <Group gap="xl">
           <div>
             <Text size="xs" c="dimmed">
-              总执行次数
+              {focusedId ? '匹配的执行次数' : '总执行次数'}
             </Text>
             <Text size="lg" fw={600}>
               {backendTotal}
@@ -349,13 +358,15 @@ export function HistoryTab({ onViewLogs }: HistoryTabProps = {}) {
                       <Stack align="center" gap="xs" py="xl">
                         <IconChartBar size={48} stroke={1.5} color="gray" />
                         <Text c="dimmed" ta="center">
-                          {searchQuery || statusFilter
+                          {isError ? '执行记录读取失败，请刷新重试。' : focusedId || searchQuery || statusFilter
                             ? '未找到匹配的执行记录'
                             : '暂无执行历史'}
                         </Text>
-                        <Text size="xs" c="dimmed" ta="center">
-                          在测试用例库执行用例后，记录将显示在此处
-                        </Text>
+                        {!isError && !focusedId && (
+                          <Text size="xs" c="dimmed" ta="center">
+                            在测试用例库执行用例后，记录将显示在此处
+                          </Text>
+                        )}
                       </Stack>
                     </Table.Td>
                   </Table.Tr>
