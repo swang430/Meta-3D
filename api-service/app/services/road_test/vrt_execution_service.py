@@ -25,9 +25,11 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy import text
+from sqlalchemy.orm import Session, aliased
 
 from app.services.road_test.measurement_evidence import calibrated_setup, confirmed_throughput_scope, measured_item, real_driver_pair
+from app.services.road_test import twin_playback
 from app.core.logging_config import current_execution_id
 from app.models.test_plan import TestExecution as TestExecutionORM
 from app.models.road_test import VrtKpiSample
@@ -68,6 +70,17 @@ def _diagnostic_result(row):
             and (row.hardware_status or {}).get("conducted_stop_confirmed") is True):
         return "partial"
     return None
+
+
+def _matching_state(db, row, expected_status):
+    query = db.query(TestExecutionORM).filter(
+        TestExecutionORM.id == row.id, TestExecutionORM.status == expected_status.value,
+    )
+    if row.mode == "digital_twin":
+        # 暂停后又恢复的状态还是 running；旧请求不能覆盖新区间。
+        interval = (row.vrt_runtime_status or {}).get("twin_interval")
+        query = query.filter(TestExecutionORM.vrt_runtime_status["twin_interval"].as_string() == interval)
+    return query
 
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -189,18 +202,28 @@ class VrtExecutionService:
             runtime_status["progress_percent"] = progress_percent
             values["vrt_runtime_status"] = runtime_status
 
-        if row.vrt_twin_input:
-            from app.services.road_test.twin_playback import elapsed
-            now = _utcnow()
+        if row.mode == "digital_twin" and row.vrt_twin_input:
+            now = values.get("started_at") or _utcnow()
             runtime = dict(values.get("vrt_runtime_status", row.vrt_runtime_status) or {})
-            runtime["twin_elapsed_s"] = elapsed(row, now)
-            runtime["twin_running_since"] = now.isoformat() if target_status == ExecutionStatus.RUNNING else None
+            runtime["twin_elapsed_s"] = twin_playback.elapsed(row, now)
+            twin_playback.set_interval(runtime, now, target_status == ExecutionStatus.RUNNING)
             values["vrt_runtime_status"] = runtime
 
-        updated = db.query(TestExecutionORM).filter(
-            TestExecutionORM.id == row.id,
-            TestExecutionORM.status == expected_status.value,
-        ).update(values, synchronize_session=False)
+        query = _matching_state(db, row, expected_status)
+        if (expected_status in (ExecutionStatus.IDLE, ExecutionStatus.PAUSED)
+                and target_status in (ExecutionStatus.RUNNING, ExecutionStatus.INITIALIZING)):
+            # 跨进程启动不同记录时也要串行核对占用。SQLite 的写语句本身串行；
+            # PostgreSQL 使用只覆盖本事务的虚拟路测启动锁，提交或回滚即释放。
+            if db.get_bind().dialect.name == "postgresql":
+                db.execute(text("SELECT pg_advisory_xact_lock(hashtext('vrt_execution_start'))"))
+            other = aliased(TestExecutionORM)
+            busy = db.query(other.id).filter(
+                other.id != row.id,
+                other.mode.in_(("digital_twin", "conducted", "ota")),
+                other.status.in_(("initializing", "running", "paused")),
+            )
+            query = query.filter(~busy.exists())
+        updated = query.update(values, synchronize_session=False)
         if updated != 1:
             db.rollback()
             return None
@@ -272,6 +295,7 @@ class VrtExecutionService:
         log_message: str,
         progress_percent: Optional[float] = None,
         partial_diagnostic: bool = False,
+        twin_interval: str | None = None,
     ) -> Optional[TestExecutionORM]:
         """Atomically choose the sole terminal action/archive owner."""
         row = self.get(db, execution_id)
@@ -290,21 +314,36 @@ class VrtExecutionService:
             runtime_status["progress_percent"] = progress_percent
             values["vrt_runtime_status"] = runtime_status
 
-        if row.vrt_twin_input:
-            from app.services.road_test.twin_playback import elapsed
+        if twin_interval and not twin_playback.valid_interval(row, twin_interval):
+            return None
+        if row.mode == "digital_twin" and row.vrt_twin_input:
             runtime = dict(values.get("vrt_runtime_status", row.vrt_runtime_status) or {})
-            runtime["twin_elapsed_s"] = elapsed(row, completed_at)
+            duration = row.vrt_twin_input["scenario_snapshot"]["route"]["duration_s"]
             if target_status == ExecutionStatus.COMPLETED and row.started_at:
-                runtime["twin_elapsed_s"] = row.vrt_twin_input["scenario_snapshot"]["route"]["duration_s"]
-            runtime["twin_running_since"] = None
+                if twin_interval and twin_playback.elapsed(row, completed_at) < duration:
+                    return None
+                reason = "natural" if twin_interval else "manual"
+                log_message = "数字孪生播放到达终点。" if twin_interval else "操作员主动补全剩余模拟样本并结束。"
+                cursor = duration
+            elif twin_interval:
+                reason = "interrupted"
+                log_message = "数字孪生计时服务中断，仅保留最后保存的播放进度。"
+                cursor = runtime.get("twin_checkpoint_s")
+                if type(cursor) not in (int, float) or not 0 <= cursor <= duration:
+                    cursor = None
+                values["duration_sec"] = None
+            else:
+                reason = "stopped"
+                cursor = twin_playback.elapsed(row, completed_at)
+            runtime.update(twin_elapsed_s=cursor, twin_running_since=None, twin_finish_reason=reason,
+                           twin_owner=None, twin_archive_pending=True)
+            if cursor is not None:
+                runtime["progress_percent"] = 100 * cursor / duration
             values["vrt_runtime_status"] = runtime
 
         if partial_diagnostic:
             values["vrt_runtime_status"] = {**(row.vrt_runtime_status or {}), "diagnostic_result":"partial"}
-        updated = db.query(TestExecutionORM).filter(
-            TestExecutionORM.id == row.id,
-            TestExecutionORM.status == expected_status.value,
-        ).update(values, synchronize_session=False)
+        updated = _matching_state(db, row, expected_status).update(values, synchronize_session=False)
         if updated != 1:
             db.rollback()
             return None
@@ -329,6 +368,7 @@ class VrtExecutionService:
         *,
         expected_status: ExecutionStatus = ExecutionStatus.RUNNING,
         partial_diagnostic: bool = False,
+        twin_interval: str | None = None,
     ) -> Optional[TestExecutionORM]:
         return self._terminal_transition(
             db,
@@ -338,6 +378,7 @@ class VrtExecutionService:
             log_message=("最后一次功率核查跨过播放截止，已确认停播并安全停止；保留完整窗口，诊断部分完成。"
                          if partial_diagnostic else "Execution stopped"),
             partial_diagnostic=partial_diagnostic,
+            twin_interval=twin_interval,
         )
 
     def complete(
@@ -346,6 +387,7 @@ class VrtExecutionService:
         execution_id: str,
         *,
         expected_status: ExecutionStatus = ExecutionStatus.RUNNING,
+        twin_interval: str | None = None,
     ) -> Optional[TestExecutionORM]:
         return self._terminal_transition(
             db,
@@ -354,6 +396,7 @@ class VrtExecutionService:
             expected_status=expected_status,
             log_message="Execution completed",
             progress_percent=100.0,
+            twin_interval=twin_interval,
         )
 
     def fail(self, db: Session, execution_id: str, error_message: str) -> Optional[TestExecutionORM]:
@@ -650,9 +693,17 @@ class VrtExecutionService:
     @staticmethod
     def to_test_execution(orm: TestExecutionORM) -> TestExecutionSchema:
         config = dict(orm.config or {})
+        playback = None
         config.pop("digital_twin", None)
         if orm.mode == "digital_twin" and orm.vrt_twin_input:
             config["digital_twin"] = orm.vrt_twin_input
+            if orm.started_at:
+                now = _utcnow()
+                playback = dict(
+                    playback_s=twin_playback.elapsed(orm, now),
+                    wall_time_s=orm.duration_sec if orm.completed_at else (now - orm.started_at).total_seconds(),
+                    finish_reason=(orm.vrt_runtime_status or {}).get("twin_finish_reason"),
+                )
         config.pop("ota", None)
         if orm.mode == "ota" and orm.vrt_ota_setup is not None:
             config["ota"] = orm.vrt_ota_setup
@@ -661,6 +712,7 @@ class VrtExecutionService:
             config["conducted"] = orm.vrt_conducted_setup
         return TestExecutionSchema(
             diagnostic_result=_diagnostic_result(orm),
+            twin_playback=playback,
             execution_id=str(orm.id),
             mode=TestMode(orm.mode) if orm.mode else TestMode.DIGITAL_TWIN,
             status=ExecutionStatus(orm.status),
@@ -679,11 +731,11 @@ class VrtExecutionService:
     def to_test_status(orm: TestExecutionORM) -> TestStatus:
         runtime = orm.vrt_runtime_status or {}
         if getattr(orm, "vrt_twin_input", None):
-            from app.services.road_test.twin_playback import elapsed
-            cursor = elapsed(orm, _utcnow())
+            cursor = twin_playback.elapsed(orm, _utcnow())
             duration = orm.vrt_twin_input["scenario_snapshot"]["route"]["duration_s"]
-            runtime = {**runtime, "current_time_s": cursor, "progress_percent": 100 * cursor / duration,
-                       "remaining_time_s": (duration - cursor) / orm.vrt_twin_input["acceleration_factor"]}
+            if cursor is not None:
+                runtime = {**runtime, "current_time_s": cursor, "progress_percent": 100 * cursor / duration,
+                           "remaining_time_s": (duration - cursor) / orm.vrt_twin_input["acceleration_factor"]}
         # elapsed_time_s preferentially comes from runtime status; fall back to derived
         elapsed = runtime.get("elapsed_time_s")
         if elapsed is None and orm.started_at is not None:

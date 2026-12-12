@@ -166,9 +166,25 @@ class TestMetrics(BaseModel):
 
 # ===== Test Execution =====
 
+class TwinPlayback(BaseModel):
+    """模型播放进度与真实经过时间分开；重启后不推算中断期间的进度。"""
+    playback_s: float | None
+    wall_time_s: float | None
+    finish_reason: Literal["natural", "manual", "stopped", "interrupted"] | None
+
+
+class TwinArchive(BaseModel):
+    """从当前报告记录读取，不能由执行是否结束推断。"""
+    status: Literal["missing", "generating", "completed", "failed", "unknown"]
+    report_id: str | None = None
+    error: str | None = None
+
+
 class TestExecution(BaseModel):
     """Test execution instance"""
     diagnostic_result: Literal["partial"] | None = None
+    twin_playback: TwinPlayback | None = None
+    twin_archive: TwinArchive | None = None
     execution_id: str = Field(description="Unique execution ID")
     mode: TestMode = Field(description="Test mode")
     status: ExecutionStatus = Field(description="Current status")
@@ -426,6 +442,7 @@ class TwinComparison(BaseModel):
 
 class ExecutionReport(BaseModel):
     """Complete execution report"""
+    twin_playback: TwinPlayback | None = None
     simulation_input: Optional[dict] = None
     simulation_timeline: Optional[TwinTimeline] = None
     conducted_setup: Optional[Dict[str, Any]] = None

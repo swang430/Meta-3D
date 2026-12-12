@@ -36,13 +36,17 @@ def _override_get_db():
 
 
 @pytest.fixture(autouse=True)
-def _isolated_db():
+def _isolated_db(request):
     Base.metadata.create_all(bind=_engine)
     prior = app.dependency_overrides.get(get_db)
     app.dependency_overrides[get_db] = _override_get_db
     try:
         yield
     finally:
+        # 模块内复用的客户端比每例内存库存活得久，先结束本循环的后台计时。
+        if "client" in request.fixturenames:
+            from app.api.road_test import shutdown_twin_runs
+            request.getfixturevalue("client").portal.call(shutdown_twin_runs)
         if prior is None:
             app.dependency_overrides.pop(get_db, None)
         else:
