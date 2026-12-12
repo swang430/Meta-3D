@@ -143,6 +143,28 @@ async def test_restart_only_stops_confirmed_dead_owner_at_saved_progress(db, mon
     assert db.get(Execution, UUID(second)).status == "paused"
 
 
+async def test_terminal_twin_without_report_can_archive_after_restart(db, monkeypatch):
+    # 模拟进程在终态提交后、归档入口创建报告前退出，不经过归档异常处理。
+    async def interrupted(*args):
+        raise asyncio.CancelledError
+
+    key = await start(db)
+    with monkeypatch.context() as patch:
+        patch.setattr(api, "_archive_execution_report", interrupted)
+        with pytest.raises(asyncio.CancelledError):
+            await control(db, key, "complete")
+    with Session(db.get_bind()) as fresh:
+        await api.recover_twin_runs(fresh)
+        assert fresh.get(Execution, UUID(key)).vrt_runtime_status["twin_archive_pending"]
+        assert fresh.query(Report).count() == 0
+        detail = await api.get_execution(key, fresh)
+        assert detail.status == "completed" and detail.twin_archive.status == "missing"
+        receipt = await api.archive_execution_report(key, fresh)
+        assert (await api.get_execution(key, fresh)).twin_archive.status == "completed"
+        assert (await api.archive_execution_report(key, fresh))["id"] == receipt["id"]
+        assert fresh.query(Report).count() == 1
+
+
 async def test_before_report_failure_visible_and_recoverable(db, monkeypatch):
     async def unavailable(*args):
         raise RuntimeError("报告内容生成失败")

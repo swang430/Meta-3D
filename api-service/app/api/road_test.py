@@ -681,8 +681,10 @@ def _twin_archive(db, row):
     report = db.query(TestReport).filter_by(road_test_execution_id=str(row.id)).first()
     if report is None:
         runtime = row.vrt_runtime_status or {}
+        # 终态中的待归档标记只记录意图，进程可能在创建报告前退出。
+        # 没有报告行就没有写入权；自动与手动入口仍由执行编号唯一约束仲裁。
         if runtime.get("twin_archive_pending"):
-            return TwinArchive(status="generating")
+            return TwinArchive(status="missing", error="播放已结束，尚未找到报告记录。可从本次执行手动归档。")
         return TwinArchive(status="missing", error=runtime.get("twin_archive_error"))
     return _twin_report_status(report, str(row.id))
 
