@@ -21,7 +21,7 @@ async (page) => {
         base_station_model_presets: {}, channel_emulator_model_presets: {} },
     }] } });
     if (path.endsWith('/lab-profiles')) return route.fulfill({ json: [{ id: '11111111-1111-4111-8111-111111111111', name: '诊断测试 Lab', is_active: true }] });
-    if (path.endsWith('/instruments/hal/status')) return route.fulfill({ json: { mode: runtimeMode, driver_count: 1, active_drivers: ['channelEmulator'] } });
+    if (path.endsWith('/instruments/hal/status')) return route.fulfill({ json: { mode: runtimeMode, driver_count: 1, active_drivers: ['channelEmulator'], runtime_state: 'ready', driver_modes: { channelEmulator: runtimeMode } } });
     if (path.endsWith('/activate')) {
       runtimeMode = 'mock';
       return route.fulfill({ json: { category_key: 'channelEmulator', status: 'activated', driver_class: 'MockChannelEmulator', instrument_id: 'mock-ce', simulated: true, message: '已激活' } });
