@@ -150,6 +150,18 @@ def test_registered_ota_clock_matches_dynamic_manifest(tmp_path, monkeypatch):
         projects._ota_clock(timing, dict(manifest, time_source="operator_segment_durations", source_times_s=[0.,9999.]))
     record = projects.register_scene(source, project, SceneName(name="恒速轨迹"))
     assert (record["time_source"], record["source_times_s"]) == ("operator_constant_speed", [0., 1.25])
+    from app.services.road_test.road_project import RoadProjectReference, project_playback
+
+    ref = RoadProjectReference(source_sha256=record["source_sha256"], version=record["version"])
+    root = projects._scene_library() / ref.source_sha256 / ref.version
+    with ZipFile(root / "project.zip") as archive:
+        raw = archive.read("dynamic/manifest.json")
+    asset = dict(mock_only=True, sha256=hashlib.sha256(raw).hexdigest())
+    playback = project_playback(ref, "ota", asset, [{}])
+    assert playback["speed_m_s"] == 5 and playback["source_duration_s"] == 1.25
+    (root / "scene.json").write_text(json.dumps(dict(record, time_source="FRAME.TIME_S")))
+    with pytest.raises(ValueError):
+        project_playback(ref, "ota", asset, [{}])
 
 
 def test_project_conditions_distinguish_port_limit_lab_and_missing_calibration(tmp_path, monkeypatch):

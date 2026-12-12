@@ -124,7 +124,7 @@ def standard_port_wiring(scene, manifest, directory, digest, candidates):
 
 
 def project_playback(ref, mode, asset, registrations):
-    from app.api.mpdb_projects import _file_digest, _scene_library
+    from app.api.mpdb_projects import _file_digest, _scene_library, waveform_version
 
     directory = _scene_library() / ref.source_sha256 / ref.version
     scene = json.loads((directory / "scene.json").read_text())
@@ -148,9 +148,21 @@ def project_playback(ref, mode, asset, registrations):
         member = "dynamic/manifest.json" if mode == "ota" else "manifest.json"
         with ZipFile(package) as archive:
             raw = archive.read(member)
+            # 入库时已用原始时间或各段距离复核动态清单。用同一版本摘要绑定
+            # 时间轴和原包，不另存可独立修改的速度副本，也适用于已有工程。
+            if mode == "ota" and scene.get("time_source"):
+                manifests = [archive.read("baseline/manifest.json"), raw]
+                if waveform_version(manifests, scene, scene["package_sha256"]) != ref.version:
+                    raise ValueError("道路工程的时间依据与所选版本不符")
         if hashlib.sha256(raw).hexdigest() != asset["sha256"]:
             raise ValueError("实际采用的播放清单与所选工程不符")
         manifest = json.loads(raw)
+        if mode == "ota" and scene.get("time_source") == "operator_constant_speed":
+            speed = manifest.get("speed_m_s")
+            if (manifest.get("time_source") != scene["time_source"] or manifest.get("source_times_s") != times
+                    or type(speed) not in (int, float) or not math.isfinite(speed) or speed <= 0):
+                raise ValueError("动态清单缺少与本次工程匹配的恒速推算依据")
+            evidence["speed_m_s"] = speed
         if scene.get("source_kind") == "standard_cdl_conducted" or manifest.get("source_kind") == "standard_cdl_conducted":
             standard_port_wiring(scene, manifest, directory, asset["sha256"], [])
             evidence.update(source_kind=manifest["source_kind"], model_settings=manifest["model_settings"],
