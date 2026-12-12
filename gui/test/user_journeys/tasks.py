@@ -138,7 +138,8 @@ def make_case(page, run, tech, name, *, copy_from=None):
         button(editor, "保存").click()
     result = saved.value
     assert result.ok, result.text()
-    run.save(name + "-saved", result.json())
+    saved_data = result.json()
+    run.save(name + "-saved", saved_data)
     expect(editor).not_to_be_visible()
     page.reload(wait_until="commit", timeout=90000)
     case_library(page)
@@ -155,7 +156,7 @@ def make_case(page, run, tech, name, *, copy_from=None):
         "B3" if tech == "LTE" else "N78"
     )
     run.capture(page, name + "-reopen")
-    return result.json()["id"]
+    return saved_data["id"]
 
 
 def execute_case(page, run, name):
