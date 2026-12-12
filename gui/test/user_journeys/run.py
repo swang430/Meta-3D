@@ -104,6 +104,7 @@ def run_cohort(args, root, cohort, errors):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(
                 channel="chrome",
+                headless=not args.headed,
                 args=[
                     "--disable-background-networking",
                     "--disable-component-update",
@@ -279,6 +280,7 @@ if __name__ == "__main__":
     p.add_argument("--design", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--previous", default="61172519")
+    p.add_argument("--headed", action="store_true", help="在屏幕上显示独立 Chrome 测试窗口")
     p.add_argument(
         "--suites",
         nargs="+",

@@ -95,4 +95,3 @@ def twin(page, run, action):
         assert f"{second} 秒 · 人工编排 · {status}" in text
     assert "不计入切换成功率" in text
     return ident
-
