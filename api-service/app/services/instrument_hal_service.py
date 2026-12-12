@@ -1811,6 +1811,39 @@ def _get_lifecycle_lock() -> asyncio.Lock:
     return _hal_lifecycle_lock
 
 
+def hal_runtime_status() -> Dict[str, Any]:
+    """Snapshot the process HAL on its event loop without creating it or doing I/O.
+
+    No await between the lifecycle check and the copy. A request-local execution
+    override must not change what the resource page reports about this service.
+    """
+    service = _hal_service
+    drivers = dict(service.drivers) if service is not None else {}
+    state = "unavailable"
+    modes = {}
+    if _hal_lifecycle_lock is not None and _hal_lifecycle_lock.locked():
+        state = "reloading"
+    elif service is not None and service._initialized:
+        state = "ready"
+        for key in _MOCK_FALLBACK_BY_CATEGORY.keys() | drivers.keys():
+            driver = drivers.get(key)
+            if driver is None:
+                modes[key] = "unloaded"
+            elif is_mock_driver(driver):
+                modes[key] = "mock" if isinstance(driver, _MOCK_FALLBACK_BY_CATEGORY.get(key, ())) else "unknown"
+            elif type(driver) in _real_driver_registry().get(key, {}).values():
+                modes[key] = "real"
+            else:
+                modes[key] = "unknown"
+    return {
+        "mode": service.mode.value if service is not None else "unknown",
+        "driver_count": len(drivers),
+        "active_drivers": list(drivers),
+        "runtime_state": state,
+        "driver_modes": modes,
+    }
+
+
 def get_hal_service() -> InstrumentHALService:
     """Get the task-local execution view, otherwise the global HAL instance."""
     global _hal_service

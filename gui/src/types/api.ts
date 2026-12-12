@@ -572,6 +572,8 @@ export type InstrumentBindingSyncResponse = {
   testcase_compatibility?: BaseStationCompatibilityPreviewResponse | null
 }
 
+export type HALModeStatus = import('./api.generated').components['schemas']['HALModeStatus']
+
 export type HALReadinessResponse = {
   available: boolean
   drivers: ReadinessDriverRow[]

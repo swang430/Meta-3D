@@ -4177,10 +4177,12 @@ async def probe_scpi_commands(
 # ============================================================
 
 class HALModeStatus(BaseModel):
-    """当前 HAL 驱动模式状态"""
-    mode: str  # "mock" | "real"
+    """默认方式与服务实际加载的驱动，不证明已连接或本次执行可用。"""
+    mode: Literal["mock", "real", "mock_force", "unknown"]
     driver_count: int
     active_drivers: List[str]
+    runtime_state: Literal["ready", "reloading", "unavailable"]
+    driver_modes: Dict[str, Literal["mock", "real", "unknown", "unloaded"]]
 
 
 class HALModeSwitchRequest(BaseModel):
@@ -4199,15 +4201,10 @@ class HALModeSwitchResult(BaseModel):
 
 
 @router.get("/instruments/hal/status", response_model=HALModeStatus)
-def get_hal_status():
-    """获取当前 HAL 驱动模式和状态"""
-    from app.services.instrument_hal_service import get_hal_service
-    hal = get_hal_service()
-    return HALModeStatus(
-        mode=hal.mode.value,
-        driver_count=len(hal.drivers),
-        active_drivers=list(hal.drivers.keys()),
-    )
+async def get_hal_status():
+    """只读当前服务驱动，不初始化、不探测设备。"""
+    from app.services.instrument_hal_service import hal_runtime_status
+    return HALModeStatus(**hal_runtime_status())
 
 
 # ============================================================
