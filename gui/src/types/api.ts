@@ -18,6 +18,7 @@ export type BatchContinueRequest = import('./api.generated').components['schemas
 export type BatchJobRecord = import('./api.generated').components['schemas']['BatchJobRecord']
 export type BatchProgress = import('./api.generated').components['schemas']['BatchProgress']
 export type BatchReceipt = import('./api.generated').components['schemas']['BatchReceipt']
+export type BatchStartConflict = import('./api.generated').components['schemas']['BatchStartConflict']
 export type RouteSelection = import('./api.generated').components['schemas']['RouteSelection']
 export type RouteSelectionScope = NonNullable<import('./api.generated').operations['paths_api_v1_lab_profiles__lab_profile_id__route_calibration_paths_get']['parameters']['query']['selection_scope']>
 export type RoutePort = import('./api.generated').components['schemas']['RoutePort']

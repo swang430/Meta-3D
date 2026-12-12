@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Badge, Button, Card, Checkbox, Code, Group, MultiSelect, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
-import type { BatchJobRecord, BatchPlan, BatchPlanRequest, FixedRouteRecord, RouteSelection } from '../../types/api'
+import type { BatchJobRecord, BatchPlan, BatchPlanRequest, BatchStartConflict, FixedRouteRecord, RouteSelection } from '../../types/api'
 import { previewRouteCalibrationBatch, startRouteCalibrationBatch, fetchRouteCalibrationBatches, fetchRouteCalibrationBatch,
   continueRouteCalibrationBatch, cancelRouteCalibrationBatch, readBatchChildren, readBatchProgress, readBatchReceipt } from '../../api/labProfileService'
 import { useOperationalLab } from '../OperationalLab'
@@ -11,7 +11,7 @@ import {MockCalibrationResult} from './MockCalibrationResult'
 import {batchResultRecord} from './calibrationResultView'
 import {withSimulationMarker} from '../LabWorkspace/fixedRouteDisplay'
 import { batchCanRelease, batchItemRoute, batchPureSimulationEnded, batchCounts, batchStartAttempt, batchStartRequest, batchToneState, batchRejectionCanRelease, findUnsettledBatch, buildBatchContinue,
-  afterContinue, batchReviewTarget, batchCableDisplay, batchTableDisplay, buildBatchRequest, changedChildIds, batchChildrenVerified, damagedBatchSummary,
+  afterContinue, batchReviewTarget, batchCableDisplay, batchTableDisplay, buildBatchRequest, changedChildIds, batchChildrenVerified, damagedBatchSummary, batchStartRejected,
   routeMatchesSaved, routeGraphMatchesSaved, type BatchStartAttempt, type BatchReferenceFields, type RouteScope } from './routeCalibrationState'
 
 // 未知启动身份与全局工作锁一起跨卸载保存；只读空历史不能删除它。
@@ -183,13 +183,13 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
     onSuccess:(row,attempt)=>{if(sessions.get(key)?.attempt===attempt)track(row)},onError:async(cause,attempt)=>{
       if(sessions.get(key)?.attempt!==attempt||sessions.get(key)?.jobId)return
       setUnknown(true);setError(`开始回执未确认：${message(cause)}。请等待核实，不要另起测量。`)
-      const status=(cause as {response?:{status?:number}})?.response?.status
-      if(status!==400&&status!==422)return
+      const {status,data}=(cause as {response?:{status?:number;data?:BatchStartConflict}})?.response??{}
+      if(!batchStartRejected(status,data?.code))return
       const response=await history.refetch()
       if(sessions.get(key)?.attempt!==attempt||sessions.get(key)?.jobId)return
-      if(response.isSuccess&&!response.isPaused&&batchRejectionCanRelease(status,response.data,attempt.key,[...verified.current.values()].flat())){
+      if(response.isSuccess&&!response.isPaused&&batchRejectionCanRelease(status,response.data,attempt.key,[...verified.current.values()].flat(),data?.code)){
         sessions.get(key)?.release();sessions.delete(key)
-        if(mounted.current){setUnknown(false);setPlan(null);setRequest(null);setError(`服务器明确拒绝该请求，且已核对无本次／活动批：${message(cause)}。修正输入后重新预览。`)}
+        if(mounted.current){setUnknown(false);setPlan(null);setRequest(null);setError(`服务器未受理本次请求，已核对无活动批：${message(cause)}。${status===409?'请等待其他工作结束后':'修正输入后'}重新预览。`)}
       }
     }})
   const resume=useMutation({mutationFn:(body:ReturnType<typeof buildBatchContinue>)=>continueRouteCalibrationBatch(scope.labId,activeId!,body),

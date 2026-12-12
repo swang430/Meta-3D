@@ -121,7 +121,8 @@ async def test_receipt_during_validation_does_not_dispatch(db_session, configure
         await jobs.shutdown_route_batch_jobs()
 
 
-@pytest.mark.parametrize('fault', ['none', 'cleanup', 'cancel', 'binding', 'real_exchange', 'real_binding'])
+@pytest.mark.parametrize('fault', ['none', 'cleanup', 'cancel', 'binding', 'real_exchange', 'real_binding',
+                                   'real_analyzer', 'real_status', 'release_failed'])
 def test_virtual_steps(client, configured, db_session, topology_two_chains, batch_mock, fault, monkeypatch):
     jobs, hal = batch_mock
     url = root(configured)
@@ -135,6 +136,12 @@ def test_virtual_steps(client, configured, db_session, topology_two_chains, batc
             result.exchanges[0].simulated = False
         if fault == 'real_binding':
             result.configuration['binding']['execution_mode'] = 'real'
+        if fault == 'real_analyzer':
+            result.configuration['analyzer_binding']['driver_mode'] = 'real'
+        if fault == 'real_status':
+            result.status = 'completed'
+        if fault == 'release_failed':
+            result.states['f64_control_released'] = False
         if fault == 'cancel':
             jobs.request_cancel(UUID(result.states['batch_job_id']))
         if fault == 'binding':
@@ -147,7 +154,8 @@ def test_virtual_steps(client, configured, db_session, topology_two_chains, batc
     path = url + '/' + response.json()['job_id']
     final = batch_wait(client, path + '/progress', {
         'none': 'completed', 'cleanup': 'cleanup_unconfirmed', 'cancel': 'cancelled', 'binding': 'paused_failure',
-        'real_exchange': 'cleanup_unconfirmed', 'real_binding': 'cleanup_unconfirmed',
+        'real_exchange': 'cleanup_unconfirmed', 'real_binding': 'cleanup_unconfirmed', 'real_analyzer': 'cleanup_unconfirmed',
+        'real_status': 'cleanup_unconfirmed', 'release_failed': 'cleanup_unconfirmed',
     }[fault])
     assert 'plan' not in final and 'request' not in final['items'][0]
     ids = [item['run_id'] for item in final['items'] if item['run_id']]
@@ -176,6 +184,26 @@ def test_virtual_steps(client, configured, db_session, topology_two_chains, batc
         assert len(queries) <= 2
     finally:
         event.remove(engine, 'before_cursor_execute', observe)
+
+
+def test_busy_before_dispatch_is_not_a_key_conflict(client, configured, topology_two_chains, batch_mock, db_session):
+    jobs, _ = batch_mock
+    url = root(configured)
+    body = preview(client, url, batch_body(topology_two_chains))
+    headers = {'Idempotency-Key': str(uuid4())}
+    token = jobs.try_acquire_unsafe_diagnostic('busy-test')
+    assert token
+    try:
+        response = client.post(url, json=body, headers=headers)
+        assert response.status_code == 409
+        assert response.json().get('code') == 'batch_not_started_busy'
+        assert client.post(url + '/receipt', json=body, headers=headers).json()['state'] == 'unknown'
+        assert db_session.query(DiagnosticRun).count() == 0
+    finally:
+        assert jobs.release_unsafe_diagnostic(token)
+    assert client.post(url, json=body, headers=headers).status_code == 202
+    conflict = client.post(url, json=dict(body, requested_power_dbm=-21), headers=headers)
+    assert conflict.status_code == 409 and 'code' not in conflict.json()
 
 
 def test_virtual_steps_require_explicit_single_position(client, configured, topology_two_chains, batch_mock):

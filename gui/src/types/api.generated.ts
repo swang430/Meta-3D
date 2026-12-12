@@ -9834,6 +9834,13 @@ export interface components {
             /** Job Id */
             job_id?: string | null;
         };
+        /** BatchStartConflict */
+        BatchStartConflict: {
+            /** Detail */
+            detail: string;
+            /** Code */
+            code?: "batch_not_started_busy" | null;
+        };
         /** FixedRouteBatchContext */
         FixedRouteBatchContext: {
             /** Active */
@@ -17466,6 +17473,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchJobRecord"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchStartConflict"];
                 };
             };
             /** @description Validation Error */

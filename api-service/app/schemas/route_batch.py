@@ -198,6 +198,11 @@ class BatchProgress(BaseModel):
     items: list[BatchProgressItem]
 
 
+class BatchStartConflict(BaseModel):
+    detail: str
+    code: Literal['batch_not_started_busy'] | None=None
+
+
 class BatchReceipt(BaseModel):
     lab_id: UUID
     idempotency_key: UUID

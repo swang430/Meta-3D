@@ -305,6 +305,36 @@ def test_scope_payload_required(client, db_session, configured, batch):
     assert partial(client, reports(configured.id) + "/batch/" + batch["job_id"])["completed"] == 1
 
 
+def test_batch_children_reject_raw_simulation_conflicts(client, db_session, configured, batch, batch_mock):
+    jobs, _ = batch_mock
+    parent = db_session.get(DiagnosticRun, UUID(batch["job_id"]))
+    run_id = batch["items"][0]["run_id"]
+    row = db_session.get(DiagnosticRun, UUID(run_id))
+    evidence = deepcopy(row.sequence_evidence)
+    path = root(configured) + "/" + batch["job_id"] + "/children"
+    def read():
+        return client.get(path, params={"run_ids": [run_id]}).status_code
+    assert read() == 200
+    for fault in ("completed", "release_failed", "released", "analyzer", "no_analyzer", "direct_receipt"):
+        saved = deepcopy(evidence)
+        raw = saved["extra"]["fixed_route_acquisition"]
+        if fault == "completed":
+            raw["status"] = "completed"
+        elif fault in ("release_failed", "released"):
+            raw["states"]["f64_control_released"] = fault == "released"
+        elif fault == "analyzer":
+            raw["configuration"]["analyzer_binding"]["driver_mode"] = "real"
+        elif fault == "no_analyzer":
+            del raw["configuration"]["analyzer_binding"]
+        else:
+            value = jobs._payload(parent)
+            value["items"][0]["switch_receipts"] = [{"kind": "write", "simulated": False}]
+            jobs._save_parent(parent, value)
+        row.sequence_evidence = saved
+        db_session.commit()
+        assert read() == 409, fault
+
+
 def test_switch_receipt_identity(client, db_session, configured, shared_switch, batch_mock):
     from app.hal.rf_switch import MockRfSwitch
     from tests.test_pc04a11_auto_mock import set_policy
@@ -323,9 +353,17 @@ def test_switch_receipt_identity(client, db_session, configured, shared_switch, 
     assert client.get(path + "/csv").status_code == 200
     parent = db_session.get(DiagnosticRun, UUID(first["job_id"]))
     original = jobs._payload(parent)
-    for key in ("path_name", "node_id", "kind", "connection_id", "instrument_model_id", "category_id", "endpoint"):
+    def children():
+        return client.get(run + "/children", params={"run_ids": [original["items"][0]["run_id"]]}).status_code
+    assert children() == 200
+    for key in ("path_name", "node_id", "kind", "connection_id", "instrument_model_id", "category_id", "endpoint",
+                "job_id", "item_id", "error", "simulated", "missing"):
         changed = deepcopy(original)
-        changed["items"][0]["switch_receipts"][0][key] = "other"
+        if key == "missing":
+            changed["items"][0]["switch_receipts"].clear()
+        else:
+            changed["items"][0]["switch_receipts"][0][key] = False if key == "simulated" else "other"
         jobs._save_parent(parent, changed)
         db_session.commit()
         assert partial(client, path)["completed"] == 0, key
+        assert children() == 409, key

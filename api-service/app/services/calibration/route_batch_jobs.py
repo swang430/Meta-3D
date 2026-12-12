@@ -36,6 +36,10 @@ class BatchPersistenceError(RuntimeError):
     """批进度未提交，不允许最终事务重存后洗成可采用。"""
 
 
+class BatchNotStartedBusy(single.AcquisitionBusy):
+    """已核对原键，因其他工作占用而在登记、派发前拒绝。"""
+
+
 @dataclass(frozen=True)
 class BatchItemContext:
     job_id: UUID
@@ -208,10 +212,10 @@ async def start(db,lab_id,request,*,idempotency_key):
     if row is not None:
         return record(db,row)
     if has_active_case_run() or has_running_case_run_row(db):
-        raise single.AcquisitionBusy('已有测试执行在运行，不能开始批采集')
+        raise BatchNotStartedBusy('已有测试执行在运行，不能开始批采集')
     token=try_acquire_unsafe_diagnostic(TARGET)
     if token is None:
-        raise single.AcquisitionBusy('已有测试或诊断占用仪器')
+        raise BatchNotStartedBusy('已有测试或诊断占用仪器')
     active = None
     ident = None
     key=(lab_id,idempotency_key)
@@ -363,12 +367,36 @@ async def _pause_failure(ident,value,item,active,error):
     value.update(status='running',transition_id=None)
 
 
+def simulation_evidence_matches(raw, job_id, item, steps):
+    """读取原始状态，不以旧详情兼容转换或真实控制释放证明模拟。"""
+    if (item.status != "simulated" or item.error or raw["status"] != "simulated" or raw.get("error")
+            or raw["formal_eligible"] is not False or raw["cleanup_confirmed"] is not None
+            or raw["states"]["f64_control_released"] is not None
+            or any(event["simulated"] is not True or event.get("error") for event in raw["exchanges"])):
+        return False
+    if len(item.switch_receipts) != len(steps):
+        return False
+    for receipt, step in zip(item.switch_receipts, steps):
+        if (receipt.get("simulated") is not True or receipt.get("error")
+                or receipt.get("kind") != "command_preview" or not receipt.get("command")
+                or receipt.get("job_id") != str(job_id) or receipt.get("item_id") != item.item_id
+                or receipt.get("path_name") != step.path_name or receipt.get("node_id") != step.node_id
+                or receipt.get("connection_id") != str(step.connection_id) or receipt.get("endpoint") != step.endpoint
+                or receipt.get("category_id") != str(step.category_id)
+                or receipt.get("instrument_model_id") != str(step.instrument_model_id)):
+            return False
+    return True
+
+
 def _simulation_cleanup_confirmed(result):
     """只供模拟编排继续/取消，不赋予真机停止确认或正式采用资格。"""
     binding=result.configuration.get('binding') or {}
-    return (binding.get('execution_mode')=='simulated' and
+    analyzer=result.configuration.get('analyzer_binding')
+    return (isinstance(analyzer,dict) and analyzer.get('driver_mode') in ('mock','auto') and
+            binding.get('execution_mode')=='simulated' and
             (binding.get('runtime_driver') or {}).get('simulated') is True and
-            result.cleanup_confirmed is None and
+            result.status!='completed' and result.cleanup_confirmed is None and
+            result.states.get('f64_control_released',False) is None and
             (result.status!='simulated' or bool(result.exchanges)) and
             all(event.simulated is True for event in result.exchanges) and
             result.states.get('measurement_provenance')=='simulated' and
@@ -436,7 +464,10 @@ async def _execute(ident,token,active):
                         with SessionLocal() as db:
                             prepare_model_record(db,result)
                     await collect_fixed_route(ce,sa,result,output_port=output,cancel=active.cancel)
-                    # collect的tone收尾不构成外层Remote释放。
+                    # 外层控制只能在租约退出后确认。不能先清空矛盾值再用它证明模拟清理。
+                    if result.status=='simulated' and result.states.get('f64_control_released',False) is not None:
+                        result.status='cleanup_unconfirmed'
+                        result.error='模拟采集的控制释放记录与租约状态不一致'
                     result.states['f64_control_released']=None
                     if result.status=='cancelled': active.cancel.set()
                     progress.update(status=result.status,error=result.error)

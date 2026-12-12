@@ -144,8 +144,11 @@ export function batchStartAttempt(previous:BatchStartAttempt|null,request:BatchP
   if(previous&&JSON.stringify(previous.request)!==JSON.stringify(request))throw new Error('先核对未知启动回执；不能改请求另起一次单音。')
   return previous??{request:structuredClone(request),key}
 }
-export function batchRejectionCanRelease(status:number|undefined,history:BatchJobRecord[]|undefined,key:string,records:FixedRouteRecord[]=[]) {
-  return (status===400||status===422)&&Array.isArray(history)&&
+export function batchStartRejected(status:number|undefined,code?:unknown) {
+  return status===400||status===422||(status===409&&code==='batch_not_started_busy')
+}
+export function batchRejectionCanRelease(status:number|undefined,history:BatchJobRecord[]|undefined,key:string,records:FixedRouteRecord[]=[],code?:unknown) {
+  return batchStartRejected(status,code)&&Array.isArray(history)&&
     !history.some(row=>row.idempotency_key===key)&&!findUnsettledBatch(history,records)
 }
 export function changedChildIds(before:BatchJobRecord|undefined,after:BatchJobRecord):string[] {
@@ -176,11 +179,16 @@ export function batchCableDisplay(manual:BatchReferenceFields,simulated:boolean,
 function simulationVerified(item:BatchJobRecord['items'][number],record:FixedRouteRecord) {
   const result=record.result
   const binding=result?.configuration?.binding as {execution_mode?:unknown;runtime_driver?:{simulated?:unknown}}|undefined
+  const analyzer=result?.configuration?.analyzer_binding as {driver_mode?:unknown}|undefined
   const source=item.request.mock_model?'model_synthetic':item.request.mock_input?'operator_supplied_synthetic':null
   return item.status==='simulated'&&result?.status==='simulated'&&record.status==='simulated'&&result.formal_eligible===false&&
     (result.simulation_input_source??null)===source&&result.cleanup_confirmed==null&&
     binding?.execution_mode==='simulated'&&binding.runtime_driver?.simulated===true&&
-    result.exchanges?.length&&result.exchanges.every(e=>e.simulated===true)&&
+    (analyzer?.driver_mode==='mock'||analyzer?.driver_mode==='auto')&&result.states?.f64_control_released===null&&
+    !result.error&&!item.error&&result.exchanges?.length&&result.exchanges.every(e=>e.simulated===true&&!e.error)&&
+    // 进度不带最新回执，数量与开关身份由子项接口按冻结步骤核对；已知冲突也不能放行。
+    (item.switch_receipts??[]).every(r=>r.simulated===true&&r.kind==='command_preview'&&r.command&&!r.error&&
+      r.job_id===result.states?.batch_job_id&&r.item_id===item.item_id)&&
     result.states?.measurement_provenance==='simulated'&&result.states.simulated_cleanup_confirmed===true
 }
 

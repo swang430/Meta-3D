@@ -260,45 +260,26 @@ def _sample_exchanges_match(result, ce_port):
     return readings == expected
 
 
-def _switch_receipts_match(batch, item, steps):
-    """模拟步骤只保存命令预览，不要求真实位置回读或现场确认。"""
-    if len(item.switch_receipts) != len(steps):
-        return False
-    for receipt, step in zip(item.switch_receipts, steps):
-        if (receipt.get("simulated") is not True or receipt.get("error")
-                or receipt.get("kind") != "command_preview" or not receipt.get("command")
-                or receipt.get("job_id") != str(batch.job_id) or receipt.get("item_id") != item.item_id
-                or receipt.get("path_name") != step.path_name or receipt.get("node_id") != step.node_id
-                or receipt.get("connection_id") != str(step.connection_id) or receipt.get("endpoint") != step.endpoint
-                or receipt.get("category_id") != str(step.category_id)
-                or receipt.get("instrument_model_id") != str(step.instrument_model_id)):
-            return False
-    return True
-
-
 def _child(db, row, parents, report, frozen, item, batch):
     ctx = jobs.batch_child_context(db, row, parents=parents)
     if not ctx or ctx.get("job_id") != str(report.id):
         return None
     # 原始状态必须就是模拟，不能将旧详情的兼容降级（completed → simulated）当作凭据。
     raw = row.sequence_evidence["extra"]["fixed_route_acquisition"]
+    if not jobs.simulation_evidence_matches(raw, batch.job_id, item, frozen.switch_steps):
+        return None
     result = jobs.single.record(row, batch_context=ctx).result
     req = item.request
-    if (not result or not row.success or result.error or item.error or raw["status"] != "simulated"
-            or raw["formal_eligible"] is not False or raw["cleanup_confirmed"] is not None
+    if (not result or not row.success or result.error
             or result.version != 2 or result.request != req or row.params != raw["request"]
             or result.states.get("batch_item_id") != item.item_id
             or (batch.finalization_committed and (not batch.finalization_id
                 or result.states.get("batch_finalization_id") != batch.finalization_id))
-            or raw["states"]["f64_control_released"] is not None
             or result.configuration["snapshot"]["digest"] != req.configuration_digest
             or result.configuration["snapshot"]["payload"] != frozen.configuration_scope.payload.model_dump(mode="json")
             or result.configuration["route_selection"] != frozen.route_selection.model_dump(mode="json")
             or result.configuration["binding"]["lab_profile_id"] != str(report.lab_id)
-            or result.configuration["analyzer_binding"]["driver_mode"] not in ("mock", "auto")
             or not jobs._simulation_cleanup_confirmed(result) or result.simulation_input_source != report.source
-            or any(event["simulated"] is not True or event.get("error") for event in raw["exchanges"])
-            or not _switch_receipts_match(batch, item, frozen.switch_steps)
             or len(result.samples) != req.sample_count or any(not s.get("host_time") for s in raw["samples"])
             or not _sample_exchanges_match(result, frozen.route_selection.ce_port)):
         return None
