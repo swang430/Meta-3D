@@ -128,6 +128,67 @@ def test_wrong_emulator_model_and_changed_project_bandwidth(client, selected, mo
     assert not preview["ready"] and any("PROPSIM F64" in r for r in preview["reasons"])
 
 
+@pytest.mark.parametrize("failure", ["no_playback", "no_attach", "cell_error", "playback_lost"])
+def test_mock_project_requires_connected_cell_and_playback(client, selected, monkeypatch, failure):
+    """沿真实准备入口模拟四个故障；小区开启不是接入，已停播的窗口不是结果。"""
+    import time
+    from unittest.mock import AsyncMock
+    from app.api import road_test_conducted as api
+    from app.hal.base_station import CellState
+
+    root = "/api/v1/road-test"
+    prepared = client.post(root + "/conducted/executions", json=selected)
+    assert prepared.is_success, prepared.text
+    url = root + "/executions/" + prepared.json()["execution_id"]
+    drivers = api.get_hal_service().drivers
+    station, channel = drivers["baseStation"], drivers["channelEmulator"]
+    start = AsyncMock(wraps=station.start_signaling)
+    monkeypatch.setattr(station, "start_signaling", start)
+    real_state = station.get_cell_state
+    connected_checks = 0
+
+    async def state():
+        nonlocal connected_checks
+        value = await real_state()
+        if value == CellState.CONNECTED:
+            connected_checks += 1
+            if failure == "no_attach":
+                return CellState.ON
+            if failure == "cell_error" and connected_checks > 1:
+                return CellState.ERROR
+        return value
+
+    monkeypatch.setattr(station, "get_cell_state", state)
+    if failure == "no_playback":
+        monkeypatch.setattr(channel, "start_emulation", AsyncMock(return_value=True))
+    measure = station.measure_base_station_window
+
+    async def window(*args, **kwargs):
+        result = await measure(*args, **kwargs)
+        if failure == "playback_lost":
+            await channel.stop_emulation()
+        return result
+
+    sample = AsyncMock(side_effect=window)
+    monkeypatch.setattr(station, "measure_base_station_window", sample)
+    response = client.post(url + "/control", json={"action": "start"})
+    try:
+        if failure in ("no_playback", "no_attach"):
+            assert response.status_code == 409, response.text
+        else:
+            assert response.is_success, response.text
+            until = time.monotonic() + 5
+            while time.monotonic() < until and client.get(url).json()["status"] == "running":
+                time.sleep(.05)
+        assert client.get(url).json()["status"] == "failed"
+        assert start.await_count == (0 if failure == "no_playback" else 1)
+        assert sample.await_count == (1 if failure == "playback_lost" else 0)
+        assert not client.get(url + "/metrics").json()["observations"]
+    finally:
+        if client.get(url).json()["status"] == "running":
+            client.post(url + "/control", json={"action": "stop"})
+
+
 def test_mock_device_run_independent_windows_and_stop(client, selected):
     import time
     import asyncio
@@ -209,6 +270,15 @@ def test_mock_device_run_with_direct_lte_config_without_history(client, selected
     finally:
         assert client.post(url + "/control", json={"action": "stop"}).is_success
     assert client.get(url).json()["status"] == "stopped"
+    report = client.get(url + "/report").json()
+    setup = report["conducted_setup"]
+    assert setup["asset"]["sha256"] == selected["channel_reference"]["sha256"]
+    assert setup["port_mapping"] == pre["port_mapping"]
+    assert setup["test_settings"]["traffic"]["type"] == "cmw_dl_throughput"
+    assert report["pass_rate"] is None and not report["kpi_summary"]
+    windows = [s for s in report["observations"] if s["metric"] == "dl_throughput_mbps"]
+    assert windows and all(s["provenance"] == "simulated" for s in windows)
+    assert [s["window_id"] for s in windows[:len(samples)]] == [s["window_id"] for s in samples]
 
 
 def test_saved_execution_survives_source_test_case_edit_and_delete(client, selected):

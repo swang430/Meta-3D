@@ -71,6 +71,12 @@ def _mock_only(hal):
     return None
 
 
+async def _playing(channel, *, physical):
+    if physical:
+        return await channel.read_playback_state() == "RUNNING"
+    return (await channel.get_channel_state()).get("running") is True
+
+
 async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_basis=None, seen_windows=None,
                   playback_deadline=None, diagnostic_scope=None):
     def check_deadline():
@@ -80,7 +86,8 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
     if diagnostic_scope is not None:
         await verify_diagnostic_network(station, diagnostic_scope)
         check_deadline()
-    if physical:
+    if physical or lte_basis is not None:
+        # 模拟基站的终端资料只反映小区已开启，不能据此判断终端已接入。
         cell = await station.get_cell_state()
         if cell == CellState.ERROR:
             raise RuntimeError("指定小区的连接状态无法回读。")
@@ -104,10 +111,10 @@ async def _sample(db, key, station, channel, elapsed, *, physical=False, lte_bas
                  or not window.metrics.is_valid("dl_throughput"))) or
                 (not physical and (not is_mock_driver(station) or not window.trust.simulated))):
             raise RuntimeError("LTE 吞吐窗口未独立完成、没有有效读数或回执重复。")
-        if physical and playback_deadline is not None:
-            state = await channel.read_playback_state()
+        if playback_deadline is not None:
+            playing = await _playing(channel, physical=physical)
             check_deadline()
-            if state != "RUNNING":
+            if not playing:
                 raise RuntimeError("窗口结束时播放已停止或无法确认，不记录该吞吐读数。")
         if diagnostic_scope is not None:
             await verify_diagnostic_network(station, diagnostic_scope)
@@ -219,9 +226,11 @@ async def _mock_playback(snapshot, staged_directory, station, channel, run):
         if not await channel.start_emulation():
             raise RuntimeError("模拟驱动拒绝启动播放。")
         if smu:
+            if not await _playing(channel, physical=False):
+                raise RuntimeError("未确认模拟工程正在播放，未开启模拟小区。")
             if run.stop.is_set():
                 raise PlaybackStopRequested("模拟小区开启前收到停止请求。")
-            if not await station.start_signaling() or (await station.get_ue_info()).get("connected") is not True:
+            if not await station.start_signaling() or await station.get_cell_state() != CellState.CONNECTED:
                 raise RuntimeError("模拟基站未确认接入。")
         yield playback_origin if smu else None
     finally:
@@ -513,7 +522,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                 if lte_run and clock.time() >= start + duration and playing:
                                     break
                             else:
-                                playing = (await channel.get_channel_state()).get("running") is True
+                                playing = await _playing(channel, physical=False)
                             if not playing:
                                 raise RuntimeError("未取得信道仿真器的播放确认。")
                             if not run.ready.done():
@@ -533,7 +542,7 @@ async def _run(bind, key, snapshot, directory, duration, run, token):
                                                 lte_basis=snapshot["test_settings"]["lte_window_subframes"],
                                                 seen_windows=seen_windows,
                                                 diagnostic_scope=calibration["scope"] if physical and unmeasured_diagnostic else None,
-                                                playback_deadline=start + duration if snapshot.get("diagnostic") is not None else None),
+                                                playback_deadline=start + duration if simulated_project or snapshot.get("diagnostic") is not None else None),
                                         run.stop, start + duration, verify_calibration if physical else lambda _: None)
                                     if not complete:
                                         break
