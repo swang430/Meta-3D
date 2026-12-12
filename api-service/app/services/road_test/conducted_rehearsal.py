@@ -55,6 +55,10 @@ def rehearsal_scope(snapshot, network):
         "dut_profile_id", "sim_profile_id", "diagnostic_mac_profile", "test_settings",
         "operating_frequency_mhz",
     )}
+    # 同一档案编号可原地换件。仅摘要本次已解析的脱敏快照，未选档案不影响旧范围。
+    for key in ("dut_profile_snapshot", "sim_profile_snapshot"):
+        if snapshot.get(key) is not None:
+            scope[key + "_sha256"] = scenario_digest(snapshot[key])
     scope["network"] = network.model_dump(mode="json")
     return scope
 

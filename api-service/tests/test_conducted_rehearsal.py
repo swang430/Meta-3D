@@ -149,6 +149,37 @@ def test_invalid_input_and_replaced_cable(client, selected):
         assert exc.value.status_code == 409
 
 
+@pytest.mark.parametrize("changed", ["dut", "sim"])
+def test_same_profile_id_replaced_before_save_and_reference(client, selected, changed):
+    from app.models.dut_profile import DUTProfile
+    from app.models.sim_profile import SIMProfile
+    from app.services.road_test.conducted_rehearsal import load_rehearsal
+
+    _, unrelated = preview(client, selected)
+    with _TestingSessionLocal() as db:
+        dut = DUTProfile(name="演练终端", model_name="型号甲")
+        sim = SIMProfile(name="演练卡", iccid="8900000000000000001")
+        db.add_all([dut, sim])
+        db.commit()
+        linked = {**selected, "dut_profile_id": str(dut.id), "sim_profile_id": str(sim.id)}
+    _, save = preview(client, linked)
+    record = client.post(SAVE, json=save).json()
+    reference = {**linked, "simulated_calibration_id": record["id"]}
+    assert client.post(ROOT + "/prepare", json=reference).json()["ready"]
+    with _TestingSessionLocal() as db:
+        if changed == "dut":
+            db.get(DUTProfile, UUID(linked["dut_profile_id"])).model_name = "型号乙"
+        else:
+            db.get(SIMProfile, UUID(linked["sim_profile_id"])).iccid = "8900000000000000002"
+        db.commit()
+    stale = client.post(SAVE, json={**save, "idempotency_key": str(uuid4())})
+    reuse = client.post(ROOT + "/prepare", json=reference)
+    assert (stale.status_code, reuse.status_code) == (409, 409)
+    assert client.post(SAVE, json=unrelated).is_success
+    with _TestingSessionLocal() as db:
+        assert load_rehearsal(db, UUID(linked["lab_profile_id"]), UUID(record["id"])) == record
+
+
 def test_archive_with_rehearsal(client, selected, tmp_path, monkeypatch):
     from pypdf import PdfReader
     from app.models.report import TestReport
