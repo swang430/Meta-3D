@@ -92,7 +92,7 @@ export const fetchReadiness = async (labProfileId?: string, testCaseId?: string)
 }
 
 /** 主控台：常规执行和虚拟路测共用最近五个位置。 */
-export const fetchDashboardExecutions = async () =>
+export const listRecentExecutions = async () =>
   (await client.get<ApiComponents['schemas']['DashboardExecutions']>('/test-executions/dashboard')).data
 
 /** 常规执行历史，不含虚拟路测。 */

@@ -23,7 +23,7 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { IconHistory, IconArrowRight, IconClock } from '@tabler/icons-react'
-import { fetchDashboardExecutions } from '../../api/service'
+import { listRecentExecutions } from '../../api/service'
 import { formatVrtNumber } from '../../components/VirtualRoadTest/vrtNumber'
 import { historyTarget, runLabel, runState, unavailableMessage,
   type DashboardExecution, type NavigateToTests } from './dashboardExecutions'
@@ -127,7 +127,7 @@ function ExecutionRow({ item, navigate }: { item: DashboardExecution; navigate: 
 export function ZoneActiveRun({ onNavigateTestManagement }: { onNavigateTestManagement: NavigateToTests }) {
   const { data, isLoading, error, fetchStatus } = useQuery({
     queryKey: ['cockpit', 'executions', 'v3'],
-    queryFn: fetchDashboardExecutions,
+    queryFn: listRecentExecutions,
     retry: false,
     refetchInterval: 5_000,
   })
