@@ -78,7 +78,7 @@ async def test_receipt_during_validation_does_not_dispatch(db_session, configure
         await jobs.shutdown_route_batch_jobs()
 
 
-@pytest.mark.parametrize('fault', ['none', 'cleanup', 'cancel', 'binding'])
+@pytest.mark.parametrize('fault', ['none', 'cleanup', 'cancel', 'binding', 'real_exchange', 'real_binding'])
 def test_virtual_steps(client, configured, db_session, topology_two_chains, batch_mock, fault, monkeypatch):
     jobs, hal = batch_mock
     url = root(configured)
@@ -88,6 +88,10 @@ def test_virtual_steps(client, configured, db_session, topology_two_chains, batc
         await original(ce, sa, result, **kwargs)
         if fault == 'cleanup':
             result.states.pop('simulated_cleanup_confirmed')
+        if fault == 'real_exchange':
+            result.exchanges[0].simulated = False
+        if fault == 'real_binding':
+            result.configuration['binding']['execution_mode'] = 'real'
         if fault == 'cancel':
             jobs.request_cancel(UUID(result.states['batch_job_id']))
         if fault == 'binding':
@@ -100,6 +104,7 @@ def test_virtual_steps(client, configured, db_session, topology_two_chains, batc
     path = url + '/' + response.json()['job_id']
     final = batch_wait(client, path + '/progress', {
         'none': 'completed', 'cleanup': 'cleanup_unconfirmed', 'cancel': 'cancelled', 'binding': 'paused_failure',
+        'real_exchange': 'cleanup_unconfirmed', 'real_binding': 'cleanup_unconfirmed',
     }[fault])
     assert 'plan' not in final and 'request' not in final['items'][0]
     ids = [item['run_id'] for item in final['items'] if item['run_id']]
@@ -186,3 +191,24 @@ def test_model_lists_each_missing_route(client, configured, topology_two_chains,
     assert response.status_code == 422
     detail = response.json()['detail']
     assert all(label in detail for label in ['conn_p0v', 'conn_p0h', '2595', '空气段', '接收线缆'])
+    for chain, probe in [('conn_p0v', 'probe_0_v'), ('conn_p0h', 'probe_0_h')]:
+        line = next(line for line in detail.splitlines() if chain in line)
+        assert probe in line and '模拟增益' in line and '空气段' in line
+
+
+@pytest.mark.parametrize('fault',['frequency','analyzer'])
+def test_preview_rejects_start_constraints(client, configured, topology_two_chains, batch_mock, db_session, chamber, fault):
+    body=automatic(topology_two_chains)
+    if fault=='frequency':
+        frequency=chamber.freq_max_mhz+1
+        body['frequencies_mhz']=[frequency]
+        for row in body['references']+body['mock_inputs']:
+            row['frequency_mhz']=frequency
+    else:
+        sa=db_session.query(InstrumentCategory).filter_by(category_key='signalAnalyzer').one()
+        db_session.get(InstrumentModel,sa.selected_model_id).model='unsupported'
+        db_session.commit()
+    response=client.post(root(configured)+'/preview',json=body)
+    assert response.status_code==422
+    assert ('频段' if fault=='frequency' else 'FSVA3000') in response.json()['detail']
+    assert db_session.query(DiagnosticRun).count()==0

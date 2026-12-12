@@ -2,6 +2,7 @@ import type { FixedRouteRequest, FixedRouteRecord, RouteSelection, RouteApplicat
   BatchPlanRequest, BatchPlan, BatchJobRecord, BatchContinueRequest, ExplicitMockInput, BatchMockInput } from '../../types/api'
 import type { SwitchTopology } from '../../api/switchTopologyService'
 import { getDraftModeConnectionIds } from './topologyDraft'
+import { fixedRouteDisplay } from '../LabWorkspace/fixedRouteDisplay'
 
 export type RouteScope = { labId:string; topologyId:string; mode:string; dirty:boolean; graph:SwitchTopology }
 export type RouteFields = {frequency:string;power:string;antenna:string;cable:string;cableSource:string;samples:string;fixed:boolean;safe:boolean}
@@ -158,12 +159,36 @@ export function changedChildIds(before:BatchJobRecord|undefined,after:BatchJobRe
   })
 }
 
-function explicitSimulationVerified(item:BatchJobRecord['items'][number],record:FixedRouteRecord) {
+export function afterContinue(current:{item:string;id:string}|null,sent:Pick<BatchContinueRequest,'item_id'|'transition_id'>) {
+  return current?.item===sent.item_id&&current.id===sent.transition_id?null:current
+}
+
+export function batchReviewTarget(chosen:string|null,jobId:string,follow:boolean) {
+  return chosen??(follow?jobId:null)
+}
+
+export function batchCableDisplay(manual:BatchReferenceFields,simulated:boolean,preview:BatchPlanRequest|null) {
+  if(!simulated)return {cable:manual.cable,cableSource:manual.cableSource}
+  const row=preview?.references.find(r=>r.chain_id===manual.chainId&&r.frequency_mhz===manual.frequency)
+  return {cable:String(row?.receive_cable_loss_db??''),cableSource:row?.receive_cable_source??''}
+}
+
+function simulationVerified(item:BatchJobRecord['items'][number],record:FixedRouteRecord) {
   const result=record.result
-  if(!item.request.mock_model&&!item.request.mock_input)return false
-  return result?.status==='simulated'&&record.status==='simulated'&&result.formal_eligible===false&&
-    result.simulation_input_source===(item.request.mock_model?'model_synthetic':'operator_supplied_synthetic')&&
+  const binding=result?.configuration?.binding as {execution_mode?:unknown;runtime_driver?:{simulated?:unknown}}|undefined
+  const source=item.request.mock_model?'model_synthetic':item.request.mock_input?'operator_supplied_synthetic':null
+  return item.status==='simulated'&&result?.status==='simulated'&&record.status==='simulated'&&result.formal_eligible===false&&
+    (result.simulation_input_source??null)===source&&result.cleanup_confirmed==null&&
+    binding?.execution_mode==='simulated'&&binding.runtime_driver?.simulated===true&&
+    result.exchanges?.length&&result.exchanges.every(e=>e.simulated===true)&&
     result.states?.measurement_provenance==='simulated'&&result.states.simulated_cleanup_confirmed===true
+}
+
+export function batchTableDisplay(item:BatchJobRecord['items'][number],record:FixedRouteRecord,childrenVerified:boolean) {
+  const shown=fixedRouteDisplay(record)
+  if(!childrenVerified||!shown.mock||!simulationVerified(item,record))return shown
+  const label=(value:number|null,missing:string)=>value===null?missing:`${value.toFixed(4)} dB · 模拟（非实测）`
+  return {...shown,loss:label(shown.mock.netLoss,shown.loss),repeatability:label(shown.mock.std,shown.repeatability)}
 }
 
 export function batchChildrenVerified(job:BatchJobRecord,records:FixedRouteRecord[]) {
@@ -193,15 +218,8 @@ export function batchPureSimulationEnded(job:BatchJobRecord|undefined,records:Fi
   // 仅结束纯模拟软件锁；不补写真实控制释放，不授予采用资格。
   return Boolean(job&&job.status==='completed'&&!job.cancel_requested&&!job.persistence_failed&&
     job.f64_control_released===null&&job.finalization_committed===true&&job.finalization_id&&job.lease_id&&
-    job.items.length>0&&batchChildrenVerified(job,records)&&job.items.every(item=>item.status==='simulated'&&
-      Boolean(item.run_id)&&records.some(record=>{
-        const result=record.result
-        const binding=result?.configuration?.binding as {execution_mode?:unknown;runtime_driver?:{simulated?:unknown}}|undefined
-        return record.run_id===item.run_id&&record.status==='simulated'&&result?.status==='simulated'&&
-          result.states?.measurement_provenance==='simulated'&&result.states.simulated_cleanup_confirmed===true&&
-          binding?.execution_mode==='simulated'&&binding.runtime_driver?.simulated===true&&
-          (!(item.request.mock_input||item.request.mock_model)||explicitSimulationVerified(item,record))
-      })))
+    job.items.length>0&&batchChildrenVerified(job,records)&&job.items.every(item=>item.run_id&&
+      records.some(record=>record.run_id===item.run_id&&simulationVerified(item,record))))
 }
 export function findUnsettledBatch(history:BatchJobRecord[]|undefined,records:FixedRouteRecord[]=[]) {
   // 恢复与运行中释放读同一个服务器安全结束判据；中断或缺损不是已停发。
@@ -218,13 +236,11 @@ export function batchToneState(job:BatchJobRecord,records:FixedRouteRecord[]):'c
   if(!started.length&&job.items.length&&job.items.every(i=>i.request.mock_input||i.request.mock_model))return 'simulated'
   if(started.some(i=>!records.some(r=>r.run_id===i.run_id)))return 'unknown'
   const children=started.map(i=>records.find(r=>r.run_id===i.run_id)!)
-  if(started.some(i=>i.request.mock_model||i.request.mock_input)){
-    return batchChildrenVerified(job,records)&&started.every((item,i)=>explicitSimulationVerified(item,children[i]))?'simulated':'unknown'
+  if(started.some(i=>i.request.mock_model||i.request.mock_input||i.status==='simulated')||
+    children.some(r=>r.status==='simulated'||r.result?.status==='simulated'||r.result?.states?.measurement_provenance==='simulated')){
+    return batchChildrenVerified(job,records)&&started.every((item,i)=>simulationVerified(item,children[i]))?'simulated':'unknown'
   }
   if(children.some(r=>r.status==='running'||r.result?.status==='running'))return 'unknown'
-  if(children.some(r=>r.status==='simulated'&&r.result?.status==='simulated')){
-    return children.every(r=>r.status==='simulated'&&r.result?.status==='simulated')?'simulated':'unknown'
-  }
   return children.every(r=>r.result?.cleanup_confirmed===true)?'confirmed':'unknown'
 }
 export function buildBatchContinue(job:BatchJobRecord,records:FixedRouteRecord[],itemId:string,transitionId:string,reference:string,confirmed:boolean):BatchContinueRequest {

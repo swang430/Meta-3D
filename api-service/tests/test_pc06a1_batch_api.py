@@ -182,15 +182,15 @@ async def test_start_preflight_frequency_rejection_leaves_no_parent_and_key_can_
     jobs,_=runtime;topo,_=shared_switch;key=uuid4()
     body=request_for(topo,frequencies=frequencies).model_dump(mode='json')
     preview=await api.post(root(configured)+'/preview',json=body)
-    assert preview.status_code==200,preview.text
-    body['preview_digest']=preview.json()['preview_digest']
+    assert preview.status_code==422 and '频段' in preview.text
+    corrected,_=await previewed(api,configured,topo)
+    body['preview_digest']=corrected['preview_digest']
     response=await api.post(root(configured),json=body,headers={'Idempotency-Key':str(key)})
     assert response.status_code==422 and '频段' in response.text
     assert (await api.get(root(configured))).json()==[]
     with sessionmaker(bind=db_session.get_bind())() as independent:
         assert independent.query(DiagnosticRun).count()==0
     assert not jobs._running and active_unsafe_diagnostic() is None
-    corrected,_=await previewed(api,configured,topo)
     accepted=await api.post(root(configured),json=corrected,headers={'Idempotency-Key':str(key)})
     assert accepted.status_code==202,accepted.text
     await api.post(root(configured)+'/'+accepted.json()['job_id']+'/cancel')

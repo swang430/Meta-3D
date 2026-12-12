@@ -21,23 +21,24 @@ def model_quantities(configuration, request):
     types=[n['type'] for n in route.nodes]
     node_cables = types[1:]==['cable','amplifier','cable','probe']
     edge_cables = types[1:]==['amplifier','probe']
+    errors=[]
+    reference_shape=[n['type'] for n in route.calibration_nodes]==[
+        'air_path','reference_antenna','receive_cable','signal_analyzer']
     if (types[0] not in ('ce_port','channel_emulator') or not (node_cables or edge_cables) or
-            [n['type'] for n in route.calibration_nodes] !=
-            ['air_path','reference_antenna','receive_cable','signal_analyzer']):
+            not reference_shape):
         absent=[label for key,label in [('amplifier','功率放大器'),('air_path','空气段'),('reference_antenna','参考天线'),
             ('receive_cable','接收线缆'),('signal_analyzer','分析仪')] if key not in types+[n['type'] for n in route.calibration_nodes]]
-        raise ValueError('完整模型需要F64、两段发射线缆、PA、探头、空气段、参考天线、接收线缆及分析仪；线缆须统一用节点或连接表示'
+        errors.append('完整模型需要F64、两段发射线缆、PA、探头、空气段、参考天线、接收线缆及分析仪；线缆须统一用节点或连接表示'
                          + ('；缺少：'+'、'.join(absent) if absent else ''))
     if any('simulation_model' in e for e in route.calibration_connections) or (node_cables and
             any('simulation_model' in e for e in route.connections)):
-        raise ValueError('同一物理线缆不能同时在节点和连接声明模拟模型，参考段只接受节点模型')
-    if (route.reference_antenna_id != route.calibration_nodes[1]['id'] or
+        errors.append('同一物理线缆不能同时在节点和连接声明模拟模型，参考段只接受节点模型')
+    if reference_shape and (route.reference_antenna_id != route.calibration_nodes[1]['id'] or
             not route.analyzer_category_id or route.analyzer_category_id !=
             configuration.get('analyzer_binding', {}).get('category_id') or
             route.calibration_nodes[-1].get('params',{}).get('instrument_category_id') != route.analyzer_category_id):
-        raise ValueError('完整模拟参考天线或分析仪绑定身份缺失或不一致')
+        errors.append('完整模拟参考天线或分析仪绑定身份缺失或不一致')
     values={}
-    errors=[]
     def quantity(model,key,identity):
         label='模拟增益（dB）' if key=='gain_db' else '模拟损耗（dB）'
         if not isinstance(model,dict) or set(model)!={'frequency_mhz',key}:
@@ -48,13 +49,15 @@ def model_quantities(configuration, request):
             errors.append(f'{identity}模拟无源线缆和空气段损耗不能为负')
         else:
             return model[key] if key=='loss_db' else -model[key]
-    for node in [*route.nodes[1:],*route.calibration_nodes[:-1]]:
+    for node in [*route.nodes[1:],*route.calibration_nodes]:
+        if node['type'] not in ('amplifier','probe','reference_antenna','cable','air_path','receive_cable'):
+            continue
         key='gain_db' if node['type'] in ('amplifier','probe','reference_antenna') else 'loss_db'
         values[('node',node['id'])]=quantity(node.get('params',{}).get('simulation_model'),key,'节点'+node['id'])
     if edge_cables:
         for edge in route.connections:
             if edge.get('loss_owner_connection_id'):
-                raise ValueError('两段模拟发射线缆不能引用同一线缆的损耗归属')
+                errors.append('两段模拟发射线缆不能引用同一线缆的损耗归属')
             values[('connection',edge['id'])]=quantity(edge.get('simulation_model'),'loss_db','连接'+edge['id'])
     if errors:
         raise ValueError('；'.join(errors))

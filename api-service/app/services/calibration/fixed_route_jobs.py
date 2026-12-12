@@ -133,13 +133,35 @@ def resolve_configuration(db: Session, lab_id: UUID, request: FixedRouteRequest,
     chain = matches[0]
     if request.route_digest is not None and request.route_digest != chain.route_digest:
         raise ValueError('所选完整通路已变化，请重新读取并确认接线；不会自动要求重新校准')
+    output = checked_route_output(snapshot.payload.chamber, request.frequency_mhz, chain.ce_port)
+    ce_binding,ce,sa,binding,connection=resolve_route_participants(db,lab,hal,lock=True)
+    config = dict(snapshot=snapshot.model_dump(mode='json'), chain=dict(chain_id=chain.chain_id,ce_port=chain.ce_port,
+        probe_id=chain.probe_id,polarization=chain.polarization), route_selection=chain.model_dump(mode='json'),
+        binding=ce_binding.model_dump(mode='json'), analyzer_binding=binding,
+        analyzer_connection_id=str(connection.id), analyzer_instrument_id=sa.instrument_id)
+    if request.mock_model:
+        from app.services.calibration.fixed_route_simulation import model_quantities
+        model_quantities(config, request)
+    return config, output, ce, sa
+
+
+def checked_route_output(chamber, frequency_mhz, ce_port):
+    """预览、启动与操作前共用应用已开放的频率及端口范围。"""
+    if not chamber['freq_min_mhz'] <= frequency_mhz <= chamber['freq_max_mhz']:
+        raise ValueError(f'{frequency_mhz:g} MHz 工作频率不在暗室已声明频段内')
+    output = int(RealPropsimF64Driver._ce_port_to_output_num(ce_port))
+    # 是首批支持的F64物理口集合，不接受解析器的历史宽松正整数域。
+    if not 1 <= output <= 32:
+        raise ValueError('F64输出口必须为1到32')
+    return output
+
+
+def resolve_route_participants(db,lab,hal,*,lock):
+    """预览只读参与仪器配置；实际操作前仍重新读取并锁定。"""
     ce_category = db.query(InstrumentCategory).filter_by(category_key='channelEmulator').one_or_none()
     if ce_category is None or not ce_category.is_active:
         raise ValueError('F64类别不存在或已停用；不会自动启用或控制残留驱动')
-    chamber = snapshot.payload.chamber
-    if not chamber['freq_min_mhz'] <= request.frequency_mhz <= chamber['freq_max_mhz']:
-        raise ValueError('工作频率不在暗室已声明频段内')
-    ce_binding = resolve_channel_emulator_binding(db, hal, lab, lock=True)
+    ce_binding = resolve_channel_emulator_binding(db, hal, lab, lock=lock)
     if ce_binding.manifest is None or ce_binding.manifest.adapter_id != 'propsim_f64':
         raise ValueError('本采集方法只接受实验室明确绑定的F64')
     ce = hal.drivers.get('channelEmulator')
@@ -172,18 +194,7 @@ def resolve_configuration(db: Session, lab_id: UUID, request: FixedRouteRequest,
             raise ValueError('已加载分析仪连接与保存连接不一致')
     elif category.driver_mode == 'real':
         raise ValueError('分析仪配置为真实模式，但只加载了模拟驱动')
-    output = int(RealPropsimF64Driver._ce_port_to_output_num(chain.ce_port))
-    # 是首批支持的F64物理口集合，不接受解析器的历史宽松正整数域。
-    if not 1 <= output <= 32:
-        raise ValueError('F64输出口必须为1到32')
-    config = dict(snapshot=snapshot.model_dump(mode='json'), chain=dict(chain_id=chain.chain_id,ce_port=chain.ce_port,
-        probe_id=chain.probe_id,polarization=chain.polarization), route_selection=chain.model_dump(mode='json'),
-        binding=ce_binding.model_dump(mode='json'), analyzer_binding=binding,
-        analyzer_connection_id=str(connection.id), analyzer_instrument_id=sa.instrument_id)
-    if request.mock_model:
-        from app.services.calibration.fixed_route_simulation import model_quantities
-        model_quantities(config, request)
-    return config, output, ce, sa
+    return ce_binding,ce,sa,binding,connection
 
 
 def _sequence_evidence(result: FixedRouteResult, duration_ms: int = 0):

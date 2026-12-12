@@ -365,7 +365,13 @@ async def _pause_failure(ident,value,item,active,error):
 
 def _simulation_cleanup_confirmed(result):
     """只供模拟编排继续/取消，不赋予真机停止确认或正式采用资格。"""
-    return (result.states.get('measurement_provenance')=='simulated' and
+    binding=result.configuration.get('binding') or {}
+    return (binding.get('execution_mode')=='simulated' and
+            (binding.get('runtime_driver') or {}).get('simulated') is True and
+            result.cleanup_confirmed is None and
+            (result.status!='simulated' or bool(result.exchanges)) and
+            all(event.simulated is True for event in result.exchanges) and
+            result.states.get('measurement_provenance')=='simulated' and
             result.states.get('simulated_cleanup_confirmed') is True)
 
 

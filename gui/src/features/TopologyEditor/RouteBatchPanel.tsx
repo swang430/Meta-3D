@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Badge, Button, Card, Checkbox, Code, Group, MultiSelect, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
 import type { BatchJobRecord, BatchPlan, BatchPlanRequest, FixedRouteRecord, RouteSelection } from '../../types/api'
 import { previewRouteCalibrationBatch, startRouteCalibrationBatch, fetchRouteCalibrationBatches, fetchRouteCalibrationBatch,
@@ -9,13 +9,14 @@ import {parseMockCalibrationCsv,mockCalibrationTemplate} from './mockCalibration
 import {fieldRouteNotice,routeRehearsalNotice} from './calibrationChainView'
 import {MockCalibrationResult} from './MockCalibrationResult'
 import {batchResultRecord} from './calibrationResultView'
-import {fixedRouteDisplay,withSimulationMarker} from '../LabWorkspace/fixedRouteDisplay'
+import {withSimulationMarker} from '../LabWorkspace/fixedRouteDisplay'
 import { batchCanRelease, batchItemRoute, batchPureSimulationEnded, batchCounts, batchStartAttempt, batchStartRequest, batchToneState, batchRejectionCanRelease, findUnsettledBatch, buildBatchContinue,
-  buildBatchRequest, changedChildIds, batchChildrenVerified, routeMatchesSaved, routeGraphMatchesSaved, type BatchStartAttempt, type BatchReferenceFields, type RouteScope } from './routeCalibrationState'
+  afterContinue, batchReviewTarget, batchCableDisplay, batchTableDisplay, buildBatchRequest, changedChildIds, batchChildrenVerified,
+  routeMatchesSaved, routeGraphMatchesSaved, type BatchStartAttempt, type BatchReferenceFields, type RouteScope } from './routeCalibrationState'
 
 // 未知启动身份与全局工作锁一起跨卸载保存；只读空历史不能删除它。
 type Session={attempt:BatchStartAttempt|null;jobId?:string;release:()=>void;polling?:boolean}
-type Observation={row?:BatchJobRecord;records:FixedRouteRecord[];settled?:boolean;error?:string}
+type Observation={row?:BatchJobRecord;records:FixedRouteRecord[];settled?:boolean;error?:string;checkingHistory?:boolean}
 const sessions=new Map<string,Session>()
 const statusLabels:Record<string,string>={running:'运行中',waiting_manual:'等待人工',paused_failure:'失败暂停',completed:'批处理结束（逐项核对）',
   failed:'批失败（保留其余结果）',cancelled:'已请求结束/取消',cleanup_unconfirmed:'清理未确认',interrupted:'中断，需核验',incomplete:'未完成',
@@ -48,7 +49,8 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
   const history=useQuery({queryKey:['route-batches',scope.labId],queryFn:()=>fetchRouteCalibrationBatches(scope.labId),retry:false,
     refetchOnWindowFocus:false,enabled:!activeId&&!unknown,staleTime:Infinity,refetchOnMount:'always'})
-  const active=useQuery<Observation>({queryKey:['batch-observation',scope.labId,activeId],enabled:false})
+  const active=useQuery<Observation>({queryKey:['batch-observation',scope.labId,activeId],queryFn:skipToken})
+  const checkingHistory=active.data?.checkingHistory===true
   const current=activeId?active.data?.row:undefined
   const childRecords=active.data?.records??[]
   const viewed=useQuery({queryKey:['route-batch',scope.labId,viewId],queryFn:()=>fetchRouteCalibrationBatch(scope.labId,viewId!),
@@ -59,8 +61,8 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
   useEffect(()=>{
     if(frozen&&routeMatchesSaved(scope,frozen))onSelectRoute(frozen)
     else if(frozen&&frozen.lab_profile_id===scope.labId&&frozen.topology_id===scope.topologyId&&routeGraphMatchesSaved(scope.graph,frozen))onRunningRoute(frozen)
-    else if(activeId)onSelectRoute(null)
-  },[frozen,activeId,scope.dirty,scope.graph,scope.mode,onSelectRoute,onRunningRoute])
+    else if(activeId&&!checkingHistory)onSelectRoute(null)
+  },[frozen,activeId,checkingHistory,scope.dirty,scope.graph,scope.mode,onSelectRoute,onRunningRoute])
   useEffect(()=>{
     const item=current?.items[current.current_index??-1]
     setManual(false);setPosition('');setTransition(item&&current?.transition_id?{item:item.item_id,id:current.transition_id}:null)
@@ -72,11 +74,13 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
   useEffect(()=>{
     if(active.data?.settled&&current){
       verified.current.set(current.job_id,active.data.records)
-      if(!chosenHistory.current){chosenHistory.current=current.job_id;onPhaseChange?.('review');setViewId(current.job_id)}
-      setActiveId(null);setUnknown(false);onSelectRoute(null)
+      const target=batchReviewTarget(chosenHistory.current,current.job_id,!checkingHistory&&current.request?.topology_id===scope.topologyId)
+      if(!chosenHistory.current&&target){chosenHistory.current=target;onPhaseChange?.('review');setViewId(target)}
+      setActiveId(null);setUnknown(false)
+      if(!checkingHistory)onSelectRoute(null)
     }
   },[active.data?.settled,current,onSelectRoute])
-  const track=(row:BatchJobRecord)=>{
+  const track=(row:BatchJobRecord,checkingHistory=false)=>{
     let session=sessions.get(key)
     if(session?.jobId&&session.jobId!==row.job_id)return
     if(session?.attempt&&(row.idempotency_key!==session.attempt.key||row.preview_digest!==session.attempt.request.preview_digest||
@@ -84,27 +88,28 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
     if(!session){session={attempt:null,release:beginWork('route-batch','正在核对批次状态、清理和最终提交')};sessions.set(key,session)}
     session.jobId=row.job_id
     if(mounted.current){
-      if(!chosenHistory.current&&(!row.finalization_committed||session.attempt)){setViewId(null);onPhaseChange?.('collect')}
+      if(!checkingHistory&&!chosenHistory.current&&row.request?.topology_id===scope.topologyId){setViewId(null);onPhaseChange?.('collect')}
       setActiveId(row.job_id);setUnknown(false);setError('')
     }
     if(session.polling)return
     session.polling=true
     const owner=session
     const observation=['batch-observation',scope.labId,row.job_id]
-    cache.setQueryData<Observation>(observation,{records:[]})
+    cache.setQueryData<Observation>(observation,{records:[],checkingHistory})
     void(async()=>{
       let previous:BatchJobRecord|undefined
       let records:FixedRouteRecord[]=[]
       let frozen=row
       for(;;){
         try{
-          if(!frozen.plan){
+          // 已最终提交的历史摘要保留全部子项身份，只需核对所属子记录，详情由操作员选中后再读。
+          if(!checkingHistory&&!frozen.plan){
             frozen=await fetchRouteCalibrationBatch(scope.labId,row.job_id)
             if(!frozen.plan||frozen.preview_digest!==row.preview_digest||frozen.idempotency_key!==row.idempotency_key)
               throw new Error('批次清单不完整或身份不一致')
           }
-          let latest=await readBatchProgress(frozen)
-          if(latest.finalization_committed&&!previous?.finalization_committed){
+          let latest=checkingHistory?row:await readBatchProgress(frozen)
+          if(!checkingHistory&&latest.finalization_committed&&!previous?.finalization_committed){
             // 最终提交后再次读取整份冻结记录，包括开关回执；不复用执行时读数。
             const final=frozen.finalization_committed?frozen:await fetchRouteCalibrationBatch(scope.labId,row.job_id)
             if(final.finalization_id!==latest.finalization_id||final.idempotency_key!==row.idempotency_key||
@@ -122,18 +127,20 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
           previous=latest;records=checked
           for(const record of updates)cache.setQueryData(['fixed-route-acquisition',scope.labId,record.run_id],record)
           if(batchCanRelease(latest,records)){
-            cache.setQueryData(['route-batch',scope.labId,row.job_id],latest)
+            if(!checkingHistory){
+              cache.setQueryData(['route-batch',scope.labId,row.job_id],latest)
+              cache.setQueryData<BatchJobRecord[]>(['route-batches',scope.labId],old=>old?.some(r=>r.job_id===row.job_id)?
+                old.map(r=>r.job_id===row.job_id?{...latest,plan:null}:r):[{...latest,plan:null},...(old??[])])
+              void cache.invalidateQueries({queryKey:['fixed-route-acquisitions',scope.labId]})
+            }
             cache.setQueryData(['route-batch-view-children',scope.labId,row.job_id,latest.finalization_id],records)
-            cache.setQueryData<BatchJobRecord[]>(['route-batches',scope.labId],old=>old?.some(r=>r.job_id===row.job_id)?
-              old.map(r=>r.job_id===row.job_id?{...latest,plan:null}:r):[{...latest,plan:null},...(old??[])])
             owner.release();if(sessions.get(key)===owner)sessions.delete(key)
-            cache.setQueryData<Observation>(observation,{row:latest,records,settled:true})
-            void cache.invalidateQueries({queryKey:['fixed-route-acquisitions',scope.labId]})
+            cache.setQueryData<Observation>(observation,{row:latest,records,settled:true,checkingHistory})
             return
           }
-          cache.setQueryData<Observation>(observation,{row:latest,records})
+          cache.setQueryData<Observation>(observation,{row:latest,records,checkingHistory})
         }catch(cause){
-          cache.setQueryData<Observation>(observation,{records:[],error:message(cause)})
+          cache.setQueryData<Observation>(observation,{records:[],error:message(cause),checkingHistory})
         }
         await new Promise(resolve=>setTimeout(resolve,previous?.finalization_committed?5000:700))
       }
@@ -157,7 +164,7 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
     const knownChildren=[...verified.current.values()].flat()
     const running=history.data?.find(row=>['running','waiting_manual','paused_failure'].includes(row.status))??
       findUnsettledBatch(history.data,knownChildren)
-    if(running)track(running)
+    if(running)track(running,running.finalization_committed===true)
   },[history.data,history.isFetching,history.isFetchedAfterMount,activeId])
   const clearPreview=()=>{inputVersion.current++;previewRequest.current=null;setPlan(null);setRequest(null);setOperator('');setNote('');setError('')}
   const preview=useMutation({mutationFn:(body:BatchPlanRequest)=>previewRouteCalibrationBatch(scope.labId,body),
@@ -177,7 +184,7 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
       }
     }})
   const resume=useMutation({mutationFn:(body:ReturnType<typeof buildBatchContinue>)=>continueRouteCalibrationBatch(scope.labId,activeId!,body),
-    onSuccess:()=>{setManual(false);setTransition(null)},onError:cause=>setError(message(cause))})
+    onSuccess:(_,sent)=>setTransition(current=>afterContinue(current,sent)),onError:cause=>setError(message(cause))})
   const cancel=useMutation({mutationFn:()=>cancelRouteCalibrationBatch(scope.labId,activeId!),
     onSuccess:()=>setTransition(null),onError:cause=>setError(`取消回执未知：${message(cause)}；未认为已停发或释放。`)})
   const begin=()=>{try{
@@ -191,11 +198,12 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
   const frequencyList=frequencies.split(/[,，\s]+/).filter(Boolean).map(Number)
   const formBlocked=blocked||unknown||Boolean(activeId)||scope.dirty||scope.mode!=='mimo_ota'||history.isPending||history.isError
   const tone=current?batchToneState(current,childRecords):'unknown'
-  const waiting=Boolean(current&&['waiting_manual','paused_failure'].includes(current.status))
+  const waiting=Boolean(!checkingHistory&&current&&['waiting_manual','paused_failure'].includes(current.status))
   const renderJob=(row:BatchJobRecord,readonly:boolean)=>{
     const count=batchCounts(row)
     const displayedRecords=readonly?(!viewedChildren.isError&&!viewedChildren.isPaused&&!viewedChildren.isFetching?viewedChildren.data??[]:[]):childRecords
     const simulationEnded=batchPureSimulationEnded(row,displayedRecords)
+    const childrenVerified=batchChildrenVerified(row,displayedRecords)
     return <Card withBorder data-testid={readonly?'batch-history-detail':'batch-active-detail'}><Stack gap="xs">
       <Text fw={600}>{readonly?'只读批历史':'活动批'}：{row.job_id}</Text>
       <Badge color={row.items.some(i=>i.status==='simulated')?'yellow':'blue'}>{statusLabels[row.status]??'未知'}</Badge>
@@ -207,7 +215,7 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
       <Table.ScrollContainer minWidth={700}><Table withTableBorder striped data-testid="batch-result-table">
         <Table.Thead><Table.Tr>{['路径／频点','采集状态','净损耗','重复性','单音清理','审阅'].map(label=><Table.Th key={label}>{label}</Table.Th>)}</Table.Tr></Table.Thead>
         <Table.Tbody>{row.items.map((item,index)=>{
-          const record=batchResultRecord(row,item,displayedRecords),shown=record?fixedRouteDisplay(record):null
+          const record=batchResultRecord(row,item,displayedRecords),shown=record?batchTableDisplay(item,record,childrenVerified):null
           return <Table.Tr key={item.item_id}>
             <Table.Td>{item.request.chain_id}<br/>{item.request.frequency_mhz} MHz<br/>{item.request.reference_antenna}</Table.Td>
             <Table.Td><Text size="sm">{shown?.label??withSimulationMarker(statusLabels[item.status]??'未知',Boolean(item.request.mock_input||item.request.mock_model)||item.status==='simulated')}{index===row.current_index?'（当前项）':''}</Text>
@@ -257,11 +265,12 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
       <details open={!modelMock&&!mockEnabled}><summary>逐项填写或查看参考位置和接收线损</summary>
       {ids.flatMap(chainId=>frequencyList.filter(f=>Number.isFinite(f)&&f>0).map(frequency=>{
         const ref=references.find(r=>r.chainId===chainId&&r.frequency===frequency)??{chainId,frequency,antenna:'',cable:'',cableSource:''}
+        const shown=batchCableDisplay(ref,mockEnabled||modelMock,request)
         const change=(field:'antenna'|'cable'|'cableSource',value:string)=>{clearPreview();setReferences(old=>[...old.filter(r=>r.chainId!==chainId||r.frequency!==frequency),{...ref,[field]:value}])}
         return <Card withBorder key={`${chainId}:${frequency}`} padding="xs"><Stack gap="xs"><Text size="sm">{chainId} · {frequency} MHz</Text>
           <TextInput label={`参考天线／位置 ${chainId} @${frequency}`} placeholder={modelMock||mockEnabled?sharedPosition:''} value={ref.antenna} onChange={e=>change('antenna',e.currentTarget.value)}/>
-          <TextInput label={`接收线损（dB） ${chainId} @${frequency}`} value={ref.cable} readOnly={mockEnabled||modelMock} onChange={e=>change('cable',e.currentTarget.value)}/>
-          <TextInput label={`接收线依据 ${chainId} @${frequency}`} value={ref.cableSource} readOnly={mockEnabled||modelMock} onChange={e=>change('cableSource',e.currentTarget.value)}/>
+          <TextInput label={`接收线损（dB） ${chainId} @${frequency}`} value={shown.cable} readOnly={mockEnabled||modelMock} onChange={e=>change('cable',e.currentTarget.value)}/>
+          <TextInput label={`接收线依据 ${chainId} @${frequency}`} value={shown.cableSource} readOnly={mockEnabled||modelMock} onChange={e=>change('cableSource',e.currentTarget.value)}/>
           {modelMock&&<Text size="xs">手填线损不参与模型模拟，以服务器关联线缆记录为准。</Text>}
           {mockEnabled&&<Text size="xs" c="dimmed">接收线损与依据由CSV提供，为只读；修改CSV后重新预览。</Text>}
         </Stack></Card>
@@ -316,9 +325,10 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
       <Button loading={receipt.isFetching} disabled={!attempt} onClick={()=>void receipt.refetch()}>只读核对本次受理状态</Button></Alert>}
     <Button variant="light" loading={history.isFetching} onClick={()=>{void history.refetch();if(viewId)void viewed.refetch()}}>读取批历史／恢复活动批</Button>
     {error&&<Alert color="red" style={{whiteSpace:'pre-wrap'}}>{error}</Alert>}
-    {activeId&&(!current||active.isError)&&<Alert color="yellow">活动批状态未知，保留锁与取消入口，不认为停发、释放或最终提交。</Alert>}
-    {current&&renderJob(current,false)}
-    {current&&<MockCalibrationResult key={`${scope.labId}:${current.job_id}`} records={childRecords.filter(r=>r.lab_profile_id===scope.labId&&current.items.some(i=>i.run_id===r.run_id))}/>}
+    {activeId&&checkingHistory&&<Alert color="yellow">正在核对历史批次 {activeId} 的子项与清理凭据，核实前暂不能启动。{active.data?.error??current?.error}</Alert>}
+    {activeId&&!checkingHistory&&(!current||active.isError)&&<Alert color="yellow">活动批状态未知，保留锁与取消入口，不认为停发、释放或最终提交。</Alert>}
+    {current&&!checkingHistory&&renderJob(current,false)}
+    {current&&!checkingHistory&&<MockCalibrationResult key={`${scope.labId}:${current.job_id}`} records={childRecords.filter(r=>r.lab_profile_id===scope.labId&&current.items.some(i=>i.run_id===r.run_id))}/>}
     {waiting&&current&&<Alert color={tone==='simulated'?'yellow':'blue'} data-testid="batch-manual"><Stack gap="xs">
       <Text>{current.status==='paused_failure'?'失败暂停：确认后只跳过失败项，不重测':'等待当前参考位置与接线确认'}</Text>
       <Text>{tone==='simulated'?'模拟人工步骤；未确认实物停发或换线安全':tone==='confirmed'?'已读取所有已启动项的真实单音清理确认；仅可核对此步骤接线／位置':'单音清理未知，禁止换线或移动参考天线，也不允许继续。'}</Text>
@@ -329,7 +339,7 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
         const body=buildBatchContinue(current,childRecords,transition!.item,transition!.id,position,manual);resume.mutate(body)
       }catch(cause){setError(message(cause))}}}>{current.status==='paused_failure'?'跳过失败项并继续':'确认当前步骤并继续'}</Button>
     </Stack></Alert>}
-    {activeId&&<Button color="red" loading={cancel.isPending} onClick={()=>cancel.mutate()}>取消批校准并等待真实停发／释放</Button>}
+    {activeId&&!checkingHistory&&<Button color="red" loading={cancel.isPending} onClick={()=>cancel.mutate()}>取消批校准并等待真实停发／释放</Button>}
     {history.isError&&<Alert color="red">批历史读取失败：{message(history.error)}；没有据此解锁。</Alert>}
     <div style={{display:reviewVisible?'block':'none'}} data-testid="batch-route-review">
     <details data-testid="batch-history"><summary>批历史（只读查看，不覆盖活动身份）</summary>

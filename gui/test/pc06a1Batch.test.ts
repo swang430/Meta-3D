@@ -25,7 +25,7 @@ const child=(patch={})=>({run_id:'r1',status:'completed',result:{status:'complet
 const verified=(batch:string,simulation=false)=>child({lab_profile_id:'lab',status:simulation?'simulated':'completed',
   batch_context:{active:false,finalized:!simulation,job_id:batch,lease_id:'lease',finalization_id:'final'},
   result:{run_id:'r1',lab_profile_id:'lab',status:simulation?'simulated':'completed',request:item.request,
-    formal_eligible:false,cleanup_confirmed:simulation?null:true,
+    formal_eligible:false,cleanup_confirmed:simulation?null:true,exchanges:[{simulated:simulation}],
     configuration:{binding:{execution_mode:simulation?'simulated':'real',runtime_driver:{simulated:simulation}}},
     states:{batch_job_id:batch,batch_item_id:'i1',lease_id:'lease',batch_finalization_id:'final',
       measurement_provenance:simulation?'simulated':'real',simulated_cleanup_confirmed:simulation}}})
@@ -45,13 +45,42 @@ test('明确演练的损坏来源、未清理或重复子项不能解锁',()=>{
   const states={batch_job_id:'job',batch_item_id:'i1',lease_id:'lease',batch_finalization_id:'final',
     measurement_provenance:'simulated',simulated_cleanup_confirmed:true}
   const result={run_id:'r1',lab_profile_id:'lab',status:'simulated',states,simulation_input_source:'operator_supplied_synthetic',
-    formal_eligible:false,request:simulated.request,configuration:{binding:{execution_mode:'simulated',runtime_driver:{simulated:true}}}}
+    formal_eligible:false,request:simulated.request,exchanges:[{simulated:true}],configuration:{binding:{execution_mode:'simulated',runtime_driver:{simulated:true}}}}
   const record={lab_profile_id:'lab',run_id:'r1',status:'simulated',result}
   assert.equal(state.batchPureSimulationEnded(job(final),[record] as never),true)
+  const display=(patch:object,checked=true)=>state.batchTableDisplay(simulated as never,
+    {...record,result:{...result,net_loss_db:21,sample_std_db:0.0790569,...patch}} as never,checked)
+  assert.equal(display({}).loss,'21.0000 dB · 模拟（非实测）')
+  assert.equal(display({}).repeatability,'0.0791 dB · 模拟（非实测）')
+  assert.equal(display({net_loss_db:null}).loss,'未计算')
+  assert.equal(display({sample_std_db:null}).repeatability,'未知')
+  assert.equal(display({},false).loss,'未计算')
+  const waiting=job({...final,status:'waiting_manual',finalization_committed:false,finalization_id:null})
+  assert.equal(state.batchToneState(waiting,[record] as never),'simulated')
   for(const patch of [{states:{...states,simulated_cleanup_confirmed:false}},{states:{...states,measurement_provenance:'unknown'}},
-    {simulation_input_source:null},{formal_eligible:true}])
+    {simulation_input_source:null},{formal_eligible:true},{configuration:{binding:{execution_mode:'real',runtime_driver:{simulated:true}}}},
+    {exchanges:[{simulated:true},{simulated:false}]},{exchanges:[]},{cleanup_confirmed:true}]){
     assert.equal(state.batchPureSimulationEnded(job(final),[{...record,result:{...result,...patch}}] as never),false)
+    assert.equal(state.batchToneState(waiting,[{...record,result:{...result,...patch}}] as never),'unknown')
+    assert.equal(display(patch).loss,'未计算')
+  }
   assert.equal(state.batchPureSimulationEnded(job({...final,items:[simulated,simulated]}),[record] as never),false)
+})
+test('慢回执不撤销下一步；恢复已结束历史不跳页也不覆盖用户选中批号',()=>{
+  const next={item:'n+1',id:'second'}
+  assert.deepEqual(state.afterContinue(next,{item_id:'n',transition_id:'first'}),next)
+  assert.equal(state.afterContinue(next,{item_id:'n+1',transition_id:'second'}),null)
+  assert.equal(state.batchReviewTarget(null,'old',false),null)
+  assert.equal(state.batchReviewTarget('chosen','old',false),'chosen')
+  assert.equal(state.batchReviewTarget('chosen','active',true),'chosen')
+  assert.equal(state.batchReviewTarget(null,'active',true),'active')
+})
+test('切换模拟时只读线损按本次预览频率取值，手工输入不回写',()=>{
+  const manual={...references[0],cable:'5',cableSource:'手工'}
+  const preview=request()
+  assert.deepEqual(state.batchCableDisplay(manual,true,preview),{cable:'2',cableSource:'接收线记录'})
+  assert.deepEqual(state.batchCableDisplay(manual,true,null),{cable:'',cableSource:''})
+  assert.deepEqual(state.batchCableDisplay(manual,false,preview),{cable:'5',cableSource:'手工'})
 })
 test('模板沿用导入列，所有选中通路和频点各有完整编号，不填写模拟功率或线损',async()=>{
   const {mockCalibrationTemplate,parseMockCalibrationCsv}=await import('../src/features/TopologyEditor/mockCalibrationCsv.ts')
@@ -109,7 +138,8 @@ test('人工继续必须匹配当前transition/项，cleanup未知不允许换�
 test('模拟等待能继续但绝不显示实物换线安全；未读到所有child也未知',()=>{
   assert.equal(state.batchToneState(job(),[]),'unknown')
   assert.equal(state.batchToneState(job(),[child()]),'confirmed')
-  assert.equal(state.batchToneState(job(),[child({status:'simulated',result:{status:'simulated',cleanup_confirmed:false}})]),'simulated')
+  assert.equal(state.batchToneState(job(),[child({status:'simulated',result:{status:'simulated',cleanup_confirmed:false}})]),'unknown')
+  assert.equal(state.batchToneState(job({items:[{...item,status:'simulated'}]}),[verified('job',true)]),'simulated')
 })
 test('批子项采用入口沿服务器资格且等待父终止、释放与最终提交，unknown不能洗白',()=>{
   assert.equal(state.batchChildReady(child()),false)
