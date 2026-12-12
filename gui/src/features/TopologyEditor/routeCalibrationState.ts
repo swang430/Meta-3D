@@ -2,6 +2,7 @@ import type { FixedRouteRequest, FixedRouteRecord, RouteSelection, RouteApplicat
   BatchPlanRequest, BatchPlan, BatchJobRecord, BatchContinueRequest, ExplicitMockInput, BatchMockInput } from '../../types/api'
 import type { SwitchTopology } from '../../api/switchTopologyService'
 import { getDraftModeConnectionIds } from './topologyDraft'
+import { fixedRouteDisplay } from '../LabWorkspace/fixedRouteDisplay'
 
 export type RouteScope = { labId:string; topologyId:string; mode:string; dirty:boolean; graph:SwitchTopology }
 export type RouteFields = {frequency:string;power:string;antenna:string;cable:string;cableSource:string;samples:string;fixed:boolean;safe:boolean}
@@ -120,7 +121,7 @@ export function buildBatchRequest(scope:RouteScope,paths:RouteSelection[],ids:st
       receive_cable_loss_db:single.receive_cable_loss_db!,receive_cable_source:single.receive_cable_source!}
   }))
   if(mockInputs&&(mockInputs.length!==ids.length*frequencies.length||new Set(mockInputs.map(r=>JSON.stringify([r.chain_id,r.frequency_mhz]))).size!==mockInputs.length||mockInputs.some(r=>!ids.includes(r.chain_id)||!frequencies.includes(r.frequency_mhz))))throw new Error('显式模拟矩阵须完整唯一')
-  return {...(modelMock?{mock_model:'full_route_v1' as const}:{}),...(mockInputs?{mock_inputs:mockInputs}:{}),topology_id:scope.topologyId,operating_mode:'mimo_ota',chain_ids:[...ids],frequencies_mhz:[...frequencies],references:rows,
+  return {auto_virtual_steps:false,...(modelMock?{mock_model:'full_route_v1' as const}:{}),...(mockInputs?{mock_inputs:mockInputs}:{}),topology_id:scope.topologyId,operating_mode:'mimo_ota',chain_ids:[...ids],frequencies_mhz:[...frequencies],references:rows,
     requested_power_dbm:Number(fields.power),sample_count:Number(fields.samples),fixed_route_confirmed:true,safety_confirmed:true}
 }
 
@@ -143,32 +144,97 @@ export function batchStartAttempt(previous:BatchStartAttempt|null,request:BatchP
   if(previous&&JSON.stringify(previous.request)!==JSON.stringify(request))throw new Error('先核对未知启动回执；不能改请求另起一次单音。')
   return previous??{request:structuredClone(request),key}
 }
-export function batchRejectionCanRelease(status:number|undefined,history:BatchJobRecord[]|undefined,key:string) {
-  return (status===400||status===422)&&Array.isArray(history)&&
-    !history.some(row=>row.idempotency_key===key)&&!findUnsettledBatch(history)
+export function batchStartRejected(status:number|undefined,code?:unknown) {
+  return status===400||status===422||(status===409&&code==='batch_not_started_busy')
 }
+export function batchRejectionCanRelease(status:number|undefined,history:BatchJobRecord[]|undefined,key:string,records:FixedRouteRecord[]=[],code?:unknown) {
+  return batchStartRejected(status,code)&&Array.isArray(history)&&
+    !history.some(row=>row.idempotency_key===key)&&!findUnsettledBatch(history,records)
+}
+export function changedChildIds(before:BatchJobRecord|undefined,after:BatchJobRecord):string[] {
+  const unchanged=before&&before.lab_id===after.lab_id&&before.job_id===after.job_id&&
+    before.lease_id===after.lease_id&&before.finalization_committed===after.finalization_committed&&
+    before.finalization_id===after.finalization_id
+  const prior=new Map((unchanged?before.items:[]).map(item=>[item.item_id,item]))
+  return after.items.flatMap(item=>{
+    const old=prior.get(item.item_id)
+    return item.run_id&&(old?.run_id!==item.run_id||old.status!==item.status)?[item.run_id]:[]
+  })
+}
+
+export function afterContinue(current:{item:string;id:string}|null,sent:Pick<BatchContinueRequest,'item_id'|'transition_id'>) {
+  return current?.item===sent.item_id&&current.id===sent.transition_id?null:current
+}
+
+export function batchReviewTarget(chosen:string|null,jobId:string,follow:boolean) {
+  return chosen??(follow?jobId:null)
+}
+
+export function batchCableDisplay(manual:BatchReferenceFields,simulated:boolean,preview:BatchPlanRequest|null) {
+  if(!simulated)return {cable:manual.cable,cableSource:manual.cableSource}
+  const row=preview?.references.find(r=>r.chain_id===manual.chainId&&r.frequency_mhz===manual.frequency)
+  return {cable:String(row?.receive_cable_loss_db??''),cableSource:row?.receive_cable_source??''}
+}
+
+function simulationVerified(item:BatchJobRecord['items'][number],record:FixedRouteRecord) {
+  const result=record.result
+  const binding=result?.configuration?.binding as {execution_mode?:unknown;runtime_driver?:{simulated?:unknown}}|undefined
+  const analyzer=result?.configuration?.analyzer_binding as {driver_mode?:unknown}|undefined
+  const source=item.request.mock_model?'model_synthetic':item.request.mock_input?'operator_supplied_synthetic':null
+  return item.status==='simulated'&&result?.status==='simulated'&&record.status==='simulated'&&result.formal_eligible===false&&
+    (result.simulation_input_source??null)===source&&result.cleanup_confirmed==null&&
+    binding?.execution_mode==='simulated'&&binding.runtime_driver?.simulated===true&&
+    (analyzer?.driver_mode==='mock'||analyzer?.driver_mode==='auto')&&result.states?.f64_control_released===null&&
+    !result.error&&!item.error&&result.exchanges?.length&&result.exchanges.every(e=>e.simulated===true&&!e.error)&&
+    // 进度不带最新回执，数量与开关身份由子项接口按冻结步骤核对；已知冲突也不能放行。
+    (item.switch_receipts??[]).every(r=>r.simulated===true&&r.kind==='command_preview'&&r.command&&!r.error&&
+      r.job_id===result.states?.batch_job_id&&r.item_id===item.item_id)&&
+    result.states?.measurement_provenance==='simulated'&&result.states.simulated_cleanup_confirmed===true
+}
+
+export function batchTableDisplay(item:BatchJobRecord['items'][number],record:FixedRouteRecord,childrenVerified:boolean) {
+  const shown=fixedRouteDisplay(record)
+  if(!childrenVerified||!shown.mock||!simulationVerified(item,record))return shown
+  const label=(value:number|null,missing:string)=>value===null?missing:`${value.toFixed(4)} dB · 模拟（非实测）`
+  return {...shown,loss:label(shown.mock.netLoss,shown.loss),repeatability:label(shown.mock.std,shown.repeatability)}
+}
+
+export function batchChildrenVerified(job:BatchJobRecord,records:FixedRouteRecord[]) {
+  const started=job.items.filter(item=>item.run_id)
+  if(started.length!==records.length||new Set(started.map(i=>i.run_id)).size!==started.length||
+    new Set(job.items.map(i=>i.item_id)).size!==job.items.length)return false
+  return started.every(item=>{
+    const child=records.find(r=>r.run_id===item.run_id),result=child?.result,states=result?.states
+    return child?.lab_profile_id===job.lab_id&&result?.lab_profile_id===job.lab_id&&result.run_id===item.run_id&&!!result.request&&
+      result.request.chain_id===item.request.chain_id&&result.request.frequency_mhz===item.request.frequency_mhz&&
+      result.request.configuration_digest===item.request.configuration_digest&&result.request.route_digest===item.request.route_digest&&
+      states?.batch_job_id===job.job_id&&states.batch_item_id===item.item_id&&job.lease_id&&states.lease_id===job.lease_id&&
+      (!job.finalization_committed||Boolean(job.finalization_id&&states.batch_finalization_id===job.finalization_id))
+  })
+}
+
 export function batchCanRelease(job:BatchJobRecord|undefined,records:FixedRouteRecord[]=[]) {
-  if(job?.items.some(i=>['running','measuring'].includes(i.status)||['completed','simulated'].includes(i.status)&&!i.run_id))return false
-  const started=job?.items.filter(i=>i.run_id)??[]
-  const eachStartedSettled=started.length>0&&started.every(i=>i.status==='simulated'||records.some(r=>
-    r.run_id===i.run_id&&r.status!=='running'&&r.result?.status!=='running'&&r.result?.cleanup_confirmed===true))
-  return Boolean(job&&['completed','failed','cancelled'].includes(job.status)&&job.finalization_committed===true&&
-    job.finalization_id&&(job.f64_control_released===true&&(job.all_started_cleanup_confirmed===true||eachStartedSettled)||batchPureSimulationEnded(job,records)))
+  if(!job||job.persistence_failed||job.cancel_requested&&job.status!=='cancelled')return false
+  if(job.items.some(i=>i.status==='simulated'||i.request.mock_input||i.request.mock_model))return batchPureSimulationEnded(job,records)
+  if(job.items.some(i=>['running','measuring','interrupted','incomplete','cleanup_unconfirmed'].includes(i.status)||i.status==='completed'&&!i.run_id))return false
+  return Boolean(['completed','failed','cancelled'].includes(job.status)&&job.finalization_committed===true&&
+    job.finalization_id&&job.f64_control_released===true&&job.all_started_cleanup_confirmed===true&&
+    batchChildrenVerified(job,records)&&records.every(r=>r.status!=='simulated'&&r.status!=='running'&&
+      r.result?.cleanup_confirmed===true&&r.batch_context?.finalized===true&&batchChildReady(r)))
 }
 export function batchPureSimulationEnded(job:BatchJobRecord|undefined,records:FixedRouteRecord[]=[]) {
-  // 仅结束纯模拟软件锁；不补写真实lease释放，不授予采用资格。缺损/混合/取消未知不走此例外。
-  return Boolean(job&&job.status==='completed'&&job.f64_control_released===null&&job.finalization_committed===true&&job.finalization_id&&job.lease_id&&
-    job.items.length>0&&job.items.every(item=>item.status==='simulated'&&Boolean(item.run_id)&&records.some(record=>{
-      const result=record.result,states=result?.states
-      const binding=result?.configuration.binding as {execution_mode?:unknown;runtime_driver?:{simulated?:unknown}}|undefined
-      return record.run_id===item.run_id&&record.lab_profile_id===job.lab_id&&record.status==='simulated'&&result?.status==='simulated'&&
-        result.run_id===item.run_id&&result.lab_profile_id===job.lab_id&&binding?.execution_mode==='simulated'&&binding.runtime_driver?.simulated===true&&
-        states?.batch_job_id===job.job_id&&states.batch_item_id===item.item_id&&states.lease_id===job.lease_id&&states.batch_finalization_id===job.finalization_id
-    })))
+  // 仅结束纯模拟软件锁；不补写真实控制释放，不授予采用资格。
+  return Boolean(job&&job.status==='completed'&&!job.cancel_requested&&!job.persistence_failed&&
+    job.f64_control_released===null&&job.finalization_committed===true&&job.finalization_id&&job.lease_id&&
+    job.items.length>0&&batchChildrenVerified(job,records)&&job.items.every(item=>item.run_id&&
+      records.some(record=>record.run_id===item.run_id&&simulationVerified(item,record))))
+}
+export function damagedBatchSummary(row:BatchJobRecord|undefined) {
+  return row?.status==='incomplete'&&!row.items.length&&!row.plan&&!row.preview_digest&&!row.idempotency_key
 }
 export function findUnsettledBatch(history:BatchJobRecord[]|undefined,records:FixedRouteRecord[]=[]) {
   // 恢复与运行中释放读同一个服务器安全结束判据；中断或缺损不是已停发。
-  return history?.find(row=>!batchCanRelease(row,records))
+  return history?.find(row=>!batchCanRelease(row,records.filter(r=>r.result?.states?.batch_job_id===row.job_id)))
 }
 export function batchCounts(job:BatchJobRecord) {
   return {total:job.items.length,completed:job.items.filter(i=>i.status==='completed').length,
@@ -181,10 +247,11 @@ export function batchToneState(job:BatchJobRecord,records:FixedRouteRecord[]):'c
   if(!started.length&&job.items.length&&job.items.every(i=>i.request.mock_input||i.request.mock_model))return 'simulated'
   if(started.some(i=>!records.some(r=>r.run_id===i.run_id)))return 'unknown'
   const children=started.map(i=>records.find(r=>r.run_id===i.run_id)!)
-  if(children.some(r=>r.status==='running'||r.result?.status==='running'))return 'unknown'
-  if(children.some(r=>r.status==='simulated'&&r.result?.status==='simulated')){
-    return children.every(r=>r.status==='simulated'&&r.result?.status==='simulated')?'simulated':'unknown'
+  if(started.some(i=>i.request.mock_model||i.request.mock_input||i.status==='simulated')||
+    children.some(r=>r.status==='simulated'||r.result?.status==='simulated'||r.result?.states?.measurement_provenance==='simulated')){
+    return batchChildrenVerified(job,records)&&started.every((item,i)=>simulationVerified(item,children[i]))?'simulated':'unknown'
   }
+  if(children.some(r=>r.status==='running'||r.result?.status==='running'))return 'unknown'
   return children.every(r=>r.result?.cleanup_confirmed===true)?'confirmed':'unknown'
 }
 export function buildBatchContinue(job:BatchJobRecord,records:FixedRouteRecord[],itemId:string,transitionId:string,reference:string,confirmed:boolean):BatchContinueRequest {

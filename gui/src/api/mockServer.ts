@@ -40,6 +40,8 @@ export function setupMockServer() {
   if (mock) return
 
   mock = new MockAdapter(client, { delayResponse: DELAY_MS })
+  mock.onPost(/\/road-test\/conducted\/rehearsals(?:\/preview)?$/)
+    .reply(422, { detail: '页面演示无法核对实验室接线和模拟仪器，请连接测试服务器。' })
   // 拓扑库复制只由服务器读取原始JSON、核验Lab范围并清除旧实测值。
   // 页面演示没有权威保存图或Lab/chamber解析，不以typed GET重建副本冒充201。
   mock.onGet(/\/switch-topologies\/[^/?]+\/revisions(?:\/[^/?]+)?(?:\?.*)?$/).reply(404, {detail:'页面演示无服务器修订历史'});

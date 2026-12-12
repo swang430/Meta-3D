@@ -137,7 +137,7 @@ async def test_serial_batches_hold_guard_across_manual_wait_and_reenter(db_sessi
         async def forbidden(*args,**kwargs): pytest.fail('互斥拒绝前不得进入诊断或SCPI')
         _patch_sequence(monkeypatch,_sequence(safe=False,run=forbidden))
         with pytest.raises(HTTPException) as conflict:
-            await execute_test_case(uuid4(),db_session)
+            await execute_test_case(uuid4(),body=None,db=db_session)
         assert conflict.value.status_code==409
         from app.api.fixed_route_acquisition import start as single_api_start
         with pytest.raises(HTTPException) as conflict:

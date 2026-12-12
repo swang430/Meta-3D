@@ -105,7 +105,7 @@ async page => {
       await history.getByText('本页 1 条',{exact:true}).waitFor();
       checks.push('真实分页/类型归零/ID检索/原字段JSON', 'null未知与执行指标边界', '历史真实离线隐藏旧数据并恢复');
     }
-    await page.getByRole('tab',{name:'证书管理',exact:true}).click();
+    await page.getByRole('tab',{name:'报告与证书',exact:true}).click();
     ensure(!await page.getByText('MPAC-SYS-CAL-2025-11-16-1200',{exact:false}).count(), '证书仍显示固定演示证书');
     const viewer = page.getByTestId('legacy-system-certificates');
     await viewer.getByText(boundary,{exact:true}).waitFor();

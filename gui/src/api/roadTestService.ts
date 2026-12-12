@@ -9,6 +9,8 @@ import type {
   OtaSelection,
   OtaPreparation,
   ConductedSelection,
+  ConductedRehearsalPreview,
+  ConductedRehearsalRecord,
   ConductedCalibrationRecord,
   ConductedPreparation,
   VrtDutProfileSnapshot,
@@ -250,6 +252,16 @@ export async function revokeConductedCalibration(id: string, reason: string) {
 
 export async function prepareConducted(selection: ConductedSelection) {
   return (await apiClient.post<ConductedPreparation>(`${BASE_URL}/conducted/prepare`, selection)).data
+}
+
+type RehearsalRequest = { selection: ConductedSelection; losses_db: Record<string, number> }
+
+export async function previewConductedRehearsal(request: RehearsalRequest) {
+  return (await apiClient.post<ConductedRehearsalPreview>(`${BASE_URL}/conducted/rehearsals/preview`, request)).data
+}
+
+export async function saveConductedRehearsal(request: RehearsalRequest & { preview_sha256: string; idempotency_key: string }) {
+  return (await apiClient.post<ConductedRehearsalRecord>(`${BASE_URL}/conducted/rehearsals`, request)).data
 }
 
 export async function saveConducted(selection: ConductedSelection) {

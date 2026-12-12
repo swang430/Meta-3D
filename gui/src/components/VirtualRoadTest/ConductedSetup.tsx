@@ -2,7 +2,7 @@ import { formatVrtNumber } from './vrtNumber'
 import { RoadRunSummary } from './RoadRunSummary'
 import { CmwSourceSummary } from './CmwLteNetworkImport'
 import { Stack, Table, Text } from '@mantine/core'
-import { CalibrationDetails } from './ConductedCalibration'
+import { CalibrationDetails, RehearsalDetails } from './ConductedCalibration'
 import type { ConductedPreparation } from '../../types/roadTest'
 
 export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation }) {
@@ -33,6 +33,12 @@ export function ConductedSetup({ snapshot }: { snapshot: ConductedPreparation })
     </Table.Tr></Table.Thead><Table.Tbody>{snapshot.port_mapping.map(p => <Table.Tr key={p.tx + '-' + p.rx}>
       {[p.tx,p.input_port,p.output_port,p.rx].map((v,i) => <Table.Td key={i}>{v}</Table.Td>)}
     </Table.Tr>)}</Table.Tbody></Table>}
+    {snapshot.simulated_calibration && <Stack gap="xs">
+      <Text fw={600}>本次引用的模拟端口演练：{snapshot.simulated_calibration.id}</Text>
+      <Text style={{overflowWrap:'anywhere'}}>演练摘要（SHA-256）：{snapshot.simulated_calibration.sha256}</Text>
+      <Text>仅保留演练依据，不调整功率，不参与正式判定。</Text>
+      <RehearsalDetails data={snapshot.simulated_calibration} />
+    </Stack>}
     {snapshot.calibration?.mock_only && <Stack gap={2}>
       <Text fw={600}>逐端口模拟校准参考</Text>
       <Text>{snapshot.calibration.frequency_mhz} MHz · {snapshot.calibration.bandwidth_mhz} MHz · 采用本次接线登记的线损，仅供模拟，未进行实测或现场补偿。</Text>

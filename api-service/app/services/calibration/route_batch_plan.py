@@ -29,11 +29,14 @@ def snapshot_switch_connection(connection):
 
 
 def build_batch_plan(db: Session,lab_id: UUID,request: BatchPlanRequest,hal) -> BatchPlan:
-    """HAL参数仅保留共用接口，预览绝不查询/写入任何硬件。
+    """只核对运行驱动与已保存配置，预览绝不查询/写入任何硬件。
 
     switch_steps是保存映射声明，不是本次写读receipt，也不是现场RF验收。
     Task3在实际转换时核验身份/互锁、操作员接线声明及本次严格写读。
     """
+    from app.services.calibration.fixed_route_jobs import (
+        checked_route_output, require_route_acquisition_context, resolve_route_participants,
+    )
     lab=db.get(LabProfile,lab_id)
     topology=db.get(SwitchTopology,request.topology_id)
     if lab is None or topology is None:
@@ -47,21 +50,26 @@ def build_batch_plan(db: Session,lab_id: UUID,request: BatchPlanRequest,hal) -> 
     active=[c for c in topology.connections or [] if c.get('id') in active_ids]
     references={(r.chain_id,r.frequency_mhz):r for r in request.references}
     mock_by_key={(r.chain_id,r.frequency_mhz):r for r in request.mock_inputs or ()}
+    simulated = bool(request.mock_inputs or request.mock_model)
     items=[]
     selected=[]
     for chain in sorted(request.chain_ids):
         _,edges=resolve_saved_rf_path(topology.nodes or [],active,chain)
         route=resolve_explicit_route_selection(db,lab_id,topology.id,request.operating_mode,chain,[e['id'] for e in edges])
-        scope=build_selected_route_calibration_scope(db,lab_id,request.operating_mode,topology_id=topology.id,chain_id=chain)
+        scope=build_selected_route_calibration_scope(db,lab_id,request.operating_mode,topology_id=topology.id,
+            chain_id=chain,explicit_simulation=simulated)
         if not scope.configuration_complete:
             raise ValueError('当前单项配置不完整：'+'；'.join(scope.warnings))
         steps=route_switch_steps(db,topology,route.nodes,route.connections,lab)
+        if request.auto_virtual_steps and steps:
+            raise ValueError('自动继续仅适用于固定直连的模拟通路，含开关时请改用逐步确认')
         # 仅冻结生效地址和命令封装白名单；不复制连接凭据或其它任意参数。
         for step in steps:
             connection=db.get(InstrumentConnection,UUID(step['connection_id']))
             step['connection_config']=snapshot_switch_connection(connection)
         selected.append((route,steps))
         for frequency in sorted(request.frequencies_mhz):
+            checked_route_output(scope.payload.chamber,frequency,route.ce_port)
             ref=references[(chain,frequency)]
             entry=mock_by_key.get((chain,frequency))
             mock_input=ExplicitMockInput(samples=entry.samples,expected_loss_db=entry.expected_loss_db) if entry else None
@@ -72,18 +80,26 @@ def build_batch_plan(db: Session,lab_id: UUID,request: BatchPlanRequest,hal) -> 
                 fixed_route_confirmed=request.fixed_route_confirmed,safety_confirmed=request.safety_confirmed,
                 sample_count=request.sample_count,mock_input=mock_input,mock_model=request.mock_model)
             items.append(BatchPlanItem(item_id=_digest([chain,frequency]),request=child,route_selection=route,
-                configuration_scope=scope,switch_steps=steps,transition_kind='manual',
-                transition_reasons=('核对本项参考天线位置与接线；自动资格须由本次作业严格写读核验',)))
-    from app.services.calibration.fixed_route_jobs import require_route_acquisition_context
+                configuration_scope=scope,switch_steps=steps,transition_kind='fixed' if request.auto_virtual_steps else 'manual',
+                transition_reasons=('自动继续虚拟步骤；不代表现场接线确认',) if request.auto_virtual_steps else
+                    ('核对本项参考天线位置与接线；自动资格须由本次作业严格写读核验',)))
     # 先识别整张清单涉及的仪器；首项直连不代表后面的项没有真实开关。
-    require_route_acquisition_context(db,lab_id,hal,switch_steps=tuple(
+    require_route_acquisition_context(db,lab_id,hal,explicit_batch=simulated,switch_steps=tuple(
         step for item in items for step in item.switch_steps))
+    if simulated:
+        resolve_route_participants(db,lab,hal,lock=False)
+    missing=[]
     for item in items:
         if item.request.mock_model:
             from app.services.calibration.fixed_route_simulation import model_quantities
             route=item.route_selection
             binding=next((b for b in lab.instrument_bindings or [] if b.get('category_id')==route.analyzer_category_id),{})
-            model_quantities({'route_selection':route.model_dump(mode='json'),'analyzer_binding':binding},item.request)
+            try:
+                model_quantities({'route_selection':route.model_dump(mode='json'),'analyzer_binding':binding},item.request)
+            except ValueError as exc:
+                missing.append(f'{item.request.chain_id} · {item.request.frequency_mhz:g} MHz：{exc}')
+    if missing:
+        raise ValueError('请在拓扑编辑器补充模拟参数，或下载模拟样本模板并导入自备合成样本。\n'+'\n'.join(missing))
     # 批复用同一物理CE只能由同继电器不同位置的互斥保存映射实现，不把分配器当开关。
     from app.hal.propsim_f64 import RealPropsimF64Driver
     for index,(route,steps) in enumerate(selected):

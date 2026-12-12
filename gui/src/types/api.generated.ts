@@ -950,6 +950,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lab-profiles/{lab_id}/calibration-rehearsals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Rehearsals */
+        get: operations["list_rehearsals_api_v1_lab_profiles__lab_id__calibration_rehearsals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/calibration-rehearsals/{kind}/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rehearsal */
+        get: operations["rehearsal_api_v1_lab_profiles__lab_id__calibration_rehearsals__kind___record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/calibration-rehearsals/{kind}/{record_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rehearsal Pdf */
+        get: operations["rehearsal_pdf_api_v1_lab_profiles__lab_id__calibration_rehearsals__kind___record_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_id}/calibration-rehearsals/{kind}/{record_id}/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rehearsal Csv */
+        get: operations["rehearsal_csv_api_v1_lab_profiles__lab_id__calibration_rehearsals__kind___record_id__csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/rehearsals/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Port Rehearsal */
+        post: operations["preview_port_rehearsal_api_v1_road_test_conducted_rehearsals_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/road-test/conducted/rehearsals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Port Rehearsal */
+        post: operations["save_port_rehearsal_api_v1_road_test_conducted_rehearsals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channel-assets/mpdb-projects/port-evidence": {
         parameters: {
             query?: never;
@@ -1569,6 +1671,63 @@ export interface paths {
         put?: never;
         /** Preview */
         post: operations["preview_api_v1_lab_profiles__lab_profile_id__route_calibration_batches_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_profile_id}/route-calibration-batches/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receipt
+         * @description 只读核对原请求；使用请求体，避免将整份样本放进网址。
+         */
+        post: operations["receipt_api_v1_lab_profiles__lab_profile_id__route_calibration_batches_receipt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_profile_id}/route-calibration-batches/{job_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lightweight Progress */
+        get: operations["lightweight_progress_api_v1_lab_profiles__lab_profile_id__route_calibration_batches__job_id__progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_profile_id}/route-calibration-batches/{job_id}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Children
+         * @description 同次读取只解析一次所属父批；不合并其它批次，不从旧缓存推断最终身份。
+         */
+        get: operations["children_api_v1_lab_profiles__lab_profile_id__route_calibration_batches__job_id__children_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6285,6 +6444,8 @@ export interface components {
             asset_id?: string | null;
             /** Calibration Id */
             calibration_id?: string | null;
+            /** Simulated Calibration Id */
+            simulated_calibration_id?: string | null;
             receiver_power?: components["schemas"]["ReceiverPowerRequest"] | null;
             test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
@@ -6301,6 +6462,7 @@ export interface components {
             calibration?: {
                 [key: string]: unknown;
             } | null;
+            simulated_calibration?: components["schemas"]["ConductedRehearsalRecord"] | null;
             /** Diagnostic Mac Profile */
             diagnostic_mac_profile?: {
                 [key: string]: unknown;
@@ -6361,6 +6523,307 @@ export interface components {
             ready: boolean;
             /** Reasons */
             reasons: string[];
+        };
+        /** CableRehearsal */
+        CableRehearsal: {
+            /** Cable Id */
+            cable_id: string;
+            /**
+             * Segment
+             * @enum {string}
+             */
+            segment: "tx" | "rx";
+            /** Source Port */
+            source_port: number;
+            /** Target Port */
+            target_port: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "topology" | "manual" | "missing";
+            /** Input Loss Db */
+            input_loss_db: number | null;
+            /** Samples Dbm */
+            samples_dbm: number[];
+            /** Loss Db */
+            loss_db: number | null;
+        };
+        /** RehearsalDetail */
+        RehearsalDetail: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "batch" | "conducted";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Status
+             * @default incomplete
+             */
+            status: string;
+            /**
+             * Completed
+             * @default 0
+             */
+            completed: number;
+            /** Total */
+            total?: number | null;
+            /**
+             * Complete
+             * @default false
+             */
+            complete: boolean;
+            /**
+             * Formal Eligible
+             * @default false
+             * @constant
+             */
+            formal_eligible: false;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Notice
+             * @default 模拟演练，非实测，不是校准证书
+             */
+            notice: string;
+            /**
+             * Scope
+             * @default
+             */
+            scope: string;
+            /** Method */
+            method: string;
+            /** Source */
+            source?: string | null;
+            /** Rows */
+            rows: components["schemas"]["RehearsalRow"][];
+        };
+        /** RehearsalPage */
+        RehearsalPage: {
+            /** Total */
+            total: number;
+            /** Items */
+            items: components["schemas"]["RehearsalSummary"][];
+        };
+        /** RehearsalRow */
+        RehearsalRow: {
+            /** Label */
+            label: string;
+            /** Frequency Mhz */
+            frequency_mhz: number;
+            /** Input Source */
+            input_source: string;
+            /** Input Label */
+            input_label: string;
+            /** Loss Db */
+            loss_db: number | null;
+            /** Samples */
+            samples: components["schemas"]["RehearsalSample"][];
+            /** Run Id */
+            run_id?: string | null;
+            /** Chain Id */
+            chain_id?: string | null;
+            /** Reference Antenna */
+            reference_antenna?: string | null;
+            /** Requested Power Dbm */
+            requested_power_dbm?: number | null;
+            /** Receive Cable Loss Db */
+            receive_cable_loss_db?: number | null;
+            /** Receive Cable Source */
+            receive_cable_source?: string | null;
+            /** Expected Loss Db */
+            expected_loss_db?: number | null;
+            /** Sample Std Db */
+            sample_std_db?: number | null;
+            /** Cable Id */
+            cable_id?: string | null;
+            /** Input Loss Db */
+            input_loss_db?: number | null;
+        };
+        /** RehearsalSample */
+        RehearsalSample: {
+            /** Received Dbm */
+            received_dbm: number;
+            /** Source Before Dbm */
+            source_before_dbm?: number | null;
+            /** Source After Dbm */
+            source_after_dbm?: number | null;
+            /** Host Time */
+            host_time?: string | null;
+        };
+        /** RehearsalSummary */
+        RehearsalSummary: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "batch" | "conducted";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Status
+             * @default incomplete
+             */
+            status: string;
+            /**
+             * Completed
+             * @default 0
+             */
+            completed: number;
+            /** Total */
+            total?: number | null;
+            /**
+             * Complete
+             * @default false
+             */
+            complete: boolean;
+            /**
+             * Formal Eligible
+             * @default false
+             * @constant
+             */
+            formal_eligible: false;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** ConductedRehearsalPreview */
+        ConductedRehearsalPreview: {
+            /**
+             * Source
+             * @constant
+             */
+            source: "simulated_port_rehearsal";
+            /**
+             * Mock Only
+             * @constant
+             */
+            mock_only: true;
+            /**
+             * Formal Eligible
+             * @constant
+             */
+            formal_eligible: false;
+            /**
+             * Algorithm
+             * @constant
+             */
+            algorithm: "symmetric_dbm_mean_v1";
+            /** Reference Dbm */
+            reference_dbm: number;
+            /** Lab Id */
+            lab_id: string;
+            /** Scope */
+            scope: {
+                [key: string]: unknown;
+            };
+            /** Frequency Mhz */
+            frequency_mhz: number;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number;
+            /** Rows */
+            rows: components["schemas"]["CableRehearsal"][];
+            /** Complete */
+            complete: boolean;
+            /** Sha256 */
+            sha256: string;
+        };
+        /** ConductedRehearsalRecord */
+        ConductedRehearsalRecord: {
+            /**
+             * Source
+             * @constant
+             */
+            source: "simulated_port_rehearsal";
+            /**
+             * Mock Only
+             * @constant
+             */
+            mock_only: true;
+            /**
+             * Formal Eligible
+             * @constant
+             */
+            formal_eligible: false;
+            /**
+             * Algorithm
+             * @constant
+             */
+            algorithm: "symmetric_dbm_mean_v1";
+            /** Reference Dbm */
+            reference_dbm: number;
+            /** Lab Id */
+            lab_id: string;
+            /** Scope */
+            scope: {
+                [key: string]: unknown;
+            };
+            /** Frequency Mhz */
+            frequency_mhz: number;
+            /** Bandwidth Mhz */
+            bandwidth_mhz: number;
+            /** Rows */
+            rows: components["schemas"]["CableRehearsal"][];
+            /** Complete */
+            complete: boolean;
+            /** Sha256 */
+            sha256: string;
+            /** Id */
+            id: string;
+            /** Created At */
+            created_at: string;
+            /** Preview Sha256 */
+            preview_sha256: string;
+        };
+        /** ConductedRehearsalRequest */
+        ConductedRehearsalRequest: {
+            selection: components["schemas"]["app__api__road_test_conducted__Selection"];
+            /** Losses Db */
+            losses_db?: {
+                [key: string]: number;
+            };
+        };
+        /** ConductedRehearsalSave */
+        ConductedRehearsalSave: {
+            selection: components["schemas"]["app__api__road_test_conducted__Selection"];
+            /** Losses Db */
+            losses_db?: {
+                [key: string]: number;
+            };
+            /** Preview Sha256 */
+            preview_sha256: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
         };
         /** DiagnosticRequest */
         DiagnosticRequest: {
@@ -8423,7 +8886,7 @@ export interface components {
              * Source Kind
              * @enum {string}
              */
-            source_kind: "confirmed_route" | "legacy_certificate" | "unavailable";
+            source_kind: "confirmed_route" | "emquest_output_import" | "legacy_certificate" | "unavailable";
             /** Source Id */
             source_id: string | null;
             /** Value Db */
@@ -9043,6 +9506,11 @@ export interface components {
             mock_model?: "full_route_v1" | null;
             /** Mock Inputs */
             mock_inputs?: components["schemas"]["BatchMockInput"][] | null;
+            /**
+             * Auto Virtual Steps
+             * @default false
+             */
+            auto_virtual_steps: boolean;
         };
         /** BatchPlan */
         BatchPlan: {
@@ -9202,7 +9670,6 @@ export interface components {
         BatchJobItem: {
             /** Item Id */
             item_id: string;
-            request: components["schemas"]["FixedRouteRequest"];
             /**
              * Status
              * @enum {string}
@@ -9212,6 +9679,12 @@ export interface components {
             run_id?: string | null;
             /** Error */
             error?: string | null;
+            /**
+             * Virtual Step
+             * @default false
+             */
+            virtual_step: boolean;
+            request: components["schemas"]["FixedRouteRequest"];
             /** Switch Receipts */
             switch_receipts?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -9232,12 +9705,8 @@ export interface components {
              * Format: uuid
              */
             lab_id: string;
-            /** Version */
-            version?: 1 | null;
             /** Idempotency Key */
             idempotency_key?: string | null;
-            request?: components["schemas"]["BatchPlanRequest"] | null;
-            plan?: components["schemas"]["BatchPlan"] | null;
             /** Preview Digest */
             preview_digest?: string | null;
             /**
@@ -9272,6 +9741,105 @@ export interface components {
             all_started_cleanup_confirmed?: boolean | null;
             /** Items */
             items: components["schemas"]["BatchJobItem"][];
+            /** Version */
+            version?: 1 | null;
+            request?: components["schemas"]["BatchPlanRequest"] | null;
+            plan?: components["schemas"]["BatchPlan"] | null;
+        };
+        /** BatchProgress */
+        BatchProgress: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** Preview Digest */
+            preview_digest?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting_manual" | "paused_failure" | "completed" | "cancelled" | "failed" | "cleanup_unconfirmed" | "interrupted" | "incomplete";
+            /** Current Index */
+            current_index?: number | null;
+            /** Transition Id */
+            transition_id?: string | null;
+            /**
+             * Cancel Requested
+             * @default false
+             */
+            cancel_requested: boolean;
+            /** Error */
+            error?: string | null;
+            /** Manual Notice */
+            manual_notice?: string | null;
+            /** Lease Id */
+            lease_id?: string | null;
+            /** F64 Control Released */
+            f64_control_released?: boolean | null;
+            /** Finalization Id */
+            finalization_id?: string | null;
+            /** Finalization Committed */
+            finalization_committed: boolean;
+            /** Persistence Failed */
+            persistence_failed?: boolean | null;
+            /** All Started Cleanup Confirmed */
+            all_started_cleanup_confirmed?: boolean | null;
+            /** Items */
+            items: components["schemas"]["BatchProgressItem"][];
+        };
+        /** BatchProgressItem */
+        BatchProgressItem: {
+            /** Item Id */
+            item_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "waiting_manual" | "measuring" | "running" | "completed" | "simulated" | "failed" | "cancelled" | "cleanup_unconfirmed" | "interrupted" | "incomplete";
+            /** Run Id */
+            run_id?: string | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Virtual Step
+             * @default false
+             */
+            virtual_step: boolean;
+        };
+        /** BatchReceipt */
+        BatchReceipt: {
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "checking" | "committed" | "unknown";
+            /** Job Id */
+            job_id?: string | null;
+        };
+        /** BatchStartConflict */
+        BatchStartConflict: {
+            /** Detail */
+            detail: string;
+            /** Code */
+            code?: "batch_not_started_busy" | null;
         };
         /** FixedRouteBatchContext */
         FixedRouteBatchContext: {
@@ -13162,6 +13730,8 @@ export interface components {
             asset_id?: string | null;
             /** Calibration Id */
             calibration_id?: string | null;
+            /** Simulated Calibration Id */
+            simulated_calibration_id?: string | null;
             receiver_power?: components["schemas"]["ReceiverPowerRequest"] | null;
             test_settings?: components["schemas"]["ConductedTestSettings"] | null;
             channel_reference?: components["schemas"]["TestChannelReference"] | null;
@@ -15344,6 +15914,233 @@ export interface operations {
             };
         };
     };
+    list_rehearsals_api_v1_lab_profiles__lab_id__calibration_rehearsals_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                lab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RehearsalPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rehearsal_api_v1_lab_profiles__lab_id__calibration_rehearsals__kind___record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                kind: "batch" | "conducted";
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RehearsalDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rehearsal_pdf_api_v1_lab_profiles__lab_id__calibration_rehearsals__kind___record_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                kind: "batch" | "conducted";
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description 本实验室没有这条记录 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 演练证据不完整 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rehearsal_csv_api_v1_lab_profiles__lab_id__calibration_rehearsals__kind___record_id__csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: string;
+                kind: "batch" | "conducted";
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description 本实验室没有这条记录 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 演练证据不完整 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_port_rehearsal_api_v1_road_test_conducted_rehearsals_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConductedRehearsalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductedRehearsalPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_port_rehearsal_api_v1_road_test_conducted_rehearsals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConductedRehearsalSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConductedRehearsalRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     analyze_port_evidence_api_v1_channel_assets_mpdb_projects_port_evidence_post: {
         parameters: {
             query?: never;
@@ -16515,10 +17312,114 @@ export interface operations {
             };
         };
     };
+    receipt_api_v1_lab_profiles__lab_profile_id__route_calibration_batches_receipt_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                lab_profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lightweight_progress_api_v1_lab_profiles__lab_profile_id__route_calibration_batches__job_id__progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_profile_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchProgress"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    children_api_v1_lab_profiles__lab_profile_id__route_calibration_batches__job_id__children_get: {
+        parameters: {
+            query: {
+                run_ids: string[];
+            };
+            header?: never;
+            path: {
+                lab_profile_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedRouteRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     history_api_v1_lab_profiles__lab_profile_id__route_calibration_batches_get: {
         parameters: {
             query?: {
                 limit?: number;
+                compact?: boolean;
             };
             header?: never;
             path: {
@@ -16572,6 +17473,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchJobRecord"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchStartConflict"];
                 };
             };
             /** @description Validation Error */

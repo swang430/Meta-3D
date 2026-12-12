@@ -1,5 +1,5 @@
 import { preparationError } from './preparationError'
-import { useState } from 'react'
+import { useState, type SetStateAction } from 'react'
 import { Alert, Button, Checkbox, NumberInput, Group, Modal, Select, Stack, Text } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
@@ -10,7 +10,7 @@ import {
 import { TrialSceneSettings } from './ScenarioEditorDialog'
 import { ConductedBusinessSettings } from './ConductedBusinessSettings'
 import { CmwLteNetworkImport } from './CmwLteNetworkImport'
-import { ConductedCalibration } from './ConductedCalibration'
+import { ConductedCalibration, ConductedRehearsal } from './ConductedCalibration'
 import { ConductedNoisePreview } from './ConductedNoisePreview'
 import { formatVrtNumber } from './vrtNumber'
 import { ConductedSetup } from './ConductedSetup'
@@ -40,16 +40,23 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
   const cache = useQueryClient()
   const key = 'vrt-conducted:' + scenario.id + (initialSelection?.road_project?.version || '')
   const [id, setId] = useState(() => initialId || (!initialSelection && sessionStorage.getItem(key)) || '')
-  const [selection, setSelection] = useState<ConductedSelection>(initialSelection ?? {
+  const [selection, updateSelection] = useState<ConductedSelection>(initialSelection ?? {
     scenario_id: scenario.id, direction: 'downlink', lab_profile_id: null, topology_id: null, asset_id: null,
   })
+  // 变更场景、网络、实验室、接线、设备或模式后均须重新明确选择演练记录。
+  function setSelection(next: SetStateAction<ConductedSelection>) {
+    updateSelection(previous => ({
+      ...(typeof next === 'function' ? next(previous) : next), simulated_calibration_id: null,
+    }))
+  }
   const [report, setReport] = useState(false)
   const options = useQuery({ queryKey: ['vrt-options'], queryFn: fetchConductedOptions, enabled: opened })
   const registeredTopology = options.data?.labs.find(item=>item.id===selection.lab_profile_id)?.current_topology_id
   const detail = useQuery({ queryKey: ['vrt-detail', id], queryFn: () => fetchExecutionDetail(id), enabled: opened && !!id })
   const missing = isAxiosError(detail.error) && detail.error.response?.status === 404
   const matches = !missing && detail.data?.mode === 'conducted' && (initialId === id || detail.data.scenario_id === selection.scenario_id)
-  const preview = useQuery({ queryKey: ['vrt-prepare', selection], placeholderData: previous => previous, queryFn: () => prepareConducted(selection), enabled: opened && !id })
+  const preview = useQuery({ queryKey: ['vrt-prepare', selection], placeholderData: previous => previous, queryFn: () => prepareConducted(selection), enabled: opened && !id,
+    retry: selection.simulated_calibration_id ? false : undefined })
   const snapshot: ConductedPreparation | undefined = id ? (matches && detail.data?.config.conducted || undefined) : preview.data
   const state = useQuery({
     queryKey: ['vrt-status', id], queryFn: () => fetchExecutionStatus(id),
@@ -149,6 +156,14 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       </Stack></Alert>}
       {!id && mode === "real" && !diagnostic && <ConductedCalibration value={selection.calibration_id || snapshot?.calibration_id || null} disabled={save.isPending}
         onSelect={calibration_id => setSelection(previous => ({ ...previous, calibration_id }))} />}
+      {!id && selection.simulated_calibration_id && <Group>
+        <Text>所选模拟演练编号：{selection.simulated_calibration_id}</Text>
+        <Button variant="light" disabled={save.isPending} onClick={() => setSelection(selection)}>取消引用</Button>
+      </Group>}
+      {opened && !id && !selection.simulated_calibration_id && simulatedProject && !preview.isPlaceholderData &&
+        <ConductedRehearsal key={JSON.stringify(selection)} selection={selection}
+          disabled={save.isPending || !snapshot?.ready || preview.isFetching || preview.isError}
+          onSelect={simulated_calibration_id => updateSelection({ ...selection, simulated_calibration_id })} />}
       {!id && !diagnostic && <Checkbox label="按接收插口功率准备" checked={!!selection.receiver_power}
         onChange={e => { const enabled = e.currentTarget.checked; setSelection(prev => ({...prev, receiver_power: enabled ? {reference_frame:0, targets_dbm:{}} : null})) }} />}
       {!id && selection.receiver_power && <>
@@ -163,7 +178,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
           })} />)}
       </>}
       <ConductedNoisePreview />
-      {snapshot && <ConductedSetup snapshot={snapshot} />}
+      {snapshot && !preview.isPlaceholderData && <ConductedSetup snapshot={snapshot} />}
       {!id && <Button disabled={!snapshot || preview.isPlaceholderData || preview.isError} loading={save.isPending} onClick={() => save.mutate()}>保存准备记录</Button>}
       {id && <Text>执行编号 {id} · 服务端状态 {partial ? '部分完成' : status ? labels[status] : '尚未取得'}</Text>}
       {partial && <Alert color="orange">已保留完整吞吐窗口。最后一次功率核查跨过播放截止时间，已确认停机；本次诊断未完整完成，不作正式判定。</Alert>}

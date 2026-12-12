@@ -38,7 +38,7 @@ class AcquisitionBusy(ValueError):
     pass
 
 
-def require_route_acquisition_context(db: Session, lab_id: UUID, hal, *, switch_steps=()) -> None:
+def require_route_acquisition_context(db: Session, lab_id: UUID, hal, *, switch_steps=(), explicit_batch=False) -> None:
     """现场方法和模拟演练先分流；只读配置和已加载驱动，不连接仪器。"""
     participants = {'channelEmulator', 'signalAnalyzer'} | ({'rfSwitch'} if switch_steps else set())
     categories = db.query(InstrumentCategory).filter(InstrumentCategory.category_key.in_(participants))
@@ -50,15 +50,16 @@ def require_route_acquisition_context(db: Session, lab_id: UUID, hal, *, switch_
             real_class = get_real_driver_class(category.category_key, model.model) if model else None
             if real_class and isinstance(hal.drivers.get(category.category_key), real_class):
                 raise ValueError(FIELD_METHOD_UNAVAILABLE)
-    require_explicit_mock_context(db, lab_id, hal, switch_steps=switch_steps)
+    require_explicit_mock_context(db, lab_id, hal, switch_steps=switch_steps, explicit_batch=explicit_batch)
 
 
-def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_steps=()) -> None:
+def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_steps=(), explicit_batch=False) -> None:
     """保存 mock/auto 策略须一致，参与驱动须实际为 Mock；零 I/O、不修补绑定。"""
     lab = db.get(LabProfile, lab_id)
     if lab is None or not lab.is_active or not lab.instrument_bindings:
         raise ValueError('显式模拟需要当前实验室的完整Mock绑定')
     seen = set()
+    required = {'channelEmulator', 'signalAnalyzer'} | ({'rfSwitch'} if switch_steps else set())
     try:
         for binding in lab.instrument_bindings:
             if not isinstance(binding, dict):
@@ -71,6 +72,8 @@ def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_step
                 raise ValueError('实验室绑定重复')
             seen.add(category_id)
             category = db.get(InstrumentCategory, category_id)
+            if explicit_batch and category and category.is_active is False and category.category_key not in required:
+                continue
             connection = db.query(InstrumentConnection).filter_by(category_id=category_id).one_or_none()
             model = db.get(InstrumentModel, category.selected_model_id) if category and category.selected_model_id else None
             if (category is None or connection is None or model is None or model.category_id != category_id or
@@ -79,7 +82,6 @@ def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_step
                 str(category.selected_model_id) != binding.get('instrument_model_id') or
                 connection.endpoint != binding.get('connection_endpoint')):
                 raise ValueError('显式模拟需要一致的实验室绑定，配置策略仅允许 mock/auto')
-        required = {'channelEmulator', 'signalAnalyzer'} | ({'rfSwitch'} if switch_steps else set())
         for key in required:
             category = db.query(InstrumentCategory).filter_by(category_key=key).one_or_none()
             driver = hal.drivers.get(key) if hal is not None else None
@@ -103,9 +105,10 @@ def resolve_configuration(db: Session, lab_id: UUID, request: FixedRouteRequest,
         if batch_item_context is not None:
             from app.services.calibration.route_batch_jobs import validated_batch_item
             item = validated_batch_item(db, lab_id, request, batch_item_context)
-            require_route_acquisition_context(db, lab_id, hal, switch_steps=item.switch_steps)
+            simulated = bool(request.mock_input or request.mock_model)
+            require_route_acquisition_context(db, lab_id, hal, switch_steps=item.switch_steps, explicit_batch=simulated)
             snapshot = build_selected_route_calibration_scope(db, lab_id, request.operating_mode,
-                topology_id=item.route_selection.topology_id, chain_id=item.request.chain_id)
+                topology_id=item.route_selection.topology_id, chain_id=item.request.chain_id, explicit_simulation=simulated)
         else:
             snapshot = build_calibration_scope(db, lab_id, request.operating_mode, topology_id=request.topology_id)
     except LookupError as exc:
@@ -130,13 +133,35 @@ def resolve_configuration(db: Session, lab_id: UUID, request: FixedRouteRequest,
     chain = matches[0]
     if request.route_digest is not None and request.route_digest != chain.route_digest:
         raise ValueError('所选完整通路已变化，请重新读取并确认接线；不会自动要求重新校准')
+    output = checked_route_output(snapshot.payload.chamber, request.frequency_mhz, chain.ce_port)
+    ce_binding,ce,sa,binding,connection=resolve_route_participants(db,lab,hal,lock=True)
+    config = dict(snapshot=snapshot.model_dump(mode='json'), chain=dict(chain_id=chain.chain_id,ce_port=chain.ce_port,
+        probe_id=chain.probe_id,polarization=chain.polarization), route_selection=chain.model_dump(mode='json'),
+        binding=ce_binding.model_dump(mode='json'), analyzer_binding=binding,
+        analyzer_connection_id=str(connection.id), analyzer_instrument_id=sa.instrument_id)
+    if request.mock_model:
+        from app.services.calibration.fixed_route_simulation import model_quantities
+        model_quantities(config, request)
+    return config, output, ce, sa
+
+
+def checked_route_output(chamber, frequency_mhz, ce_port):
+    """预览、启动与操作前共用应用已开放的频率及端口范围。"""
+    if not chamber['freq_min_mhz'] <= frequency_mhz <= chamber['freq_max_mhz']:
+        raise ValueError(f'{frequency_mhz:g} MHz 工作频率不在暗室已声明频段内')
+    output = int(RealPropsimF64Driver._ce_port_to_output_num(ce_port))
+    # 是首批支持的F64物理口集合，不接受解析器的历史宽松正整数域。
+    if not 1 <= output <= 32:
+        raise ValueError('F64输出口必须为1到32')
+    return output
+
+
+def resolve_route_participants(db,lab,hal,*,lock):
+    """预览只读参与仪器配置；实际操作前仍重新读取并锁定。"""
     ce_category = db.query(InstrumentCategory).filter_by(category_key='channelEmulator').one_or_none()
     if ce_category is None or not ce_category.is_active:
         raise ValueError('F64类别不存在或已停用；不会自动启用或控制残留驱动')
-    chamber = snapshot.payload.chamber
-    if not chamber['freq_min_mhz'] <= request.frequency_mhz <= chamber['freq_max_mhz']:
-        raise ValueError('工作频率不在暗室已声明频段内')
-    ce_binding = resolve_channel_emulator_binding(db, hal, lab, lock=True)
+    ce_binding = resolve_channel_emulator_binding(db, hal, lab, lock=lock)
     if ce_binding.manifest is None or ce_binding.manifest.adapter_id != 'propsim_f64':
         raise ValueError('本采集方法只接受实验室明确绑定的F64')
     ce = hal.drivers.get('channelEmulator')
@@ -169,18 +194,7 @@ def resolve_configuration(db: Session, lab_id: UUID, request: FixedRouteRequest,
             raise ValueError('已加载分析仪连接与保存连接不一致')
     elif category.driver_mode == 'real':
         raise ValueError('分析仪配置为真实模式，但只加载了模拟驱动')
-    output = int(RealPropsimF64Driver._ce_port_to_output_num(chain.ce_port))
-    # 是首批支持的F64物理口集合，不接受解析器的历史宽松正整数域。
-    if not 1 <= output <= 32:
-        raise ValueError('F64输出口必须为1到32')
-    config = dict(snapshot=snapshot.model_dump(mode='json'), chain=dict(chain_id=chain.chain_id,ce_port=chain.ce_port,
-        probe_id=chain.probe_id,polarization=chain.polarization), route_selection=chain.model_dump(mode='json'),
-        binding=ce_binding.model_dump(mode='json'), analyzer_binding=binding,
-        analyzer_connection_id=str(connection.id), analyzer_instrument_id=sa.instrument_id)
-    if request.mock_model:
-        from app.services.calibration.fixed_route_simulation import model_quantities
-        model_quantities(config, request)
-    return config, output, ce, sa
+    return ce_binding,ce,sa,binding,connection
 
 
 def _sequence_evidence(result: FixedRouteResult, duration_ms: int = 0):
@@ -249,7 +263,7 @@ def record(row: DiagnosticRun, *, batch_context=None, active: bool | None = None
         result=value,batch_context=batch_context if batch_id else None)
 
 
-def read_record(db: Session, row: DiagnosticRun) -> FixedRouteRecord:
+def read_record(db: Session, row: DiagnosticRun, *, parents=None, finished=None) -> FixedRouteRecord:
     """仅状态API使用：观察退出后至多重读一次，不改变调用者事务。
 
     启动先注册再commit，结束先commit再pop；同一run_id不会重新注册。
@@ -257,7 +271,7 @@ def read_record(db: Session, row: DiagnosticRun) -> FixedRouteRecord:
     正式采用继续直接调用record，不在锁内隐式另开Session。
     """
     from app.services.calibration.route_batch_jobs import batch_child_context
-    context = batch_child_context(db, row)
+    context = batch_child_context(db, row, parents=parents) if parents is not None else batch_child_context(db, row)
     value = record(row, batch_context=context, active=True)
     active = context.get('active') is True if context is not None else row.id in _running
     if active or (context is None and value.status != 'running'):
@@ -270,8 +284,11 @@ def read_record(db: Session, row: DiagnosticRun) -> FixedRouteRecord:
             raise LookupError('本实验室中没有这条采集记录')
         # denied只说明关联未核验，不等于实际观察到父任务退出。
         parent_inactive = bool(context and context.get('job_id') and context.get('active') is False)
-        return record(fresh, active=False if context is None else None,
-            batch_context=batch_child_context(fresh_db, fresh, active=False if parent_inactive else None))
+        # 不缓存关联未核实的读数，更不能把它当作父任务已经退出。
+        refreshed = (batch_child_context(fresh_db, fresh, active=False, parents=finished)
+                     if parent_inactive and finished is not None else
+                     batch_child_context(fresh_db, fresh, active=False if parent_inactive else None))
+        return record(fresh, active=False if context is None else None,batch_context=refreshed)
 
 
 async def start(db: Session, lab_id: UUID, request: FixedRouteRequest):

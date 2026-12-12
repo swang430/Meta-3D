@@ -182,15 +182,15 @@ async def test_start_preflight_frequency_rejection_leaves_no_parent_and_key_can_
     jobs,_=runtime;topo,_=shared_switch;key=uuid4()
     body=request_for(topo,frequencies=frequencies).model_dump(mode='json')
     preview=await api.post(root(configured)+'/preview',json=body)
-    assert preview.status_code==200,preview.text
-    body['preview_digest']=preview.json()['preview_digest']
+    assert preview.status_code==422 and '频段' in preview.text
+    corrected,_=await previewed(api,configured,topo)
+    body['preview_digest']=corrected['preview_digest']
     response=await api.post(root(configured),json=body,headers={'Idempotency-Key':str(key)})
     assert response.status_code==422 and '频段' in response.text
     assert (await api.get(root(configured))).json()==[]
     with sessionmaker(bind=db_session.get_bind())() as independent:
         assert independent.query(DiagnosticRun).count()==0
     assert not jobs._running and active_unsafe_diagnostic() is None
-    corrected,_=await previewed(api,configured,topo)
     accepted=await api.post(root(configured),json=corrected,headers={'Idempotency-Key':str(key)})
     assert accepted.status_code==202,accepted.text
     await api.post(root(configured)+'/'+accepted.json()['job_id']+'/cancel')
@@ -416,12 +416,12 @@ def test_batch_contract_models_live_and_handwritten_openapi_agree():
     candidate_path='/api/v1/lab-profiles/{lab_profile_id}/route-calibration-paths'
     assert written['paths'][candidate_path]==live['paths'][candidate_path]
     paths={path for path in live['paths'] if '/route-calibration-batches' in path}
-    assert len(paths)==5
+    assert len(paths)==8
     for path in paths:
         assert written['paths'].get(path)==live['paths'][path]
     names=['BatchPlanRequest','BatchPlan','BatchPlanItem','BatchReference','BatchSwitchStep',
         'BatchSwitchWiringConfirmation','BatchContinueRequest','BatchJobItem','BatchJobRecord',
-        'RouteSelection','FixedRouteRecord','FixedRouteBatchContext']
+        'BatchReceipt','BatchProgress','BatchProgressItem','RouteSelection','FixedRouteRecord','FixedRouteBatchContext']
     for name in names:
         assert written['components']['schemas'].get(name)==live['components']['schemas'][name],name
 
@@ -443,9 +443,10 @@ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleK
 (async()=>{
   next={lab_profile_id:'lab',topology_id:'topo',operating_mode:'mimo_ota'};
   await exports.previewRouteCalibrationBatch('lab',{topology_id:'topo'});
-  next={lab_id:'lab',job_id:'job'};
-  await exports.startRouteCalibrationBatch('lab',{preview_digest:'digest'},'stable-key');
-  await exports.startRouteCalibrationBatch('lab',{preview_digest:'digest'},'stable-key');
+  next={lab_id:'lab',job_id:'job',idempotency_key:'stable-key',preview_digest:'digest',request:{topology_id:'topo'}};
+  await exports.startRouteCalibrationBatch('lab',{topology_id:'topo',preview_digest:'digest'},'stable-key');
+  await exports.startRouteCalibrationBatch('lab',{topology_id:'topo',preview_digest:'digest'},'stable-key');
+  await assert.rejects(()=>exports.startRouteCalibrationBatch('lab',{topology_id:'topo',preview_digest:'digest'},'another-key'));
   assert.equal(calls[1][2].headers['Idempotency-Key'],'stable-key');
   assert.equal(calls[2][2].headers['Idempotency-Key'],'stable-key');
   await exports.fetchRouteCalibrationBatch('lab','job');

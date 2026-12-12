@@ -41,7 +41,12 @@ def history(lab_profile_id: UUID, limit: int = Query(20, ge=1, le=100), db: Sess
     if db.get(LabProfile, lab_profile_id) is None:
         raise HTTPException(404, '实验室配置不存在')
     rows = db.query(DiagnosticRun).filter_by(lab_profile_id=lab_profile_id, target_name=jobs.TARGET, kind='scpi_sequence').order_by(DiagnosticRun.run_at.desc(), DiagnosticRun.id.desc()).limit(limit).all()
-    return [_record(db, row) for row in rows]
+    # 初读与确认父任务退出后的新快照分开复用，仅在本次请求内有效。
+    parents, finished = {}, {}
+    try:
+        return [jobs.read_record(db, row, parents=parents, finished=finished) for row in rows]
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @router.get('/{lab_profile_id}/fixed-route-acquisitions/{run_id}', response_model=FixedRouteRecord)

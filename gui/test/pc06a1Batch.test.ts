@@ -22,7 +22,92 @@ const job=(patch={})=>({job_id:'job',lab_id:'lab',status:'waiting_manual',curren
   lease_id:'lease',finalization_committed:false,f64_control_released:null,items:[item],...patch}) as never
 const child=(patch={})=>({run_id:'r1',status:'completed',result:{status:'completed',cleanup_confirmed:true,states:{batch_job_id:'job'}},
   batch_context:{job_id:'job',active:true,finalized:false},...patch}) as never
+const verified=(batch:string,simulation=false)=>child({lab_profile_id:'lab',status:simulation?'simulated':'completed',
+  batch_context:{active:false,finalized:!simulation,job_id:batch,lease_id:'lease',finalization_id:'final'},
+  result:{run_id:'r1',lab_profile_id:'lab',status:simulation?'simulated':'completed',request:item.request,
+    formal_eligible:false,cleanup_confirmed:simulation?null:true,exchanges:[{simulated:simulation}],
+    configuration:{analyzer_binding:{driver_mode:simulation?'auto':'real'},binding:{execution_mode:simulation?'simulated':'real',runtime_driver:{simulated:simulation}}},
+    states:{batch_job_id:batch,batch_item_id:'i1',lease_id:'lease',batch_finalization_id:'final',
+      f64_control_released:simulation?null:true,
+      measurement_provenance:simulation?'simulated':'real',simulated_cleanup_confirmed:simulation}}})
 
+test('同一批只补读变化项，最终提交后重读全部已启动项，不能沿用其它批的结果',()=>{
+  const before=job(),after=job({items:[item,{...item,item_id:'i2',run_id:'only-new',status:'measuring'}]})
+  assert.deepEqual(state.changedChildIds(before,after),['only-new'])
+  assert.deepEqual(state.changedChildIds(after,after),[])
+  assert.deepEqual(state.changedChildIds(after,job({job_id:'another'})),['r1'])
+  assert.deepEqual(state.changedChildIds(before,job({finalization_committed:true,finalization_id:'final'})),['r1'])
+  const incomplete=job({status:'completed',finalization_committed:true,finalization_id:'final',items:[{...item,status:'simulated'}]})
+  assert.equal(state.batchPureSimulationEnded(incomplete,[]),false)
+})
+test('明确演练的损坏来源、未清理或重复子项不能解锁',()=>{
+  const simulated={...item,status:'simulated',request:{mock_input:{},reference_antenna:'中心-p1'}}
+  const final={status:'completed',finalization_committed:true,finalization_id:'final',persistence_failed:false,items:[simulated]}
+  const states={batch_job_id:'job',batch_item_id:'i1',lease_id:'lease',batch_finalization_id:'final',
+    measurement_provenance:'simulated',simulated_cleanup_confirmed:true,f64_control_released:null}
+  const result={run_id:'r1',lab_profile_id:'lab',status:'simulated',states,simulation_input_source:'operator_supplied_synthetic',
+    formal_eligible:false,request:simulated.request,exchanges:[{simulated:true}],configuration:{
+      analyzer_binding:{driver_mode:'mock'},binding:{execution_mode:'simulated',runtime_driver:{simulated:true}}}}
+  const record={lab_profile_id:'lab',run_id:'r1',status:'simulated',result}
+  assert.equal(state.batchPureSimulationEnded(job(final),[record] as never),true)
+  const display=(patch:object,checked=true)=>state.batchTableDisplay(simulated as never,
+    {...record,result:{...result,net_loss_db:21,sample_std_db:0.0790569,...patch}} as never,checked)
+  assert.equal(display({}).loss,'21.0000 dB · 模拟（非实测）')
+  assert.equal(display({}).repeatability,'0.0791 dB · 模拟（非实测）')
+  assert.equal(display({net_loss_db:null}).loss,'未计算')
+  assert.equal(display({sample_std_db:null}).repeatability,'未知')
+  assert.equal(display({},false).loss,'未计算')
+  const waiting=job({...final,status:'waiting_manual',finalization_committed:false,finalization_id:null})
+  assert.equal(state.batchToneState(waiting,[record] as never),'simulated')
+  for(const patch of [{states:{...states,simulated_cleanup_confirmed:false}},{states:{...states,measurement_provenance:'unknown'}},
+    {states:{...states,f64_control_released:false}},{states:{...states,f64_control_released:true}},
+    {configuration:{...result.configuration,analyzer_binding:{driver_mode:'real'}}},
+    {configuration:{...result.configuration,analyzer_binding:undefined}},
+    {simulation_input_source:null},{formal_eligible:true},{configuration:{binding:{execution_mode:'real',runtime_driver:{simulated:true}}}},
+    {exchanges:[{simulated:true},{simulated:false}]},{exchanges:[]},{cleanup_confirmed:true}]){
+    assert.equal(state.batchPureSimulationEnded(job(final),[{...record,result:{...result,...patch}}] as never),false)
+    assert.equal(state.batchToneState(waiting,[{...record,result:{...result,...patch}}] as never),'unknown')
+    assert.equal(display(patch).loss,'未计算')
+  }
+  assert.equal(state.batchPureSimulationEnded(job({...final,items:[simulated,simulated]}),[record] as never),false)
+})
+test('出现实物写入、错项或出错的开关回执，不能解锁、继续或显示模拟数值',()=>{
+  const childRecord=verified('job',true) as {result:{net_loss_db:number}}
+  childRecord.result.net_loss_db=21
+  const receipt={simulated:true,kind:'command_preview',command:'preview',job_id:'job',item_id:'i1'}
+  for(const fault of [{simulated:false},{kind:'write'},{error:'失败'},{item_id:'other'},{job_id:'other'}]){
+    const row={...item,status:'simulated',switch_receipts:[{...receipt,...fault}]}
+    const final=job({items:[row],status:'completed',finalization_committed:true,finalization_id:'final'})
+    const children=[childRecord] as never
+    assert.equal(state.batchCanRelease(final,children),false)
+    assert.equal(state.batchToneState(job({items:[row]}),children),'unknown')
+    assert.equal(state.batchTableDisplay(row as never,childRecord as never,true).loss,'未计算')
+  }
+})
+test('慢回执不撤销下一步；恢复已结束历史不跳页也不覆盖用户选中批号',()=>{
+  const next={item:'n+1',id:'second'}
+  assert.deepEqual(state.afterContinue(next,{item_id:'n',transition_id:'first'}),next)
+  assert.equal(state.afterContinue(next,{item_id:'n+1',transition_id:'second'}),null)
+  assert.equal(state.batchReviewTarget(null,'old',false),null)
+  assert.equal(state.batchReviewTarget('chosen','old',false),'chosen')
+  assert.equal(state.batchReviewTarget('chosen','active',true),'chosen')
+  assert.equal(state.batchReviewTarget(null,'active',true),'active')
+})
+test('切换模拟时只读线损按本次预览频率取值，手工输入不回写',()=>{
+  const manual={...references[0],cable:'5',cableSource:'手工'}
+  const preview=request()
+  assert.deepEqual(state.batchCableDisplay(manual,true,preview),{cable:'2',cableSource:'接收线记录'})
+  assert.deepEqual(state.batchCableDisplay(manual,true,null),{cable:'',cableSource:''})
+  assert.deepEqual(state.batchCableDisplay(manual,false,preview),{cable:'5',cableSource:'手工'})
+})
+test('模板沿用导入列，所有选中通路和频点各有完整编号，不填写模拟功率或线损',async()=>{
+  const {mockCalibrationTemplate,parseMockCalibrationCsv}=await import('../src/features/TopologyEditor/mockCalibrationCsv.ts')
+  const csv=mockCalibrationTemplate(['p1','p2'],[100,200],2)
+  const lines=csv.split('\r\n')
+  assert.equal(lines.length,9)
+  assert.equal(lines[8],'p2,200,2,,,,,,')
+  assert.throws(()=>parseMockCalibrationCsv(csv,{chainIds:['p1','p2'],frequenciesMhz:[100,200],sampleCount:2,referenceAntennas:{p1:'中心',p2:'中心'}}),/不能为空/)
+})
 test('多选保存路径及逐频点参考位置生成完整请求，不补造缺少的参考量',()=>{
   const body=request()
   assert.deepEqual(body.chain_ids,['p1','p2']);assert.deepEqual(body.frequencies_mhz,[100,200])
@@ -47,16 +132,18 @@ test('开始只接受含接线声明重预览后的同一摘要，不拿旧摘�
 test('活动批不会因空历史、单项完成、网络空值或未落盘提前解锁',()=>{
   for(const value of [undefined,job(),job({status:'completed'}),job({status:'completed',f64_control_released:true,finalization_committed:false})])
     assert.equal(state.batchCanRelease(value),false)
-  assert.equal(state.batchCanRelease(job({status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:true})),true)
+  const real=job({status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:true})
+  assert.equal(state.batchCanRelease(real),false)
+  assert.equal(state.batchCanRelease(real,[verified('job')]),true)
   assert.equal(state.batchCanRelease(job({status:'completed',f64_control_released:null,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:true})),false)
   assert.equal(state.batchCanRelease(job({status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:true,
     items:[{...item,run_id:null}]})),false)
   assert.equal(state.batchCanRelease(job({status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',
-    all_started_cleanup_confirmed:false,items:[{...item,status:'simulated'}]})),true)
+    all_started_cleanup_confirmed:false,items:[{...item,status:'simulated'}]})),false)
   const mixed=job({status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:false,
     items:[{...item,status:'simulated'},{...item,item_id:'i2',run_id:'r2'}]})
   assert.equal(state.batchCanRelease(mixed),false)
-  assert.equal(state.batchCanRelease(mixed,[child({run_id:'r2'})]),true)
+  assert.equal(state.batchCanRelease(mixed,[child({run_id:'r2'})]),false)
   assert.equal(state.batchCanRelease(mixed,[child({run_id:'r2',result:{cleanup_confirmed:null}})]),false)
 })
 test('人工继续必须匹配当前transition/项，cleanup未知不允许换线',()=>{
@@ -69,7 +156,8 @@ test('人工继续必须匹配当前transition/项，cleanup未知不允许换�
 test('模拟等待能继续但绝不显示实物换线安全；未读到所有child也未知',()=>{
   assert.equal(state.batchToneState(job(),[]),'unknown')
   assert.equal(state.batchToneState(job(),[child()]),'confirmed')
-  assert.equal(state.batchToneState(job(),[child({status:'simulated',result:{status:'simulated',cleanup_confirmed:false}})]),'simulated')
+  assert.equal(state.batchToneState(job(),[child({status:'simulated',result:{status:'simulated',cleanup_confirmed:false}})]),'unknown')
+  assert.equal(state.batchToneState(job({items:[{...item,status:'simulated'}]}),[verified('job',true)]),'simulated')
 })
 test('批子项采用入口沿服务器资格且等待父终止、释放与最终提交，unknown不能洗白',()=>{
   assert.equal(state.batchChildReady(child()),false)
@@ -99,6 +187,11 @@ test('显式路径按操作员选取顺序保存，精确映射节点名，不�
   assert.throws(()=>state.probePathDeclaration(graph as never,'pv',['a','b'],[]))
 })
 test('确定的请求校验拒绝可修正输入，空历史本身及网络未知不可释放开始锁',()=>{
+  assert.equal(state.batchRejectionCanRelease(409,[],'key',[],'batch_not_started_busy'),true)
+  assert.equal(state.batchRejectionCanRelease(409,[],'key'),false)
+  assert.equal(state.batchRejectionCanRelease(409,[],'key',[],'checking'),false)
+  assert.equal(state.batchRejectionCanRelease(500,[],'key',[],'batch_not_started_busy'),false)
+  assert.equal(state.batchRejectionCanRelease(409,[job()],'key',[],'batch_not_started_busy'),false)
   assert.equal(state.batchRejectionCanRelease(422,[],'key'),true)
   assert.equal(state.batchRejectionCanRelease(undefined,[],'key'),false)
   assert.equal(state.batchRejectionCanRelease(500,[],'key'),false)
@@ -118,22 +211,31 @@ test('既有仪器JSON保存链序列化保留操作员端口配对，不删掉�
       topology_input_pin:'physical-in',topology_output_pin:'physical-out',note:'现场声明'}}}}})
   }finally{adapter.restore()}
 })
+test('无身份的损坏摘要不能降级到完整记录自动解锁；保留有身份的活动批恢复',()=>{
+  const damaged=job({status:'incomplete',items:[],finalization_committed:false})
+  assert.equal(state.damagedBatchSummary(damaged),true)
+  assert.equal(state.batchCanRelease(damaged),false)
+  assert.equal(state.damagedBatchSummary(job({status:'incomplete',preview_digest:'digest',idempotency_key:'key'})),false)
+  assert.equal(state.damagedBatchSummary(job({status:'running',items:[]})),false)
+  assert.equal(state.damagedBatchSummary(undefined),false)
+})
 test('新页面恢复服务器未安全结束批，不只恢复运行三态，也不锁已安全真实或模拟历史',()=>{
   const safe=job({job_id:'safe',status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:true})
-  const simulated=job({job_id:'safe-simulated',status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',
+  const simulated=job({job_id:'safe-simulated',status:'completed',f64_control_released:null,finalization_committed:true,finalization_id:'final',
     all_started_cleanup_confirmed:false,items:[{...item,status:'simulated'}]})
+  const verifiedChildren=[verified('safe'),verified('safe-simulated',true)]
   assert.equal(state.findUnsettledBatch([]),undefined)
-  assert.equal(state.findUnsettledBatch([safe,simulated]),undefined)
+  assert.equal(state.findUnsettledBatch([safe,simulated],verifiedChildren),undefined)
   for(const status of ['running','waiting_manual','paused_failure','interrupted','cleanup_unconfirmed','incomplete','completed','failed','cancelled']){
     const unsafe=job({job_id:`unsafe-${status}`,status,finalization_committed:false,f64_control_released:null})
-    assert.equal(state.findUnsettledBatch([safe,simulated,unsafe])?.job_id,`unsafe-${status}`)
+    assert.equal(state.findUnsettledBatch([safe,simulated,unsafe],verifiedChildren)?.job_id,`unsafe-${status}`)
     assert.equal(state.batchRejectionCanRelease(422,[safe,unsafe],'new-key'),false)
   }
   assert.equal(state.findUnsettledBatch([job({status:'completed',finalization_committed:true,finalization_id:'final',f64_control_released:null})])?.job_id,'job')
   const mixed=job({status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:false,
     items:[{...item,status:'simulated'},{...item,item_id:'i2',run_id:'r2'}]})
   assert.equal(state.findUnsettledBatch([mixed])?.job_id,'job')
-  assert.equal(state.findUnsettledBatch([mixed],[child({run_id:'r2'})]),undefined)
+  assert.equal(state.findUnsettledBatch([mixed],[child({run_id:'r2'})])?.job_id,'job')
 })
 test('人工等待不得把completed等缺run身份的已启动项过滤成空；合法首次人工步骤仍可确认',()=>{
   const waiting={...item,item_id:'next',status:'waiting_manual',run_id:null}
@@ -160,8 +262,7 @@ test('服务器声明字段排序及等价时区/尾零不拒绝开始，实际�
 test('真实lease的null不伪造释放：仅完整服务器纯模拟来源与父子最终身份可结束软件锁',()=>{
   const simulated=job({status:'completed',f64_control_released:null,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:false,
     items:[{...item,status:'simulated'}]})
-  const recorded=child({lab_profile_id:'lab',status:'simulated',result:{run_id:'r1',lab_profile_id:'lab',status:'simulated',configuration:{
-    binding:{execution_mode:'simulated',runtime_driver:{simulated:true}}},states:{batch_job_id:'job',batch_item_id:'i1',lease_id:'lease',batch_finalization_id:'final'}}})
+  const recorded=verified('job',true)
   assert.equal(state.batchCanRelease(simulated,[recorded]),true)
   assert.equal(state.batchPureSimulationEnded(simulated,[recorded]),true)
   assert.equal((simulated as any).f64_control_released,null)

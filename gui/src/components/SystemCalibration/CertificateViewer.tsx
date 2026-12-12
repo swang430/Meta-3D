@@ -20,6 +20,7 @@ export function CertificateViewer() {
   const changePage = (next: number) => { setOffset(next); setSelectedId(null); };
 
   return <Stack gap="md" data-testid="legacy-system-certificates" miw={0} style={{overflow:'hidden'}}>
+    <Text component="h4" fw={600}>历史证书（全局）</Text>
     <Alert color="gray">旧系统记录（全局、实验室归属未知）。仅回放原字段，来源与当前正式资格未知，不计入当前实验室校准状态。</Alert>
     <Text size="sm">仅原记录详情；此入口不生成、认证或下载证书。已有文件未删除</Text>
     <Group justify="space-between">

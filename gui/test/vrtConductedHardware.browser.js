@@ -68,7 +68,7 @@ export async function verifyCalibrationRegistration(page, openDraft) {
   await openDraft()
   await page.getByText('请选择逐端口校准', { exact: true }).waitFor()
   const filename = page.getByRole('textbox', { name: '实验室已审核目录中的报告文件名' })
-  const register = page.getByRole('button', { name: '登记逐端口校准' })
+  const register = page.getByRole('button', { name: '登记已有实测校准报告' })
   await filename.fill('../校准.json')
   if (!await register.isDisabled()) throw Error('允许登记审核目录之外的文件')
   await filename.fill(request.report_file)

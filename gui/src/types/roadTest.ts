@@ -4,6 +4,8 @@
  * Type definitions for road test scenarios, topologies, and executions
  */
 
+import type { components } from './api.generated'
+
 // ===== Enums =====
 
 export const NetworkType = {
@@ -1113,7 +1115,11 @@ export interface VrtSimProfileSnapshot {
   sim_form?: string | null
 }
 
+export type ConductedRehearsalPreview = components['schemas']['ConductedRehearsalPreview']
+export type ConductedRehearsalRecord = components['schemas']['ConductedRehearsalRecord']
+
 export interface ConductedSelection {
+  simulated_calibration_id?: string | null
   dut_profile_id?: string | null
   sim_profile_id?: string | null
   diagnostic?: {four_cables_confirmed?:boolean;rf1c_confirmed?:boolean;power_file?:string|null;estimated_cable_losses_db?:(number|null)[]} | null
@@ -1133,6 +1139,7 @@ export interface ConductedSelection {
 }
 
 export interface ConductedPreparation extends ConductedSelection {
+  simulated_calibration?: ConductedRehearsalRecord | null
   calibration?: {source:"simulated_topology"; mock_only:boolean; formal_eligible:false; sha256:string; frequency_mhz:number; bandwidth_mhz:number; ports:{tx:number;rx:number;input_port:number;output_port:number;tx_cable:string;rx_cable:string;tx_loss_db:number|null;rx_loss_db:number|null}[]} | null
   dut_profile_snapshot?: VrtDutProfileSnapshot | null
   sim_profile_snapshot?: VrtSimProfileSnapshot | null
