@@ -129,6 +129,49 @@ def lightweight_progress(lab_profile_id: UUID,job_id: UUID,db: Session=Depends(g
         raise HTTPException(409,'批次进度缺损，请重新核对') from exc
 
 
+def _legacy_preview_only(parent, value, raw, record):
+    """只读识别旧 collect_fixed_route 的合成样本预览；不推断仪器清理。"""
+    from app.hal.propsim_f64 import RealPropsimF64Driver
+    from app.hal.rs_fsva import fixed_route_spectrum_commands
+
+    result = record.result
+    try:
+        if not (parent.success and not parent.error_message and value['status'] == 'completed'
+                and not value.get('error') and value['cancel_requested'] is False
+                and value['persistence_failed'] is False and value['finalization_committed'] is True
+                and value['f64_control_released'] is None and value['all_started_cleanup_confirmed'] is False
+                and record.batch_context and not record.batch_context.active
+                and isinstance(value['request'], dict) and 'auto_virtual_steps' not in value['request']
+                and raw['version'] == 2 and 'receive_cable_calibration' not in raw
+                and 'mock_model' not in raw['request'] and result.request.mock_input is not None
+                and raw['simulation_input_source'] == 'operator_supplied_synthetic'
+                and set(raw['states']) == {'batch_job_id','batch_item_id','lease_id',
+                                           'batch_finalization_id','f64_control_released'}):
+            return False
+        # 旧版逐个复制自备样本，仅附加主机时间；不能用缺损或改过的结果代替。
+        supplied = [sample.model_dump() for sample in result.request.mock_input.samples]
+        if [sample.model_dump(exclude={'host_time'}) for sample in result.samples] != supplied:
+            return False
+        config = raw['configuration']
+        binding = config['binding']
+        if not (binding['execution_mode'] == 'simulated' and binding['runtime_driver']['simulated'] is True
+                and config['analyzer_binding']['driver_mode'] in ('mock','auto') and config['chain']['ce_port']):
+            return False
+        port = RealPropsimF64Driver._ce_port_to_output_num(config['chain']['ce_port'])
+        tone = 'pc04_' + record.run_id.hex
+        hz = result.request.frequency_mhz * 1e6
+        # 与旧采集器一致：F64 User Reference §20.4.5.22、§20.4.9.3/.2。
+        # 仅比较预览文本；不建立连接，也不将命令当作成功回执。
+        expected = [
+            *RealPropsimF64Driver.calibration_tone_commands(port, tone, hz, result.request.requested_power_dbm),
+            f'OUTPut:MEASure:RESult:GET? {port},1', *fixed_route_spectrum_commands(hz),
+            f'OUTPut:INTERFerence:STatus {tone},0', f'OUTPut:INTERFerence:REMove {tone}']
+        return ([e['command'] for e in raw['exchanges']] == expected
+                and all(e['response'] is None for e in raw['exchanges']))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 @router.get(BASE+'/{job_id}/children',response_model=list[FixedRouteRecord])
 def children(lab_profile_id: UUID,job_id: UUID,run_ids: list[UUID]=Query(min_length=1,max_length=100),
              db: Session=Depends(get_db)):
@@ -172,13 +215,17 @@ def children(lab_profile_id: UUID,job_id: UUID,run_ids: list[UUID]=Query(min_len
             except (ValueError,KeyError,TypeError) as exc:
                 raise HTTPException(409,'模拟采集的原始记录或开关回执与批次不一致') from exc
         record=jobs.single.record(row,batch_context=context)
-        if record.status=='simulated' and (item is None or not record.result or
-                record.result.request!=item.request or not jobs._simulation_cleanup_confirmed(record.result)):
-            raise HTTPException(409,'模拟仪器来源或清理状态未核实')
         if not record.result or (value.get('finalization_committed') and (
                 not value.get('finalization_id') or
                 value['finalization_id']!=record.result.states.get('batch_finalization_id'))):
             raise HTTPException(409,'采集记录与最终提交编号不一致')
+        if record.status=='simulated':
+            if item is None or record.result.request!=item.request:
+                raise HTTPException(409,'模拟请求与批次不一致')
+            if not jobs._simulation_cleanup_confirmed(record.result):
+                if not _legacy_preview_only(parent, value, raw, record):
+                    raise HTTPException(409,'模拟仪器来源或清理状态未核实')
+                record.batch_context.legacy_preview_only = True
         records.append(record)
     return records
 

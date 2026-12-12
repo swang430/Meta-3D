@@ -10,7 +10,7 @@ import {fieldRouteNotice,routeRehearsalNotice} from './calibrationChainView'
 import {MockCalibrationResult} from './MockCalibrationResult'
 import {batchResultRecord} from './calibrationResultView'
 import {withSimulationMarker} from '../LabWorkspace/fixedRouteDisplay'
-import { batchCanRelease, batchItemRoute, batchPureSimulationEnded, batchCounts, batchStartAttempt, batchStartRequest, batchToneState, batchRejectionCanRelease, findUnsettledBatch, buildBatchContinue,
+import { batchCanRelease, batchItemRoute, batchPureSimulationEnded, legacyPreviewEnded, batchCounts, batchStartAttempt, batchStartRequest, batchToneState, batchRejectionCanRelease, findUnsettledBatch, buildBatchContinue,
   afterContinue, batchReviewTarget, batchCableDisplay, batchTableDisplay, buildBatchRequest, changedChildIds, batchChildrenVerified, damagedBatchSummary, batchStartRejected,
   routeMatchesSaved, routeGraphMatchesSaved, type BatchStartAttempt, type BatchReferenceFields, type RouteScope } from './routeCalibrationState'
 
@@ -131,7 +131,7 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
           if(!batchChildrenVerified(latest,checked))throw new Error('子项与本批次或最终提交不一致')
           previous=latest;records=checked
           for(const record of updates)cache.setQueryData(['fixed-route-acquisition',scope.labId,record.run_id],record)
-          if(batchCanRelease(latest,records)){
+          if(batchCanRelease(latest,records)||(checkingHistory&&legacyPreviewEnded(latest,records))){
             if(!checkingHistory){
               cache.setQueryData(['route-batch',scope.labId,row.job_id],latest)
               cache.setQueryData<BatchJobRecord[]>(['route-batches',scope.labId],old=>old?.some(r=>r.job_id===row.job_id)?
@@ -219,6 +219,7 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
       <Text>共{count.total}项 · 实测完成{count.completed} · 模拟{count.simulated} · 失败{count.failed}；单项完成不等于整套成功。</Text>
       <Text>外层控制释放：{row.f64_control_released===true?'服务器确认': '未确认'}；父子最终提交：{row.finalization_committed===true&&row.finalization_id?'服务器确认':'未确认'}</Text>
       {simulationEnded&&<Alert color="yellow">纯模拟软件任务已结束；未取得真实控制，未证明实物停发或真实控制释放。模拟结果不可采用。</Alert>}
+      {readonly&&legacyPreviewEnded(row,displayedRecords)&&<Alert color="yellow">旧版模拟命令预览已结束。未记录清理凭据，不代表实物已停发，不能用于正式校准。</Alert>}
       {row.error&&<Alert color="red">{row.error}</Alert>}
       {row.request?.auto_virtual_steps&&<Text>自动继续虚拟步骤：已执行 {row.items.filter(i=>i.virtual_step).length} 项，未确认任何现场接线。</Text>}
       <Table.ScrollContainer minWidth={700}><Table withTableBorder striped data-testid="batch-result-table">
