@@ -18,7 +18,7 @@ api-service/.venv/bin/python gui/test/user_journeys/run.py \
   --out "/tmp/meta3d-gui-evidence-001"
 ```
 
-如需复现某个问题，添加 `--suites current`、`--suites lte`、`--suites legacy`、`--suites cdl`、只跑同源传导与空口的 `--suites projects` 或只跑校准的 `--suites calibration`。首次启动时 Chrome 要加载前端，建议按默认顺序串行运行。证据目录存在时命令会退出，避免覆盖前一次结果。
+加 `--headed` 可在屏幕上看到隔离的 Chrome 测试窗口。需要单独复验时，使用 `--suites current`、`--suites lte`、`--suites legacy`、`--suites cdl`、同源传导与空口 `--suites projects`、校准 `--suites calibration` 或数字孪生 `--suites twin`。首次启动时 Chrome 要加载前端，建议按默认顺序串行运行。证据目录存在时命令会退出，避免覆盖前一次结果。
 
 ## 检查范围
 
@@ -27,6 +27,8 @@ api-service/.venv/bin/python gui/test/user_journeys/run.py \
 | current | 空历史建草稿、重开、配置 5G、启动、尝试把 LTE 用例交给 UXM | 恢复指定部件、制式与工作点、明确拒绝不支持的制式 |
 | current | 两个频点外接源模拟采集、查询目标来源、登记换件 | 缺参考不能测、频点和支路正确、模拟不可正式采用、只提示受影响支路 |
 | current | 从实际原始 ZIP 分别生成传导和空口工程，再去虚拟路测选刚生成的版本 | 源文件摘要、包摘要、ASC 数量、版本、同一执行编号、报告及下载；缺准备条件时保留现场 |
+| current | 从主控台回看同名传导和空口测试，再到“我的报告” | 按执行编号定位、区分软件进度与设备回读、查看详情并下载，与执行页的 PDF 逐字节比较 |
+| current | 高速道路数字孪生在页播放、提前停止、离页后重开 | 区分结束和归档，核对播放原因、三个时点的注记以及两个入口的文件内容；不验证仿真精度 |
 | lte | 在 CMW500 模拟实验室重做 LTE 的正常入口 | B3、1842.5 MHz、20 MHz、模拟基站实际接收的参数 |
 | legacy | 上一版生成草稿、用例、执行与 PDF，然后新版本接手同一库及浏览器来源 | 恢复非默认部件、复制并改为 10 MHz、重跑、重新下载原 PDF、比对旧行及 PDF 字节 |
 | cdl | 单独从界面创建 CDL-C，登记两段模拟校准范围并准备辐射测试 | 过期与跨频拒用、修改输出口 1 后原校准失效、模拟资格、报告；与 MPDB 空口工程独立计分 |

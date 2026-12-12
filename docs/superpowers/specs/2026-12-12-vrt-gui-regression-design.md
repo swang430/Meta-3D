@@ -1,6 +1,6 @@
 # 虚拟路测：运行、回看和归档一致性
 
-状态：方案待用户审阅。范围：[待办 P2-144 至 P2-150](../../roadmap-first-call.md)。一个分支、一个 PR。
+状态：用户已批准，纳入 [PR #686](https://github.com/swang430/Meta-3D/pull/686)。范围：[待办 P2-144 至 P2-150](../../roadmap-first-call.md)。一个分支、一个 PR。
 
 ## 使用目标和边界
 
