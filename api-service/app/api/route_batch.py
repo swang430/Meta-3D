@@ -148,6 +148,10 @@ def _legacy_preview_only(parent, value, raw, record):
                 and set(raw['states']) == {'batch_job_id','batch_item_id','lease_id',
                                            'batch_finalization_id','f64_control_released'}):
             return False
+        # 旧版逐个复制自备样本，仅附加主机时间；不能用缺损或改过的结果代替。
+        supplied = [sample.model_dump() for sample in result.request.mock_input.samples]
+        if [sample.model_dump(exclude={'host_time'}) for sample in result.samples] != supplied:
+            return False
         config = raw['configuration']
         binding = config['binding']
         if not (binding['execution_mode'] == 'simulated' and binding['runtime_driver']['simulated'] is True

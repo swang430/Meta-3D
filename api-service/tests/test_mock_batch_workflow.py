@@ -70,6 +70,8 @@ def test_legacy_preview_history_is_read_only(client, configured, db_session, top
     db_session.refresh(child)
     assert parent.sequence_evidence == before and child.sequence_evidence == old
     for change in (
+        lambda r: r.pop('samples'),
+        lambda r: r['samples'][0].update(received_dbm=-92.75),
         lambda r: r['states'].update(simulated_cleanup_confirmed=False),
         lambda r: r['states'].update(measurement_provenance=None),
         lambda r: r['states'].update(batch_finalization_id='other'),

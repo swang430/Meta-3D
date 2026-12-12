@@ -250,7 +250,7 @@ export function damagedBatchSummary(row:BatchJobRecord|undefined) {
   return row?.status==='incomplete'&&!row.items.length&&!row.plan&&!row.preview_digest&&!row.idempotency_key
 }
 export function findUnsettledBatch(history:BatchJobRecord[]|undefined,records:FixedRouteRecord[]=[]) {
-  // 恢复与运行中释放读同一个服务器安全结束判据；中断或缺损不是已停发。
+  // 仅在恢复历史时额外识别已结束的旧预览。它不能证明停发，也不允许继续执行。
   return history?.find(row=>{
     const children=records.filter(r=>r.result?.states?.batch_job_id===row.job_id)
     return !batchCanRelease(row,children)&&!legacyPreviewEnded(row,children)
