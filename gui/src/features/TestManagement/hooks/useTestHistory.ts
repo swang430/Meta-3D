@@ -27,6 +27,8 @@ export function useTestHistory(filters?: HistoryFilters) {
   return useQuery({
     queryKey: testHistoryKeys.list(filters),
     queryFn: () => api.getExecutionHistory(filters),
-    staleTime: filters?.execution_id ? 0 : 30000,
+    // 离开测试管理时轮询会停止，执行可能在此期间结束。回来后重新读取。
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 }

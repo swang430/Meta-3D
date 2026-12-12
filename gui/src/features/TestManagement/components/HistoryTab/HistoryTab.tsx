@@ -107,7 +107,7 @@ function getSourceLabel(executedBy: string | null): string {
 // 相位进度: null = 该执行链不记相位进度 (显示 "—", 不伪造 0/N)
 function formatPhases(record: TestExecutionRecord): string {
   if (record.phases_done === null || record.phases_total === null) return '—'
-  return `${record.phases_done}/${record.phases_total}`
+  return `成功 ${record.phases_done} / 共 ${record.phases_total}`
 }
 
 function formatDurationSec(seconds: number | null): string {
@@ -136,7 +136,7 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined)
   const [currentPage, setCurrentPage] = useState(1)
   const [detailModalOpened, setDetailModalOpened] = useState(false)
-  const [selectedRecord, setSelectedRecord] = useState<TestExecutionRecord | null>(null)
+  const [openedRecord, setSelectedRecord] = useState<TestExecutionRecord | null>(null)
   const itemsPerPage = 10
 
   // Query hooks (内审 F2: data 是 {total, items} — total 来自后端,
@@ -147,8 +147,9 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
   })
   const historyRecords = isError ? undefined : historyPage?.items
   const backendTotal = historyPage?.total ?? 0
+  const selectedRecord = historyRecords?.find(row => row.id === openedRecord?.id) ?? openedRecord
   const detailQuery = useQuery({
-    queryKey: ['test-execution-detail', selectedRecord?.id],
+    queryKey: ['test-execution-detail', selectedRecord?.id, selectedRecord?.status],
     queryFn: () => getCaseExecutionStatus(selectedRecord!.id),
     enabled: detailModalOpened && selectedRecord !== null,
   })
@@ -344,7 +345,7 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
                       并把「状态」列挤到显示「已..」（浏览器实测发现）。 */}
                   <Table.Th w={150}>执行标签</Table.Th>
                   <Table.Th w={92}>状态</Table.Th>
-                  <Table.Th>相位</Table.Th>
+                  <Table.Th>执行阶段</Table.Th>
                   <Table.Th>执行时长</Table.Th>
                   <Table.Th>来源</Table.Th>
                   <Table.Th>完成时间</Table.Th>
@@ -640,9 +641,16 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
               <Stack gap="xs">
                 <Group justify="space-between">
                   <Text size="sm" c="dimmed">
-                    相位进度:
+                    执行阶段:
                   </Text>
-                  <Text size="sm">{formatPhases(selectedRecord)}</Text>
+                  <Text size="sm">
+                    {formatPhases(selectedRecord)}
+                    {selectedRecord.phases_done !== null && detailQuery.isSuccess &&
+                      detailQuery.data.execution_id === selectedRecord.id &&
+                      selectedRecord.status === 'completed' && detailQuery.data.status === 'completed' &&
+                      detailQuery.data.phase_progress.length === selectedRecord.phases_total &&
+                      `，跳过 ${detailQuery.data.phase_progress.filter(p => p.status === 'skipped').length} 个阶段`}
+                  </Text>
                 </Group>
                 <Group justify="space-between">
                   <Text size="sm" c="dimmed">

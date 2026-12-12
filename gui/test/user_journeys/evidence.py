@@ -53,6 +53,24 @@ class Evidence:
         )
         (self.out / (key + ".txt")).write_text(page.locator("body").inner_text())
 
+    def check_regular_history(self, page, name, ident):
+        """用例启动前已加载历史列表；不点刷新，直接核对本次执行与详情。"""
+        terminal = self.read(name + "-terminal")
+        assert terminal["execution_id"] == ident
+        done = sum(p["status"] == "success" for p in terminal["phase_progress"])
+        skipped = sum(p["status"] == "skipped" for p in terminal["phase_progress"])
+        page.get_by_role("tab", name="执行历史", exact=True).click()
+        row = page.get_by_role("row").filter(has_text=name + " [执行 ").first
+        expect(row).to_contain_text(f"成功 {done} / 共 5")
+        with page.expect_response(
+            lambda r: r.url.endswith("/cases/executions/" + ident)
+        ) as detail:
+            row.locator("button:has(svg.tabler-icon-file-text)").click()
+        assert detail.value.ok
+        dialog = page.get_by_role("dialog", name="执行详情")
+        expect(dialog).to_contain_text(f"跳过 {skipped} 个阶段")
+        self.capture(page, name + "-history")
+
     def check(self, browser, url, key, func, *args, storage=None):
         with browser.new_context(
             viewport={"width": 1480, "height": 1000},
@@ -70,6 +88,9 @@ class Evidence:
                 )
                 value = func(page, self, *args)
                 self.capture(page, key)
+                # 先保留结束通知；上一版只采集历史行为，不要求它已有新界面。
+                if key in ("execute-nr", "execute-lte", "rerun"):
+                    self.check_regular_history(page, args[0], value)
                 if storage:
                     ctx.storage_state(path=storage)
                 row = {"task": key, "status": "通过", "result": value}

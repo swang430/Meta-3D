@@ -441,7 +441,7 @@ def request_cancel(db, execution_id: UUID) -> bool:
     # P1-36（Codex #286 R1）：取消也是这次执行的生命周期事件，
     # 不设的话「谁在什么时候取消的」不在这条链上。
     current_execution_id.set(str(execution_id))
-    logger.info("[case-runner] execution %s 已登记取消，等待当前操作退出和清理", execution_id)
+    logger.info("[case-runner] execution %s 被请求取消，等待当前操作退出和清理", execution_id)
     return True
 
 
