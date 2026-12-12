@@ -3,6 +3,18 @@ import { fixedRouteDisplay } from '../LabWorkspace/fixedRouteDisplay.ts'
 
 export type MockCsvImport={mockInputs:BatchMockInput[];references:BatchPlanRequest['references']}
 const columns=['chain_id','frequency_mhz','sample_index','source_before_dbm','received_dbm','source_after_dbm','receive_cable_loss_db','receive_cable_source','expected_loss_db']
+export function mockCalibrationTemplate(ids:string[],frequencies:number[],count:number) {
+ if(!ids.length||!frequencies.length||new Set(frequencies).size!==frequencies.length||
+    frequencies.some(f=>!Number.isFinite(f)||f<=0)||!Number.isInteger(count)||count<2||count>10)
+    throw new Error('请先选择路径、有效且不重复的频点，填写每项采样数（2–10）。')
+ const lines=[columns.join(',')]
+ for(const id of ids){
+  if(/^\s*[=+\-@]/.test(id))throw new Error('路径编号可能被表格软件误认为公式，无法安全生成模板。')
+  const name=/[,"\r\n]/.test(id)?'"'+id.replaceAll('"','""')+'"':id
+  for(const f of frequencies)for(let i=1;i<=count;i++)lines.push([name,f,i,'','','','','',''].join(','))
+ }
+ return lines.join('\r\n')
+}
 const key=(chain:string,frequency:number)=>JSON.stringify([chain,frequency])
 const finite=(raw:string,label:string)=>{if(!raw.trim())throw new Error(`${label}不能为空`);const n=Number(raw);if(!Number.isFinite(n))throw new Error(`${label}须为有限数值`);return n}
 const optional=(raw:string,label:string)=>raw.trim()?finite(raw,label):null

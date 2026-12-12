@@ -47,6 +47,7 @@ class BatchPlanRequest(BaseModel):
     switch_wiring_confirmation: BatchSwitchWiringConfirmation | None=None
     mock_model: Literal['full_route_v1'] | None = None
     mock_inputs: tuple[BatchMockInput,...] | None=Field(default=None,min_length=1)
+    auto_virtual_steps: bool=Field(default=False,strict=True)
 
     @field_validator('fixed_route_confirmed','safety_confirmed',mode='before')
     @classmethod
@@ -77,6 +78,9 @@ class BatchPlanRequest(BaseModel):
             if (len(mock_keys)!=len(set(mock_keys)) or set(mock_keys)!=set(keys) or
                 any(len(r.samples)!=self.sample_count for r in self.mock_inputs)):
                 raise ValueError('显式模拟矩阵须完整唯一，且每组样本数必须一致')
+        if self.auto_virtual_steps and (not (self.mock_inputs or self.mock_model) or
+                len({r.reference_antenna for r in self.references}) != 1):
+            raise ValueError('自动继续仅用于明确的模拟演练，且所有通路和频点须使用相同的虚拟参考位置')
         return self
 
 
@@ -159,24 +163,24 @@ class BatchContinueRequest(BaseModel):
         return value
 
 
-class BatchJobItem(BaseModel):
+class BatchProgressItem(BaseModel):
     item_id: str
-    request: FixedRouteRequest
     status: Literal['pending','waiting_manual','measuring','running','completed','simulated',
         'failed','cancelled','cleanup_unconfirmed','interrupted','incomplete']
     run_id: UUID | None=None
     error: str | None=None
+    virtual_step: bool=Field(default=False,strict=True)
+
+
+class BatchJobItem(BatchProgressItem):
+    request: FixedRouteRequest
     switch_receipts: list[dict[str,JsonValue]]=Field(default_factory=list)
 
 
-class BatchJobRecord(BaseModel):
-    """只序列化服务器审计；缺损父记录不制造计划、释放或最终化事实。"""
+class BatchProgress(BaseModel):
     job_id: UUID
     lab_id: UUID
-    version: Literal[1] | None=None
     idempotency_key: UUID | None=None
-    request: BatchPlanRequest | None=None
-    plan: BatchPlan | None=None
     preview_digest: str | None=None
     status: Literal['running','waiting_manual','paused_failure','completed','cancelled','failed',
         'cleanup_unconfirmed','interrupted','incomplete']
@@ -191,4 +195,19 @@ class BatchJobRecord(BaseModel):
     finalization_committed: bool
     persistence_failed: bool | None=None
     all_started_cleanup_confirmed: bool | None=None
+    items: list[BatchProgressItem]
+
+
+class BatchReceipt(BaseModel):
+    lab_id: UUID
+    idempotency_key: UUID
+    state: Literal['checking','committed','unknown']
+    job_id: UUID | None=None
+
+
+class BatchJobRecord(BatchProgress):
+    """只序列化服务器审计；缺损父记录不制造计划、释放或最终化事实。"""
+    version: Literal[1] | None=None
+    request: BatchPlanRequest | None=None
+    plan: BatchPlan | None=None
     items: list[BatchJobItem]

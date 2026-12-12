@@ -9,11 +9,12 @@ from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
+from sqlalchemy.orm import defer
 from app.db.database import SessionLocal
 from app.models.diagnostic_run import DiagnosticRun
 from app.schemas.diagnostic_evidence import SequenceEvidence
 from app.schemas.fixed_route_acquisition import FixedRouteResult
-from app.schemas.route_batch import BatchPlan
+from app.schemas.route_batch import BatchPlan, BatchPlanItem, BatchPlanRequest
 from app.services.calibration import fixed_route_jobs as single
 from app.services.calibration.route_batch_plan import build_batch_plan, snapshot_switch_connection
 from app.models.instrument import InstrumentConnection
@@ -50,24 +51,29 @@ class RunningBatch:
     last_prepared: object = None
     switch_identities: dict = field(default_factory=dict)
     switch_driver: object = None
+    auto_virtual_steps: bool = False
 
 
 _running: dict[UUID,RunningBatch]={}
+_checking: dict[tuple[UUID, UUID], BatchPlanRequest] = {}
 
 
-def _payload(row):
+def _payload(row, *, readonly=False):
     value=SequenceEvidence.model_validate(row.sequence_evidence).extra.get(TARGET)
     if not isinstance(value,dict) or value.get('job_id')!=str(row.id) or value.get('lab_id')!=str(row.lab_profile_id):
         raise ValueError('批审计身份损坏，不能恢复或补历史')
     if (value.get('status') not in ACTIVE|TERMINAL or not isinstance(value.get('items'),list)
         or not isinstance(value.get('plan'),dict) or any(not isinstance(i,dict) or 'status' not in i for i in value['items'])):
         raise ValueError('批审计内容缺损，不能恢复或补历史')
-    return copy.deepcopy(value)
+    return value if readonly else copy.deepcopy(value)
 
 
 def _save_parent(row,value):
-    row.sequence_evidence=SequenceEvidence(summary='逐通路批采集（不签发校准资格）',duration_ms=0,
-        steps=[],log=[value['error']] if value.get('error') else [],extra={TARGET:copy.deepcopy(value)}).model_dump(mode='json')
+    envelope=SequenceEvidence(summary='逐通路批采集（不签发校准资格）',duration_ms=0,
+        steps=[],log=[value['error']] if value.get('error') else []).model_dump(mode='json')
+    # 已冻结的计划与请求是纯 JSON，执行期间不修改；只分离每次变化的进度和开关回执。
+    envelope['extra'][TARGET]={k:v if k in ('plan','request') else copy.deepcopy(v) for k,v in value.items()}
+    row.sequence_evidence=envelope
     row.success=value['status']=='completed'
     row.error_message=value.get('error')
 
@@ -80,13 +86,14 @@ def job_activity(job_id):
 def record(db,row, *, activity=None):
     active, cancel_requested = job_activity(row.id) if activity is None else activity
     try:
-        value=_payload(row)
+        value=dict(_payload(row,readonly=True))
     except (ValueError,TypeError,ValidationError):
         return dict(job_id=str(row.id),lab_id=str(row.lab_profile_id),status='incomplete',
             finalization_committed=False,f64_control_released=None,items=[],error='批审计记录缺损，需现场核验')
     if active and value['status'] in ACTIVE:
         value['cancel_requested']=cancel_requested
     if value['status'] in ACTIVE and not active:
+        value['items']=copy.deepcopy(value['items'])
         value.update(status='interrupted',f64_control_released=None,finalization_committed=False,
             error='服务已中断；未自动续跑，历史中断不等于已停发，请现场核验')
         for item in value['items']:
@@ -102,7 +109,7 @@ def read_record(db,row):
     if activity[0] or value['status'] != 'interrupted':
         return value
     # 仅重核由活动态派生的中断；已保存的历史中断不重新解释。
-    if _payload(row)['status'] not in ACTIVE:
+    if _payload(row,readonly=True)['status'] not in ACTIVE:
         return value
     with SessionLocal() as fresh_db:
         fresh = fresh_db.query(DiagnosticRun).filter_by(id=row.id, lab_profile_id=row.lab_profile_id,
@@ -119,17 +126,18 @@ def validated_batch_item(db,lab_id,request,context):
     row=db.get(DiagnosticRun,context.job_id)
     if row is None or row.target_name!=TARGET or row.lab_profile_id!=lab_id:
         raise ValueError('批项不属于当前实验室')
-    value=_payload(row)
+    value=_payload(row,readonly=True)
     if value['status'] not in ACTIVE or value.get('finalization_committed'):
         raise ValueError('批已结束，不能重新开始采集')
-    plan=BatchPlan.model_validate(value['plan'])
-    items=[i for i in plan.items if i.item_id==context.item_id]
-    if len(items)!=1 or items[0].request.model_dump(mode='json')!=request.model_dump(mode='json'):
+    plan=value['plan']
+    items=[i for i in plan.get('items',[]) if isinstance(i,dict) and i.get('item_id')==context.item_id]
+    if (plan.get('lab_profile_id')!=str(lab_id) or len(items)!=1 or
+            items[0].get('request')!=request.model_dump(mode='json')):
         raise ValueError('批项请求与服务器冻结项不一致')
-    return items[0]
+    return BatchPlanItem.model_validate(items[0])
 
 
-def batch_child_context(db,row, *, active: bool | None = None):
+def batch_child_context(db,row, *, active: bool | None = None, parents=None):
     """数据库父子归属/lease/finalization是权威；运行表只提供当前活动事实。"""
     denied=dict(active=False,finalized=False)
     try:
@@ -137,25 +145,55 @@ def batch_child_context(db,row, *, active: bool | None = None):
         states=child.states
         if not states.get('batch_job_id'):
             return None
-        parent=db.get(DiagnosticRun,UUID(states['batch_job_id']))
-        if parent is None or parent.target_name!=TARGET or parent.lab_profile_id!=row.lab_profile_id:
-            return denied
-        value=_payload(parent)
+        parent_id=UUID(states['batch_job_id'])
+        key=(row.lab_profile_id,parent_id)
+        value=parents.get(key) if parents is not None else None
+        if value is None:
+            parent=db.get(DiagnosticRun,parent_id)
+            if (parent is None or parent.target_name!=TARGET or parent.kind!='scpi_sequence'
+                    or parent.lab_profile_id!=row.lab_profile_id):
+                return denied
+            value=_payload(parent,readonly=True)
+            if parents is not None:
+                parents[key]=value
         matches=[i for i in value['items'] if i.get('item_id')==states.get('batch_item_id') and i.get('run_id')==str(row.id)]
         if len(matches)!=1 or not states.get('lease_id') or states['lease_id']!=value.get('lease_id'):
             return denied
         if active is None:
-            active=job_activity(parent.id)[0]
+            active=job_activity(parent_id)[0]
         finalized=(not active and value['status'] in TERMINAL-{'cleanup_unconfirmed','interrupted','incomplete'}
             and value.get('persistence_failed') is False
             and value.get('finalization_committed') is True and value.get('f64_control_released') is True
             and value.get('all_started_cleanup_confirmed') is True
             and bool(value.get('finalization_id')) and states.get('batch_finalization_id')==value['finalization_id']
             and states.get('f64_control_released') is True)
-        return dict(active=active,finalized=finalized,job_id=str(parent.id),lease_id=value.get('lease_id'),
+        return dict(active=active,finalized=finalized,job_id=str(parent_id),lease_id=value.get('lease_id'),
             finalization_id=value.get('finalization_id'))
     except (ValueError,TypeError,KeyError,ValidationError):
         return denied
+
+
+def receipt(db,lab_id,request,idempotency_key):
+    """只核对原请求，不创建、不启动；未知绝不表示没有受理。"""
+    pending=_checking.get((lab_id,idempotency_key))
+    if pending is not None:
+        if pending != request:
+            raise single.AcquisitionBusy('正在核验的请求与原请求不一致')
+        return 'checking',None
+    # 由数据库查键，不把其它批次的完整冻结清单加载到进程。
+    rows=db.query(DiagnosticRun).filter_by(lab_profile_id=lab_id,target_name=TARGET,kind='scpi_sequence').filter(
+        DiagnosticRun.sequence_evidence['extra'][TARGET]['idempotency_key'].as_string()==str(idempotency_key)
+    ).limit(2).all()
+    if len(rows)>1:
+        raise single.AcquisitionBusy('同一请求对应多条批次记录，无法确认受理状态')
+    if not rows:
+        return 'unknown',None
+    row=rows[0]
+    value=_payload(row,readonly=True)
+    original=value.get('request')
+    if (not isinstance(original,dict) or {'auto_virtual_steps':False,**original}!=request.model_dump(mode='json')):
+        raise single.AcquisitionBusy('幂等键已用于不同批请求')
+    return 'committed',row
 
 
 async def start(db,lab_id,request,*,idempotency_key):
@@ -164,15 +202,10 @@ async def start(db,lab_id,request,*,idempotency_key):
     if not isinstance(idempotency_key,UUID):
         raise ValueError('批启动需要幂等UUID')
     # 先重读保存计划，幂等重放不派第二个task。
-    for row in db.query(DiagnosticRun).filter_by(lab_profile_id=lab_id,target_name=TARGET).all():
-        evidence=row.sequence_evidence
-        extra=evidence.get('extra') if isinstance(evidence,dict) else None
-        candidate=extra.get(TARGET) if isinstance(extra,dict) else None
-        if not isinstance(candidate,dict) or candidate.get('idempotency_key')!=str(idempotency_key):
-            continue  # 无关历史缺损只影响其读取，不作为新批启动前置。
-        value=_payload(row)
-        if value.get('request')!=request.model_dump(mode='json'):
-            raise single.AcquisitionBusy('幂等键已用于不同批请求')
+    state,row=receipt(db,lab_id,request,idempotency_key)
+    if state=='checking':
+        raise single.AcquisitionBusy('正在核验原请求，请查询受理状态')
+    if row is not None:
         return record(db,row)
     if has_active_case_run() or has_running_case_run_row(db):
         raise single.AcquisitionBusy('已有测试执行在运行，不能开始批采集')
@@ -181,7 +214,10 @@ async def start(db,lab_id,request,*,idempotency_key):
         raise single.AcquisitionBusy('已有测试或诊断占用仪器')
     active = None
     ident = None
+    key=(lab_id,idempotency_key)
+    _checking[key]=request
     try:
+        await asyncio.sleep(0)
         plan=build_batch_plan(db,lab_id,request,get_hal_service())
         ident=uuid4()
         value=dict(version=1,job_id=str(ident),lab_id=str(lab_id),idempotency_key=str(idempotency_key),
@@ -196,9 +232,10 @@ async def start(db,lab_id,request,*,idempotency_key):
         _save_parent(row,value);db.add(row);db.flush()
         # 启动核验消费同事务服务器上下文；通过前不留下无task的running记录。
         for item in plan.items:
+            await asyncio.sleep(0)  # 核验期间允许只读查询原键；互斥占位不释放。
             single.resolve_configuration(db,lab_id,item.request,get_hal_service(),
                 batch_item_context=BatchItemContext(ident,item.item_id))
-        active=RunningBatch()
+        active=RunningBatch(auto_virtual_steps=request.auto_virtual_steps)
         # 验证/flush已完成；注册至commit无await，任务不会在提交前开始运行。
         active.task=asyncio.create_task(_execute(ident,token,active))
         _running[ident]=active
@@ -213,6 +250,8 @@ async def start(db,lab_id,request,*,idempotency_key):
         finally:
             release_unsafe_diagnostic(token)
         raise
+    finally:
+        _checking.pop(key,None)
     # 提交后由后台任务负责最终持久化与释放；序列化失败不释放占位。
     return record(db,row)
 
@@ -220,7 +259,7 @@ async def start(db,lab_id,request,*,idempotency_key):
 def _commit_progress(ident,value,result=None):
     try:
         with SessionLocal() as db:
-            parent=db.get(DiagnosticRun,ident)
+            parent=db.query(DiagnosticRun).options(defer(DiagnosticRun.sequence_evidence)).filter_by(id=ident).one_or_none()
             if parent is None: raise RuntimeError('批审计记录丢失')
             if result is not None:
                 row=db.get(DiagnosticRun,result.run_id)
@@ -253,13 +292,18 @@ async def _prepare_item(ident,value,item,active):
             not (previous.switch_steps and item.switch_steps)))
     value['manual_notice']=('模拟人工步骤；未确认任何实物停发或接线安全' if simulated
         else '请核对本项参考天线位置及接线；之前已启动tone均已确认清理')
-    if manual:
+    auto=active.auto_virtual_steps
+    if auto and (not simulated or item.switch_steps or item.transition_kind!='fixed'
+                 or not (item.request.mock_input or item.request.mock_model)
+                 or previous and previous.request.reference_antenna!=item.request.reference_antenna):
+        raise ValueError('当前项不再满足固定直连、同一参考位置的纯模拟要求，未自动继续')
+    if manual and not auto:
         await _wait_manual(ident,value,item,active)
     if active.cancel.is_set():
         return
     # 人工等待期间保存图/绑定仍可能变化：必须在首个开关I/O之前重读冻结scope。
     with SessionLocal() as db:
-        single.resolve_configuration(db,UUID(value['lab_id']),item.request,active.hal,
+        resolved=single.resolve_configuration(db,UUID(value['lab_id']),item.request,active.hal,
             batch_item_context=BatchItemContext(ident,item.item_id))
         for step in item.switch_steps:
             connection=db.get(InstrumentConnection,step.connection_id)
@@ -298,11 +342,17 @@ async def _prepare_item(ident,value,item,active):
         if outcome.value is not True:
             raise ValueError('开关资格或本次严格写读失败，未开始测量；请查看逐项receipt')
     active.last_prepared=item
+    if auto:
+        value['manual_notice']='自动继续虚拟步骤，没有确认现场接线或停发。'
+        value['items'][value['current_index']]['virtual_step']=True
+    # 直连没有切换也没有等待，刚核对过的配置直接用于本项。开关操作后仍需重新核对。
+    return None if item.switch_steps else resolved
 
 
 async def _pause_failure(ident,value,item,active,error):
     """保留失败项；继续只跳过，绝不自动重试。"""
     active.last_prepared=None  # 人工可能已移位但准备未成功；下项必须重新确认，不能沿用旧摆位。
+    active.auto_virtual_steps=False
     progress=value['items'][value['current_index']]
     progress.update(status='failed',error=str(error))
     value.update(status='paused_failure',error=str(error),transition_id=uuid4().hex)
@@ -333,6 +383,9 @@ async def _execute(ident,token,active):
                 with SessionLocal() as db:
                     if has_active_case_run() or has_running_case_run_row(db):
                         return '测试已开始，拒绝进入控制'
+                    parent=db.get(DiagnosticRun,ident)  # 同一事务持有强引用，避免逐项加载整个父批。
+                    if parent is None:
+                        return '批次记录已丢失'
                     for item in plan.items:
                         single.resolve_configuration(db,lab_id,item.request,hal,
                             batch_item_context=BatchItemContext(ident,item.item_id))
@@ -353,16 +406,18 @@ async def _execute(ident,token,active):
                     value['current_index']=index
                     if active.cancel.is_set(): break
                     try:
-                        await _prepare_item(ident,value,item,active)
+                        resolved=await _prepare_item(ident,value,item,active)
                     except BatchPersistenceError:
                         raise
                     except Exception as exc:
                         await _pause_failure(ident,value,item,active,exc)
                         continue
                     if active.cancel.is_set(): break
-                    with SessionLocal() as db:
-                        config,output,ce,sa=single.resolve_configuration(db,lab_id,item.request,selected_hal,
-                            batch_item_context=BatchItemContext(ident,item.item_id))
+                    if resolved is None:
+                        with SessionLocal() as db:
+                            resolved=single.resolve_configuration(db,lab_id,item.request,selected_hal,
+                                batch_item_context=BatchItemContext(ident,item.item_id))
+                    config,output,ce,sa=resolved
                     result=FixedRouteResult(version=2,run_id=uuid4(),lab_profile_id=lab_id,request=item.request,
                         configuration=config,states=dict(batch_job_id=str(ident),batch_item_id=item.item_id,
                             lease_id=lease.lease_id,f64_control_released=None))
@@ -380,6 +435,10 @@ async def _execute(ident,token,active):
                     if result.status=='cancelled': active.cancel.set()
                     progress.update(status=result.status,error=result.error)
                     _commit_progress(ident,value,result)
+                    if active.auto_virtual_steps and (not _simulation_cleanup_confirmed(result)
+                            or result.simulation_input_source!=('model_synthetic' if item.request.mock_model else 'operator_supplied_synthetic')):
+                        value.update(status='cleanup_unconfirmed',error='模拟来源或清理状态未确认，已停止自动继续')
+                        break
                     if result.status=='cleanup_unconfirmed' or (not _simulation_cleanup_confirmed(result) and result.cleanup_confirmed is not True):
                         value.update(status='cleanup_unconfirmed',error=result.error or '可能仍在发射；本项tone停止未确认，禁止换线或继续')
                         break

@@ -1575,6 +1575,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lab-profiles/{lab_profile_id}/route-calibration-batches/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receipt
+         * @description 只读核对原请求；使用请求体，避免将整份样本放进网址。
+         */
+        post: operations["receipt_api_v1_lab_profiles__lab_profile_id__route_calibration_batches_receipt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_profile_id}/route-calibration-batches/{job_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lightweight Progress */
+        get: operations["lightweight_progress_api_v1_lab_profiles__lab_profile_id__route_calibration_batches__job_id__progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab-profiles/{lab_profile_id}/route-calibration-batches/{job_id}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Children
+         * @description 同次读取只解析一次所属父批；不合并其它批次，不从旧缓存推断最终身份。
+         */
+        get: operations["children_api_v1_lab_profiles__lab_profile_id__route_calibration_batches__job_id__children_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lab-profiles/{lab_profile_id}/route-calibration-batches": {
         parameters: {
             query?: never;
@@ -9043,6 +9100,11 @@ export interface components {
             mock_model?: "full_route_v1" | null;
             /** Mock Inputs */
             mock_inputs?: components["schemas"]["BatchMockInput"][] | null;
+            /**
+             * Auto Virtual Steps
+             * @default false
+             */
+            auto_virtual_steps: boolean;
         };
         /** BatchPlan */
         BatchPlan: {
@@ -9202,7 +9264,6 @@ export interface components {
         BatchJobItem: {
             /** Item Id */
             item_id: string;
-            request: components["schemas"]["FixedRouteRequest"];
             /**
              * Status
              * @enum {string}
@@ -9212,6 +9273,12 @@ export interface components {
             run_id?: string | null;
             /** Error */
             error?: string | null;
+            /**
+             * Virtual Step
+             * @default false
+             */
+            virtual_step: boolean;
+            request: components["schemas"]["FixedRouteRequest"];
             /** Switch Receipts */
             switch_receipts?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -9232,12 +9299,8 @@ export interface components {
              * Format: uuid
              */
             lab_id: string;
-            /** Version */
-            version?: 1 | null;
             /** Idempotency Key */
             idempotency_key?: string | null;
-            request?: components["schemas"]["BatchPlanRequest"] | null;
-            plan?: components["schemas"]["BatchPlan"] | null;
             /** Preview Digest */
             preview_digest?: string | null;
             /**
@@ -9272,6 +9335,98 @@ export interface components {
             all_started_cleanup_confirmed?: boolean | null;
             /** Items */
             items: components["schemas"]["BatchJobItem"][];
+            /** Version */
+            version?: 1 | null;
+            request?: components["schemas"]["BatchPlanRequest"] | null;
+            plan?: components["schemas"]["BatchPlan"] | null;
+        };
+        /** BatchProgress */
+        BatchProgress: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** Preview Digest */
+            preview_digest?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting_manual" | "paused_failure" | "completed" | "cancelled" | "failed" | "cleanup_unconfirmed" | "interrupted" | "incomplete";
+            /** Current Index */
+            current_index?: number | null;
+            /** Transition Id */
+            transition_id?: string | null;
+            /**
+             * Cancel Requested
+             * @default false
+             */
+            cancel_requested: boolean;
+            /** Error */
+            error?: string | null;
+            /** Manual Notice */
+            manual_notice?: string | null;
+            /** Lease Id */
+            lease_id?: string | null;
+            /** F64 Control Released */
+            f64_control_released?: boolean | null;
+            /** Finalization Id */
+            finalization_id?: string | null;
+            /** Finalization Committed */
+            finalization_committed: boolean;
+            /** Persistence Failed */
+            persistence_failed?: boolean | null;
+            /** All Started Cleanup Confirmed */
+            all_started_cleanup_confirmed?: boolean | null;
+            /** Items */
+            items: components["schemas"]["BatchProgressItem"][];
+        };
+        /** BatchProgressItem */
+        BatchProgressItem: {
+            /** Item Id */
+            item_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "waiting_manual" | "measuring" | "running" | "completed" | "simulated" | "failed" | "cancelled" | "cleanup_unconfirmed" | "interrupted" | "incomplete";
+            /** Run Id */
+            run_id?: string | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Virtual Step
+             * @default false
+             */
+            virtual_step: boolean;
+        };
+        /** BatchReceipt */
+        BatchReceipt: {
+            /**
+             * Lab Id
+             * Format: uuid
+             */
+            lab_id: string;
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "checking" | "committed" | "unknown";
+            /** Job Id */
+            job_id?: string | null;
         };
         /** FixedRouteBatchContext */
         FixedRouteBatchContext: {
@@ -16515,10 +16670,114 @@ export interface operations {
             };
         };
     };
+    receipt_api_v1_lab_profiles__lab_profile_id__route_calibration_batches_receipt_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                lab_profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lightweight_progress_api_v1_lab_profiles__lab_profile_id__route_calibration_batches__job_id__progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_profile_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchProgress"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    children_api_v1_lab_profiles__lab_profile_id__route_calibration_batches__job_id__children_get: {
+        parameters: {
+            query: {
+                run_ids: string[];
+            };
+            header?: never;
+            path: {
+                lab_profile_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedRouteRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     history_api_v1_lab_profiles__lab_profile_id__route_calibration_batches_get: {
         parameters: {
             query?: {
                 limit?: number;
+                compact?: boolean;
             };
             header?: never;
             path: {

@@ -38,7 +38,7 @@ class AcquisitionBusy(ValueError):
     pass
 
 
-def require_route_acquisition_context(db: Session, lab_id: UUID, hal, *, switch_steps=()) -> None:
+def require_route_acquisition_context(db: Session, lab_id: UUID, hal, *, switch_steps=(), explicit_batch=False) -> None:
     """现场方法和模拟演练先分流；只读配置和已加载驱动，不连接仪器。"""
     participants = {'channelEmulator', 'signalAnalyzer'} | ({'rfSwitch'} if switch_steps else set())
     categories = db.query(InstrumentCategory).filter(InstrumentCategory.category_key.in_(participants))
@@ -50,15 +50,16 @@ def require_route_acquisition_context(db: Session, lab_id: UUID, hal, *, switch_
             real_class = get_real_driver_class(category.category_key, model.model) if model else None
             if real_class and isinstance(hal.drivers.get(category.category_key), real_class):
                 raise ValueError(FIELD_METHOD_UNAVAILABLE)
-    require_explicit_mock_context(db, lab_id, hal, switch_steps=switch_steps)
+    require_explicit_mock_context(db, lab_id, hal, switch_steps=switch_steps, explicit_batch=explicit_batch)
 
 
-def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_steps=()) -> None:
+def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_steps=(), explicit_batch=False) -> None:
     """保存 mock/auto 策略须一致，参与驱动须实际为 Mock；零 I/O、不修补绑定。"""
     lab = db.get(LabProfile, lab_id)
     if lab is None or not lab.is_active or not lab.instrument_bindings:
         raise ValueError('显式模拟需要当前实验室的完整Mock绑定')
     seen = set()
+    required = {'channelEmulator', 'signalAnalyzer'} | ({'rfSwitch'} if switch_steps else set())
     try:
         for binding in lab.instrument_bindings:
             if not isinstance(binding, dict):
@@ -71,6 +72,8 @@ def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_step
                 raise ValueError('实验室绑定重复')
             seen.add(category_id)
             category = db.get(InstrumentCategory, category_id)
+            if explicit_batch and category and category.is_active is False and category.category_key not in required:
+                continue
             connection = db.query(InstrumentConnection).filter_by(category_id=category_id).one_or_none()
             model = db.get(InstrumentModel, category.selected_model_id) if category and category.selected_model_id else None
             if (category is None or connection is None or model is None or model.category_id != category_id or
@@ -79,7 +82,6 @@ def require_explicit_mock_context(db: Session, lab_id: UUID, hal, *, switch_step
                 str(category.selected_model_id) != binding.get('instrument_model_id') or
                 connection.endpoint != binding.get('connection_endpoint')):
                 raise ValueError('显式模拟需要一致的实验室绑定，配置策略仅允许 mock/auto')
-        required = {'channelEmulator', 'signalAnalyzer'} | ({'rfSwitch'} if switch_steps else set())
         for key in required:
             category = db.query(InstrumentCategory).filter_by(category_key=key).one_or_none()
             driver = hal.drivers.get(key) if hal is not None else None
@@ -103,9 +105,10 @@ def resolve_configuration(db: Session, lab_id: UUID, request: FixedRouteRequest,
         if batch_item_context is not None:
             from app.services.calibration.route_batch_jobs import validated_batch_item
             item = validated_batch_item(db, lab_id, request, batch_item_context)
-            require_route_acquisition_context(db, lab_id, hal, switch_steps=item.switch_steps)
+            simulated = bool(request.mock_input or request.mock_model)
+            require_route_acquisition_context(db, lab_id, hal, switch_steps=item.switch_steps, explicit_batch=simulated)
             snapshot = build_selected_route_calibration_scope(db, lab_id, request.operating_mode,
-                topology_id=item.route_selection.topology_id, chain_id=item.request.chain_id)
+                topology_id=item.route_selection.topology_id, chain_id=item.request.chain_id, explicit_simulation=simulated)
         else:
             snapshot = build_calibration_scope(db, lab_id, request.operating_mode, topology_id=request.topology_id)
     except LookupError as exc:
@@ -249,7 +252,7 @@ def record(row: DiagnosticRun, *, batch_context=None, active: bool | None = None
         result=value,batch_context=batch_context if batch_id else None)
 
 
-def read_record(db: Session, row: DiagnosticRun) -> FixedRouteRecord:
+def read_record(db: Session, row: DiagnosticRun, *, parents=None, finished=None) -> FixedRouteRecord:
     """仅状态API使用：观察退出后至多重读一次，不改变调用者事务。
 
     启动先注册再commit，结束先commit再pop；同一run_id不会重新注册。
@@ -257,7 +260,7 @@ def read_record(db: Session, row: DiagnosticRun) -> FixedRouteRecord:
     正式采用继续直接调用record，不在锁内隐式另开Session。
     """
     from app.services.calibration.route_batch_jobs import batch_child_context
-    context = batch_child_context(db, row)
+    context = batch_child_context(db, row, parents=parents) if parents is not None else batch_child_context(db, row)
     value = record(row, batch_context=context, active=True)
     active = context.get('active') is True if context is not None else row.id in _running
     if active or (context is None and value.status != 'running'):
@@ -270,8 +273,11 @@ def read_record(db: Session, row: DiagnosticRun) -> FixedRouteRecord:
             raise LookupError('本实验室中没有这条采集记录')
         # denied只说明关联未核验，不等于实际观察到父任务退出。
         parent_inactive = bool(context and context.get('job_id') and context.get('active') is False)
-        return record(fresh, active=False if context is None else None,
-            batch_context=batch_child_context(fresh_db, fresh, active=False if parent_inactive else None))
+        # 不缓存关联未核实的读数，更不能把它当作父任务已经退出。
+        refreshed = (batch_child_context(fresh_db, fresh, active=False, parents=finished)
+                     if parent_inactive and finished is not None else
+                     batch_child_context(fresh_db, fresh, active=False if parent_inactive else None))
+        return record(fresh, active=False if context is None else None,batch_context=refreshed)
 
 
 async def start(db: Session, lab_id: UUID, request: FixedRouteRequest):

@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.models.diagnostic_run import DiagnosticRun
 from app.models.lab_profile import LabProfile
-from app.schemas.route_batch import BatchPlanRequest, BatchPlan, BatchContinueRequest, BatchJobRecord
+from app.schemas.route_batch import (BatchPlanRequest, BatchPlan, BatchContinueRequest, BatchJobRecord,
+    BatchProgress, BatchReceipt)
+from app.schemas.fixed_route_acquisition import FixedRouteRecord
 from app.services.calibration import route_batch_jobs as jobs
 from app.services.calibration.fixed_route_jobs import AcquisitionBusy
 from app.services.calibration.route_batch_plan import build_batch_plan
@@ -32,10 +34,13 @@ def _row(db,lab_id,job_id):
     return row
 
 
-def _record(db,row):
+def _record(db,row, *, compact=False):
     """序列化缺损历史只显示unknown，不重建计划或释放证明。"""
     try:
-        return BatchJobRecord.model_validate(jobs.read_record(db,row))
+        value=jobs.read_record(db,row)
+        if compact and value.get('plan',{}).get('items'):
+            value={**value,'plan':None}
+        return BatchJobRecord.model_validate(value)
     except LookupError as exc:
         raise HTTPException(404,str(exc)) from exc
     except ValidationError:
@@ -71,11 +76,65 @@ async def start(lab_profile_id: UUID,request: BatchPlanRequest,
 
 
 @router.get(BASE,response_model=list[BatchJobRecord])
-def history(lab_profile_id: UUID,limit: int=Query(20,ge=1,le=100),db: Session=Depends(get_db)):
+def history(lab_profile_id: UUID,limit: int=Query(20,ge=1,le=100),db: Session=Depends(get_db),compact: bool=False):
     _lab(db,lab_profile_id)
     rows=db.query(DiagnosticRun).filter_by(lab_profile_id=lab_profile_id,target_name=jobs.TARGET,
         kind='scpi_sequence').order_by(DiagnosticRun.run_at.desc(),DiagnosticRun.id.desc()).limit(limit).all()
-    return [_record(db,row) for row in rows]
+    return [_record(db,row,compact=compact) for row in rows]
+
+
+@router.post(BASE+'/receipt',response_model=BatchReceipt)
+def receipt(lab_profile_id: UUID,request: BatchPlanRequest,
+        idempotency_key: UUID=Header(alias='Idempotency-Key'),db: Session=Depends(get_db)):
+    """只读核对原请求；使用请求体，避免将整份样本放进网址。"""
+    try:
+        state,row=jobs.receipt(db,lab_profile_id,request,idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(409,str(exc)) from exc
+    return BatchReceipt(lab_id=lab_profile_id,idempotency_key=idempotency_key,state=state,
+        job_id=row.id if row else None)
+
+
+@router.get(BASE+'/{job_id}/progress',response_model=BatchProgress)
+def lightweight_progress(lab_profile_id: UUID,job_id: UUID,db: Session=Depends(get_db)):
+    row=_row(db,lab_profile_id,job_id)
+    try:
+        return BatchProgress.model_validate(jobs.read_record(db,row))
+    except LookupError as exc:
+        raise HTTPException(404,str(exc)) from exc
+    except ValidationError as exc:
+        raise HTTPException(409,'批次进度缺损，请重新核对') from exc
+
+
+@router.get(BASE+'/{job_id}/children',response_model=list[FixedRouteRecord])
+def children(lab_profile_id: UUID,job_id: UUID,run_ids: list[UUID]=Query(min_length=1,max_length=100),
+             db: Session=Depends(get_db)):
+    """同次读取只解析一次所属父批；不合并其它批次，不从旧缓存推断最终身份。"""
+    parent=_row(db,lab_profile_id,job_id)
+    try:
+        value=jobs._payload(parent,readonly=True)
+    except ValueError as exc:
+        raise HTTPException(409,'批次记录损坏，无法核对子项') from exc
+    parents={(lab_profile_id,job_id):value}
+    ids={item.get('run_id') for item in value['items']}
+    if len(set(run_ids))!=len(run_ids) or any(str(ident) not in ids for ident in run_ids):
+        raise HTTPException(404,'本批次中没有对应的唯一采集记录')
+    rows=db.query(DiagnosticRun).filter_by(lab_profile_id=lab_profile_id,target_name=jobs.single.TARGET,
+        kind='scpi_sequence').filter(DiagnosticRun.id.in_(run_ids)).all()
+    if len(rows)!=len(run_ids):
+        raise HTTPException(404,'本批次采集记录不完整')
+    records=[]
+    for row in rows:
+        context=jobs.batch_child_context(db,row,parents=parents)
+        if not context or context.get('job_id')!=str(job_id):
+            raise HTTPException(409,'采集记录与本批次不一致')
+        record=jobs.single.record(row,batch_context=context)
+        if not record.result or (value.get('finalization_committed') and (
+                not value.get('finalization_id') or
+                value['finalization_id']!=record.result.states.get('batch_finalization_id'))):
+            raise HTTPException(409,'采集记录与最终提交编号不一致')
+        records.append(record)
+    return records
 
 
 @router.get(BASE+'/{job_id}',response_model=BatchJobRecord)

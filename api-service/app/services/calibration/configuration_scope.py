@@ -70,7 +70,8 @@ def build_calibration_scope(db: Session, lab_id: UUID, mode: str = 'mimo_ota', *
     return _build_scope_payload(db,lab_id,mode,resolution)
 
 
-def build_selected_route_calibration_scope(db: Session,lab_id: UUID,mode: str,*,topology_id: UUID,chain_id: str) -> CalibrationScopeSnapshot:
+def build_selected_route_calibration_scope(db: Session,lab_id: UUID,mode: str,*,topology_id: UUID,chain_id: str,
+                                           explicit_simulation=False) -> CalibrationScopeSnapshot:
     """批服务器指定单项的真实scope；不先经过正式全局集合唯一门。"""
     from app.services.calibration.route_calibration import resolve_explicit_route_selection
     from app.services.calibration.rf_chain_resolver import RFChainResolution
@@ -86,15 +87,22 @@ def build_selected_route_calibration_scope(db: Session,lab_id: UUID,mode: str,*,
     resolution=RFChainResolution(lab_profile_id=lab_id,chamber_id=topology.chamber_id,
         topology_id=str(topology.id),topology_name=topology.name,operating_mode=mode,
         chains=[_scope_chain_for_route(topology,route)])
-    return _build_scope_payload(db,lab_id,mode,resolution,selected_route=route)
+    return _build_scope_payload(db,lab_id,mode,resolution,selected_route=route,explicit_simulation=explicit_simulation)
 
 
-def _build_scope_payload(db,lab_id,mode,resolution,*,selected_route=None):
+def _build_scope_payload(db,lab_id,mode,resolution,*,selected_route=None,explicit_simulation=False):
     lab = db.query(LabProfile).filter(LabProfile.id == lab_id).one()
     chamber = db.query(ChamberConfiguration).filter(ChamberConfiguration.id == resolution.chamber_id).one_or_none()
     if chamber is None:
         raise ValueError('LabProfile 绑定暗室不存在')
     warnings = list(resolution.warnings)
+    reminders = []
+    steps = []
+    if selected_route is not None:
+        from app.services.calibration.route_calibration import route_switch_steps
+        selected_topology=db.get(SwitchTopology,selected_route.topology_id)
+        steps=route_switch_steps(db,selected_topology,selected_route.nodes,selected_route.connections,lab)
+    participants = {'channelEmulator', 'signalAnalyzer'} | ({'rfSwitch'} if steps else set())
     if not lab.is_active:
         warnings.append('LabProfile 已停用')
     # 只取保存声明；不将 UUID/端点伪装成实物序列号，不暴露凭据/自由参数。
@@ -132,16 +140,16 @@ def _build_scope_payload(db,lab_id,mode,resolution,*,selected_route=None):
                 if connection and isinstance(connection.connection_params, dict) else {},
         }
         resources.append(row)
-        if selected_route is not None and connection is not None:
-            from app.services.calibration.route_calibration import route_switch_steps
-            selected_topology=db.get(SwitchTopology,selected_route.topology_id)
-            steps=route_switch_steps(db,selected_topology,selected_route.nodes,selected_route.connections,lab)
+        if steps and connection is not None:
             selected_maps={step['path_name']:step['mapping'] for step in steps
                 if step['category_id']==str(category_id)}
             if selected_maps:
                 row['saved']['selected_port_maps']=selected_maps
         if category is None:
             warnings.append(f'绑定仪器类别已不存在：{raw_id}')
+        elif (explicit_simulation and selected_route is not None and category.is_active is False
+              and category.category_key not in participants):
+            reminders.append(f'{category.category_name}已停用，不参与本项模拟演练。')
         elif not category.is_active:
             warnings.append(f'绑定仪器已停用：{category.category_name}（{category.category_key}，{raw_id}）')
         elif (not connection or str(category.selected_model_id) != str(binding.get('instrument_model_id'))
@@ -245,7 +253,7 @@ def _build_scope_payload(db,lab_id,mode,resolution,*,selected_route=None):
     )
     digest = scope_digest(payload)  # allow_nan=False，畸形数值不形成有效范围
     return CalibrationScopeSnapshot(payload=payload, digest=digest,
-                                    configuration_complete=bool(chains) and not warnings, warnings=warnings)
+                                    configuration_complete=bool(chains) and not warnings, warnings=warnings + reminders)
 
 
 def _topology_affected(before: dict, after: dict, chain_ids: set[str]) -> set[str]:

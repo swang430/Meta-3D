@@ -416,12 +416,12 @@ def test_batch_contract_models_live_and_handwritten_openapi_agree():
     candidate_path='/api/v1/lab-profiles/{lab_profile_id}/route-calibration-paths'
     assert written['paths'][candidate_path]==live['paths'][candidate_path]
     paths={path for path in live['paths'] if '/route-calibration-batches' in path}
-    assert len(paths)==5
+    assert len(paths)==8
     for path in paths:
         assert written['paths'].get(path)==live['paths'][path]
     names=['BatchPlanRequest','BatchPlan','BatchPlanItem','BatchReference','BatchSwitchStep',
         'BatchSwitchWiringConfirmation','BatchContinueRequest','BatchJobItem','BatchJobRecord',
-        'RouteSelection','FixedRouteRecord','FixedRouteBatchContext']
+        'BatchReceipt','BatchProgress','BatchProgressItem','RouteSelection','FixedRouteRecord','FixedRouteBatchContext']
     for name in names:
         assert written['components']['schemas'].get(name)==live['components']['schemas'][name],name
 
@@ -443,9 +443,10 @@ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleK
 (async()=>{
   next={lab_profile_id:'lab',topology_id:'topo',operating_mode:'mimo_ota'};
   await exports.previewRouteCalibrationBatch('lab',{topology_id:'topo'});
-  next={lab_id:'lab',job_id:'job'};
-  await exports.startRouteCalibrationBatch('lab',{preview_digest:'digest'},'stable-key');
-  await exports.startRouteCalibrationBatch('lab',{preview_digest:'digest'},'stable-key');
+  next={lab_id:'lab',job_id:'job',idempotency_key:'stable-key',preview_digest:'digest',request:{topology_id:'topo'}};
+  await exports.startRouteCalibrationBatch('lab',{topology_id:'topo',preview_digest:'digest'},'stable-key');
+  await exports.startRouteCalibrationBatch('lab',{topology_id:'topo',preview_digest:'digest'},'stable-key');
+  await assert.rejects(()=>exports.startRouteCalibrationBatch('lab',{topology_id:'topo',preview_digest:'digest'},'another-key'));
   assert.equal(calls[1][2].headers['Idempotency-Key'],'stable-key');
   assert.equal(calls[2][2].headers['Idempotency-Key'],'stable-key');
   await exports.fetchRouteCalibrationBatch('lab','job');

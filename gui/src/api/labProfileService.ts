@@ -19,7 +19,7 @@ import type {
   F64StateRecord,
   FixedRouteRequest,
   FixedRouteRecord,
-  BatchPlanRequest, BatchPlan, BatchContinueRequest, BatchJobRecord,
+  BatchPlanRequest, BatchPlan, BatchContinueRequest, BatchJobRecord, BatchProgress, BatchReceipt,
   RouteSelection, RouteSelectionScope, RouteApplicationPreview, ConfirmRouteApplication, RouteApplicationRecord,
   RouteCalibrationAvailability, RouteRevocationRecord, RevokeRouteCalibration,
 } from '../types/api'
@@ -60,12 +60,43 @@ export async function previewRouteCalibrationBatch(labId:string,request:BatchPla
 
 /** 网络响应丢失时须复用调用方保存的同一幂等键，不重新生成。 */
 export async function startRouteCalibrationBatch(labId:string,request:BatchPlanRequest,idempotencyKey:string):Promise<BatchJobRecord> {
-  return checkedBatch(labId,(await apiClient.post<BatchJobRecord>(`/lab-profiles/${labId}/route-calibration-batches`,request,
+  const value=checkedBatch(labId,(await apiClient.post<BatchJobRecord>(`/lab-profiles/${labId}/route-calibration-batches`,request,
     {headers:{'Idempotency-Key':idempotencyKey}})).data)
+  if(!value.job_id||value.idempotency_key!==idempotencyKey||value.preview_digest!==request.preview_digest||
+    value.request?.topology_id!==request.topology_id)throw new Error('启动回执与原批次请求不一致')
+  return value
+}
+
+export async function readBatchReceipt(labId:string,request:BatchPlanRequest,idempotencyKey:string) {
+  const value=(await apiClient.post<BatchReceipt>(`/lab-profiles/${labId}/route-calibration-batches/receipt`,request,
+    {headers:{'Idempotency-Key':idempotencyKey}})).data
+  if(value.lab_id!==labId||value.idempotency_key!==idempotencyKey)throw new Error('受理状态不属于本次请求')
+  return value
+}
+
+export async function readBatchProgress(row:BatchJobRecord):Promise<BatchJobRecord> {
+  const value=(await apiClient.get<BatchProgress>(`/lab-profiles/${row.lab_id}/route-calibration-batches/${row.job_id}/progress`)).data
+  if(value.lab_id!==row.lab_id||value.job_id!==row.job_id||value.idempotency_key!==row.idempotency_key||
+    value.preview_digest!==row.preview_digest||value.items.length!==row.items.length||
+    value.items.some((item,i)=>row.items[i].item_id!==item.item_id))throw new Error('批次进度与冻结清单不一致')
+  return {...row,...value,items:value.items.map((item,i)=>({...row.items[i],...item}))}
+}
+
+export async function readBatchChildren(row:BatchJobRecord,ids:string[]) {
+  const records:FixedRouteRecord[]=[]
+  for(let offset=0;offset<ids.length;offset+=100){
+    const group=ids.slice(offset,offset+100)
+    const params=new URLSearchParams(group.map(id=>['run_ids',id]))
+    const reply=(await apiClient.get<FixedRouteRecord[]>(`/lab-profiles/${row.lab_id}/route-calibration-batches/${row.job_id}/children`,{params})).data
+    if(reply.length!==group.length||!group.every(id=>reply.some(child=>child.run_id===id&&child.lab_profile_id===row.lab_id)))
+      throw new Error('批次子项缺失或归属不一致')
+    records.push(...reply)
+  }
+  return records
 }
 
 export async function fetchRouteCalibrationBatches(labId:string):Promise<BatchJobRecord[]> {
-  return (await apiClient.get<BatchJobRecord[]>(`/lab-profiles/${labId}/route-calibration-batches`)).data.map(row=>checkedBatch(labId,row))
+  return (await apiClient.get<BatchJobRecord[]>(`/lab-profiles/${labId}/route-calibration-batches`,{params:{compact:true}})).data.map(row=>checkedBatch(labId,row))
 }
 
 export async function fetchRouteCalibrationBatch(labId:string,jobId:string):Promise<BatchJobRecord> {
