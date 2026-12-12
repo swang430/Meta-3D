@@ -328,8 +328,9 @@ app.include_router(vna_capture.router, prefix=settings.api_v1_prefix)
 app.include_router(calibration_replacement.router, prefix=settings.api_v1_prefix)
 app.include_router(emquest_calibration.router, prefix=settings.api_v1_prefix)
 app.include_router(external_source_calibration.router, prefix=settings.api_v1_prefix)
-from app.api import route_batch
+from app.api import calibration_rehearsals, route_batch
 app.include_router(route_batch.router, prefix=settings.api_v1_prefix)
+app.include_router(calibration_rehearsals.router, prefix=settings.api_v1_prefix)
 
 # Path loss calibration
 app.include_router(path_loss_router, prefix=settings.api_v1_prefix)

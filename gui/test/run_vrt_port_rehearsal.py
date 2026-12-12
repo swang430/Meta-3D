@@ -150,6 +150,41 @@ def exercise(page, url):
     text = "".join("".join(p.extract_text().split()) for p in PdfReader(downloaded.value.path()).pages)
     for phrase in (record["id"], record["sha256"], "手填模拟值", "拓扑设定", "非实测", "未判定"):
         assert phrase in text, phrase
+    check_report(page, url, record)
+
+
+def check_report(page, url, record):
+    import csv
+    from playwright.sync_api import expect
+    from pypdf import PdfReader
+
+    # 两次重开，从两个入口读到同一原始编号；不依赖上一页的预览或执行缓存。
+    for entry, kind in (("校准记录", "CSV"), ("报告与证书", "PDF")):
+        page.goto(url)
+        page.get_by_role("tab", name="系统校准", exact=True).click()
+        page.get_by_role("tab", name=entry, exact=True).click()
+        area = page.get_by_test_id("rehearsal-reports")
+        area.get_by_role("button", name="查看演练 " + record["id"]).click()
+        detail = area.get_by_test_id("rehearsal-detail")
+        expect(detail).to_contain_text(record["scope"]["asset"]["name"])
+        expect(detail).to_contain_text("工程文件摘要（SHA-256）：" + record["scope"]["asset"]["sha256"])
+        expect(detail).to_contain_text("演练摘要：" + record["sha256"])
+        expect(detail).to_contain_text(record["sha256"])
+        expect(detail).to_contain_text("手填模拟值")
+        expect(detail).to_contain_text("拓扑设定")
+        with page.expect_download() as received:
+            detail.get_by_role("link", name="下载 " + kind).click()
+        path = received.value.path()
+        if kind == "CSV":
+            with path.open(encoding="utf-8-sig", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            assert len(rows) == 20 and all(row["record_id"] == record["id"]
+                                           and row["formal_eligible"] == "false" for row in rows)
+            assert [float(r["received_dbm"]) for r in rows[:5]] == [-3.1, -3.05, -3, -2.95, -2.9]
+        else:
+            pages = PdfReader(path).pages
+            assert pages and all("模拟演练，非实测，不是校准证书" in p.extract_text() for p in pages)
+    expect(page.get_by_test_id("legacy-system-certificates")).to_contain_text("暂无旧证书")
 
 
 def main():

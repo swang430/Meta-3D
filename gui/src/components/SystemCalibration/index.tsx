@@ -27,6 +27,7 @@ import { resolveCalibrationWorkspaceMode, type CalibrationEntry, type Calibratio
 import { CalibrationWizard } from './CalibrationWizard';
 import { CalibrationHistory } from './CalibrationHistory';
 import { CertificateViewer } from './CertificateViewer';
+import { RehearsalReports } from './RehearsalReports';
 import { CalibrationDashboard } from './CalibrationDashboard';
 import { PathLossCalibrationCard } from './PathLossCalibrationCard';
 import { useOperationalLab } from '../../features/OperationalLab';
@@ -59,6 +60,9 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
   }, [entry, lab.loading, lab.selectedLabProfileId, lab.chamberId, pathUnavailableReason, consume]);
 
   const effectiveMode = resolveCalibrationWorkspaceMode(lab.chamberId, workspaceMode);
+  const reports = !labUnavailableReason && lab.selectedLabProfileId
+    ? <RehearsalReports key={lab.selectedLabProfileId} labId={lab.selectedLabProfileId} />
+    : <Alert color="yellow">请选择当前实验室后查看模拟演练报告。</Alert>;
 
   const openPath = () => {
     if (pathUnavailableReason || workspaceBusy) return;
@@ -147,7 +151,7 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
               校准记录
             </Tabs.Tab>
             <Tabs.Tab value="certificates" leftSection={<IconCertificate size={16} />}>
-              证书管理
+              报告与证书
             </Tabs.Tab>
           </Tabs.List>
 
@@ -156,11 +160,18 @@ export function SystemCalibration({ onOpenPathCalibration,entry,consume }: Syste
           </Tabs.Panel>
 
           <Tabs.Panel value="history" pt="md">
-            <CalibrationHistory />
+            <Stack>
+              {reports}
+              <Title order={4}>旧系统校准记录（全局）</Title>
+              <CalibrationHistory />
+            </Stack>
           </Tabs.Panel>
 
           <Tabs.Panel value="certificates" pt="md">
-            <CertificateViewer />
+            <Stack>
+              {reports}
+              <CertificateViewer />
+            </Stack>
           </Tabs.Panel>
         </Tabs>
       </Stack>

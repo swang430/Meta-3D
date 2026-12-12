@@ -29,7 +29,7 @@ async page => {
   }
   await overview.getByText('基线状态不代表系统证书或 TRP/TIS 验证', { exact: true }).waitFor();
   // Tab 保留仅验证可达，不把这些遗留页面内容当作本片可信状态验收。
-  for (const name of ['校准记录', '证书管理', '概览']) {
+  for (const name of ['校准记录', '报告与证书', '概览']) {
     await page.getByRole('tab', { name, exact: true }).click();
   }
   await page.getByRole('button', { name: '方法与边界说明', exact: true }).click();

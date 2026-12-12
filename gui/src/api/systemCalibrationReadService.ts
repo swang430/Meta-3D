@@ -1,4 +1,36 @@
 import calibrationClient from './calibrationClient';
+import type { components } from '../types/api.generated';
+
+type Page = components['schemas']['RehearsalPage'];
+type Detail = components['schemas']['RehearsalDetail'];
+type Selection = Pick<Detail, 'kind' | 'id'>;
+
+function reportPath(lab: string, selected?: Selection) {
+  const root = '/lab-profiles/' + encodeURIComponent(lab) + '/calibration-rehearsals';
+  return selected ? root + '/' + selected.kind + '/' + encodeURIComponent(selected.id) : root;
+}
+
+export async function listRehearsals(lab: string, offset: number, limit: number) {
+  const { data } = await calibrationClient.get<Page>(reportPath(lab), { params: { offset, limit } });
+  if (!Array.isArray(data?.items) || data.items.some(row =>
+    row.lab_id !== lab || row.formal_eligible !== false || !['batch', 'conducted'].includes(row.kind))) {
+    throw new Error('演练列表的实验室或模拟来源不一致。');
+  }
+  return data;
+}
+
+export async function getRehearsal(lab: string, selection: Selection) {
+  const { data } = await calibrationClient.get<Detail>(reportPath(lab, selection));
+  if (data?.lab_id !== lab || data.kind !== selection.kind || data.id !== selection.id ||
+      data.formal_eligible !== false || !Array.isArray(data.rows)) {
+    throw new Error('演练详情与所选记录不一致。');
+  }
+  return data;
+}
+
+export function rehearsalDownload(lab: string, selection: Selection, format: 'csv' | 'pdf') {
+  return calibrationClient.getUri({ url: reportPath(lab, selection) + '/' + format });
+}
 
 export type LegacyKind = 'trp' | 'tis' | 'repeatability';
 export interface LegacyRow {
