@@ -241,8 +241,15 @@ def _preparation_matches(fresh, saved):
         saved = {**saved, "probe_mapping": actual}
     previous = saved.get("playback")
     current = fresh.get("playback")
-    if isinstance(previous, dict) and isinstance(current, dict) and "source_frames" not in previous:
-        fresh = {**fresh, "playback": {key: value for key, value in current.items() if key != "source_frames"}}
+    if isinstance(previous, dict) and isinstance(current, dict):
+        display_only = {"source_frames"}
+        # 旧模拟 OTA 只保存时间来源。resolve 已核实原包，下面仍严格比较摘要和播放窗口。
+        if ((fresh.get("asset") or {}).get("mock_only") is True
+                and current.get("package_sha256")
+                and current.get("time_source") == "operator_constant_speed"):
+            display_only.add("speed_m_s")
+        fresh = {**fresh, "playback": {key: value for key, value in current.items()
+                                      if key in previous or key not in display_only}}
     if "system_route_calibration" not in saved and "system_route_calibration" in fresh:
         fresh = {k: v for k, v in fresh.items() if k != "system_route_calibration"}
     if "operating_frequency_mhz" not in saved and fresh.get("operating_frequency_mhz") is not None:

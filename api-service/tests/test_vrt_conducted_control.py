@@ -279,6 +279,19 @@ def test_pdf_discloses_rejected_requested_working_point_and_frozen_project():
         assert term in text
 
 
+def test_older_mock_ota_preparation_can_lack_display_speed_only():
+    from app.services.road_test.conducted_runner import _preparation_matches
+    saved = {"asset": {"mock_only": True}, "playback": {
+        "time_source": "operator_constant_speed", "duration_s": 37, "package_sha256": "saved"}}
+    fresh = {**saved, "playback": {**saved["playback"], "speed_m_s": 5, "source_frames": 38}}
+    assert _preparation_matches(fresh, saved)
+    for field, value in (("package_sha256", "other"), ("duration_s", 38),
+                         ("time_source", "FRAME.TIME_S")):
+        assert not _preparation_matches({**fresh, "playback": {**fresh["playback"], field: value}}, saved)
+    assert not _preparation_matches({**fresh, "playback": {**fresh["playback"], "speed_m_s": 6}}, fresh)
+    assert not _preparation_matches({**fresh, "asset": {}}, {**saved, "asset": {}})
+
+
 def test_older_preparation_can_lack_display_frame_count_only():
     from app.services.road_test.conducted_runner import _preparation_matches
     saved = {"playback": {"duration_s": 37, "package_sha256": "saved"}}
