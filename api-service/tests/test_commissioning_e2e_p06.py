@@ -303,6 +303,39 @@ def _create_fast_session(lab: LabProfile, db, *, set_strict_false: bool = True) 
 # P0-6 strict acceptance
 # ---------------------------------------------------------------------------
 
+@pytest.mark.parametrize("fault", ["disconnected", "timeout"])
+def test_simulated_link_loss_stops_before_sampling(lab, hal_with_mocks, db, monkeypatch, fault):
+    from unittest.mock import AsyncMock
+    from app.hal.base_station import CellState
+
+    station = hal_with_mocks.drivers["baseStation"]
+    sample = AsyncMock(wraps=station.get_throughput_metrics)
+    stop = AsyncMock(wraps=station.stop_signaling)
+    monkeypatch.setattr(station, "get_throughput_metrics", sample)
+    monkeypatch.setattr(station, "stop_signaling", stop)
+    original = station.get_cell_state
+
+    async def after_attach():
+        state = await original()
+        if state == CellState.CONNECTED:
+            if fault == "timeout":
+                raise TimeoutError("simulation timeout")
+            return CellState.ON
+        return state
+
+    monkeypatch.setattr(station, "get_cell_state", after_attach)
+    session_id = _create_fast_session(lab, db)
+    response = client.post(f"/api/v1/commissioning/sessions/{session_id}/run-all")
+    assert response.status_code == 200, response.text
+    db.expire_all()
+    execution = db.get(TestExecution, uuid.UUID(session_id))
+    assert execution.status == "failed"
+    assert "模拟" in execution.error_message
+    sample.assert_not_awaited()
+    stop.assert_awaited()
+    assert not execution.measurements["phases"].get("report")
+
+
 class TestP06MockFirstCall:
     """Pins the four bullets of the P0-6 acceptance section in the
     roadmap — see docs/roadmap-first-call.md."""
@@ -400,6 +433,12 @@ class TestP06MockFirstCall:
         measure_payload = (
             (execution.measurements or {}).get("phases", {}).get("measure", {})
         )
+        link = measure_payload["attach_milestones"]["fading_attach"]
+        assert link["simulated"] is True and link["simulation_connected"] is True
+        assert link["attached"] is None
+        assert all(item["applied"] is None for item in link["stage_truth"])
+        assert measure_payload["controlled_dut_attach"]["rrc_connected"] is None
+        assert "verified_at" not in measure_payload["controlled_dut_attach"]
         assert measure_payload.get("engine_mode") == "keysight_gcm", (
             f"sanity: this test expects GCM mode (got "
             f"{measure_payload.get('engine_mode')!r}); ASC-specific "

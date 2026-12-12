@@ -3357,14 +3357,8 @@ class MeasureExecutor(IStepExecutor):
                 #   并一路写进 result_payload → 报告 —— 正是本 docstring 下面那句
                 #   「别让 mock 跑出绿色里程碑」要防的事，那句话此前是假的。
                 #   （memory: mock 回读侧必须标 simulated，且绝不进报告/KPI。）
-                if is_mock_driver(base_station):
-                    return _attach_milestone(
-                        stage,
-                        attached=None,
-                        simulated=True,
-                        reason="BS 是 mock 驱动 — 未测（mock 的小区状态是编的）",
-                    )
-                if not hasattr(base_station, "get_cell_state"):
+                simulated = is_mock_driver(base_station)
+                if not simulated and not hasattr(base_station, "get_cell_state"):
                     return _attach_milestone(
                         stage,
                         attached=None,
@@ -3374,11 +3368,27 @@ class MeasureExecutor(IStepExecutor):
                     with capture_scpi_exchanges() as attach_probe_exchanges:
                         state = await base_station.get_cell_state()
                 except Exception as e:  # noqa: BLE001
+                    if simulated:
+                        return _attach_milestone(
+                            stage, attached=None, simulated=True,
+                            reason=f"模拟基站连接状态读取失败：{type(e).__name__}，未继续采样。",
+                        )
                     return _attach_milestone(
                         stage,
                         attached=False,
                         reason=f"小区状态查询抛异常: {type(e).__name__}: {e}",
                     )
+                if simulated:
+                    # 这里只决定演练能否继续；不把模拟状态写成终端连接或指令证据。
+                    connected = state == CellState.CONNECTED
+                    return {
+                        **_attach_milestone(
+                            stage, attached=None, simulated=True,
+                            reason=("模拟基站已连接，未测量真实终端状态。" if connected
+                                    else "模拟基站未确认连接，未继续采样。"),
+                        ),
+                        "simulation_connected": connected,
+                    }
                 exchange_ids = tuple(
                     item.exchange_id
                     for item in attach_probe_exchanges
@@ -3413,9 +3423,21 @@ class MeasureExecutor(IStepExecutor):
                     cell_state=raw,
                 )
 
+            async def _check_link(stage: str) -> StepExecutionResult | None:
+                milestone = await _probe_ue_attached(stage)
+                milestones[f"{stage}_attach"] = milestone
+                if milestone["simulated"] and milestone.get("simulation_connected") is not True:
+                    return StepExecutionResult(
+                        status=StepExecutionStatus.FAILED,
+                        error_message=milestone["reason"],
+                        measurements={"attach_milestones": milestones},
+                    )
+                return None
+
             if config.f64_bypass_mode is not None and config.f64_fade_after_attach:
                 # ① 直通态确认 DUT 已挂上
-                milestones["bypass_attach"] = await _probe_ue_attached("bypass")
+                if (failure := await _check_link("bypass")) is not None:
+                    return failure
                 logger.info(
                     "[%s] 里程碑 bypass_attach = %s (%s)",
                     context.test_execution.id,
@@ -3486,7 +3508,8 @@ class MeasureExecutor(IStepExecutor):
                     ))
 
                 # ③ 衰落态再确认一次 —— 衰落一上就掉线是现场常见形态
-                milestones["fading_attach"] = await _probe_ue_attached("fading")
+                if (failure := await _check_link("fading")) is not None:
+                    return failure
                 logger.info(
                     "[%s] 里程碑 fading_attach = %s (%s)",
                     context.test_execution.id,
@@ -3521,9 +3544,11 @@ class MeasureExecutor(IStepExecutor):
                 else "fading_attach"
             )
             if milestones[final_attach_key] is None:
-                milestones[final_attach_key] = await _probe_ue_attached(
+                failure = await _check_link(
                     "bypass" if final_attach_key == "bypass_attach" else "fading"
                 )
+                if failure is not None:
+                    return failure
             final_attach = milestones[final_attach_key]
             logger.info(
                 "[%s] 标准受控 attach 最终门 %s = %s (%s)",
