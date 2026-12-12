@@ -240,7 +240,7 @@ function ReportContent({ content, outcome, title, revocationImpact }: ReportCont
       <Card withBorder p="md" data-testid="calibration-traceability">
         <Text fw={600}>原执行校准来源追溯</Text>
         {!content.calibration_traceability ? (
-          <Text c="dimmed">{content.conducted_setup?.calibration?.mock_only ? '本次逐端口模拟参考见传导接线明细。' : content.ota_setup?.calibration?.mock_only ? '本次模拟校准范围见暗室接线明细。' : '历史追溯未生成；不从当前配置补值。'}</Text>
+          <Text c="dimmed">{content.conducted_setup?.simulated_calibration || content.conducted_setup?.calibration?.mock_only ? '本次逐端口模拟参考见传导接线明细。' : content.ota_setup?.calibration?.mock_only ? '本次模拟校准范围见暗室接线明细。' : '历史追溯未生成；不从当前配置补值。'}</Text>
         ) : <Stack gap="xs" mt="xs">
           <Text size="sm">执行频率：{content.calibration_traceability.execution_frequency_mhz ?? '未知'} MHz；来源：{content.calibration_traceability.provenance}；总状态：{content.calibration_traceability.status}</Text>
           <Text size="sm" c="dimmed">采用不等于认证；执行频率与来源覆盖分开记录。原始读数未内嵌，采集与交换索引仅为追溯指针，不代表附件可下载。</Text>

@@ -1540,6 +1540,16 @@ class PDFGenerator:
                 details.append("本次绑定仅供模拟驱动使用。")
             if binding.get("execution_mode") == "simulated" and binding.get("simulated_device_project") is True:
                 details.append("本次引用原设备工程进行模拟；未在仪器播放，吞吐为模拟值，不计入正式指标。")
+                rehearsal = setup.get("simulated_calibration")
+                if not ota and rehearsal:
+                    details.append(f"模拟演练，非实测，不是校准证书。端口演练编号：{rehearsal['id']}")
+                    details.append(f"演练摘要（SHA-256）：{rehearsal['sha256']}")
+                    details.append("分段损耗仅作演练依据，不调整功率，不计入正式判定。")
+                    for row in rehearsal["rows"]:
+                        segment = "基站至仿真器输入" if row["segment"] == "tx" else "仿真器输出至终端"
+                        origin = {"topology": "拓扑设定", "manual": "手填模拟值"}.get(row["source"], "来源未知")
+                        details.append(f"{segment} {row['source_port']} → {row['target_port']}，"
+                                       f"{row['cable_id']}，{origin}，演练损耗 {row['loss_db']} dB。")
             calibration = (binding.get("real_preflight") or {}).get("calibration") or {}
             if calibration.get("id"):
                 details.append(f"本次执行的传导校准记录：{calibration['id']}")

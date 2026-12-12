@@ -6,7 +6,7 @@ import re
 from pathlib import Path as Directory
 from zipfile import BadZipFile
 from uuid import UUID
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -16,6 +16,10 @@ from app.api import vrt_port_calibration
 from app.services.road_test.diagnostic_topology import check_device
 from app.services.road_test.port_calibration import select_applicable
 from app.services.road_test.conducted_diagnostic import DiagnosticRequest
+from app.services.road_test.conducted_rehearsal import (
+    ConductedRehearsalPreview, ConductedRehearsalRecord, load_rehearsal,
+    preview_rehearsal, rehearsal_scope, save_rehearsal,
+)
 from app.services.road_test.cmw_network_source import (
     CmwNetworkSource,
     CmwTestCaseTemplate,
@@ -67,6 +71,7 @@ class Selection(BaseModel):
     topology_id: UUID | None = None
     asset_id: UUID | None = None
     calibration_id: UUID | None = None
+    simulated_calibration_id: UUID | None = None
     receiver_power: ReceiverPowerRequest | None = None
     test_settings: ConductedTestSettings | None = None
     channel_reference: TestChannelReference | None = None
@@ -686,8 +691,14 @@ def diagnostic_project_entries(db, selection, scenario_sha256, scenario_version)
                  scenario_version=scenario_version, road_project_version=ref.version if ref else None)]
 
 
-def resolve(db: Session, selection: Selection, *, playback_files=None, verify_saved: bool = False):
+def resolve(db: Session, selection: Selection, *, playback_files=None, verify_saved: bool = False,
+            rehearsal_losses: dict[str, float] | None = None):
     from app.services.road_test.prepared_device import device_for_test, select_registered_device
+    rehearsal = rehearsal_losses is not None or selection.simulated_calibration_id is not None
+    if rehearsal and (selection.calibration_id or (rehearsal_losses is not None and selection.simulated_calibration_id)
+                      or not selection.channel_reference or selection.channel_reference.kind != "smu"
+                      or not all(is_mock_driver(get_hal_service().drivers.get(k)) for k in ("baseStation", "channelEmulator"))):
+        raise HTTPException(409, "演练只支持模拟设备工程，不能与实测校准或其他演练混用。")
     lab = db.get(LabProfile, selection.lab_profile_id) if selection.lab_profile_id else None
     current = current_topology_id(lab)
     mismatch = bool(current and selection.topology_id and str(selection.topology_id) != current)
@@ -710,6 +721,10 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
             raise HTTPException(409, f"实验室的信道仿真器绑定未就绪：{exc}") from exc
         if selected_binding.execution_mode == "simulated":
             selection = selection.model_copy(update={"diagnostic": DiagnosticRequest()})
+    # 演练只走设备工程诊断；不支持的请求不能落入常规工程共享盘复核。
+    if rehearsal and (selection.diagnostic is None or requested_network.type != "LTE"
+                      or requested_network.band.upper() != "B41"):
+        raise HTTPException(409, "请先选择模拟仪器和 LTE B41 两发两收传导诊断。")
     reasons = ["所选接线与实验室当前采用的拓扑不同，请按现用拓扑重新准备。"] if mismatch else []
     if lab and not current and len(lab_wirings(lab)) > 1:
         reasons.append("实验室登记了多套传导拓扑，请在实验室的射频拓扑中选定当前接线。")
@@ -744,6 +759,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
         ids.pop("receiver_power")
     if selection.calibration_id is None:
         ids.pop("calibration_id")
+    if selection.simulated_calibration_id is None:
+        ids.pop("simulated_calibration_id")
     ids.pop("scene_edits", None)
     ids.update(edit_record)
     scenario_snapshot = scenario.model_dump(mode="json", exclude={"created_at", "updated_at"})
@@ -1098,6 +1115,8 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
                 if not settings or settings.lte_rs_epre_dbm is None or settings.lte_window_subframes is None:
                     reasons.append("请填写本次参考信号功率（RS-EPRE）和每个测量窗口的子帧数。")
             if bound.execution_mode == "real":
+                if rehearsal:
+                    raise HTTPException(409, "真机传导不能使用模拟端口校准。")
                 if not current:
                     reasons.append("尚无法确定本实验室当前的传导拓扑，请先在实验室的射频拓扑中保存现用接线。")
                 if selection.diagnostic is not None and topology:
@@ -1217,9 +1236,44 @@ def resolve(db: Session, selection: Selection, *, playback_files=None, verify_sa
     elif binding and binding.get("execution_mode") == "real" and network.type == "LTE":
         execution_blockers.append("真实 LTE 传导不支持正式业务执行；请选择 LTE B41 两发两收传导诊断，并选择 CMW500 仪表下行吞吐量。")
     reasons.extend(execution_blockers)
-    return {**ids, "scenario_version": scenario.version, "scenario_sha256": scenario_sha256,
+    snapshot = {**ids, "scenario_version": scenario.version, "scenario_sha256": scenario_sha256,
             "scenario_snapshot": scenario_snapshot, "lab_name": lab.name if lab else None,
             "asset": summary, "binding": binding, "port_mapping": mapping, "ready": not reasons and not pending, "reasons": reasons}
+    if rehearsal:
+        if (not snapshot["ready"] or not binding or binding.get("execution_mode") != "simulated"
+                or binding.get("simulated_device_project") is not True or frequency is None):
+            raise HTTPException(409, "；".join(reasons + pending) or "请先核对模拟两发两收传导设备工程。")
+        scope = rehearsal_scope(snapshot, network)
+        if rehearsal_losses is not None:
+            reference = simulated_port_reference(topology, mapping, frequency, network.bandwidth_mhz, lab.id)
+            return preview_rehearsal(scope, reference, rehearsal_losses)
+        saved = load_rehearsal(db, lab.id, selection.simulated_calibration_id)
+        if scenario_digest(saved["scope"]) != scenario_digest(scope):
+            raise HTTPException(409, "接线、设备、工程或测试条件已改变，请取消引用或重新演练。")
+        snapshot["simulated_calibration"] = saved
+    return snapshot
+
+
+class ConductedRehearsalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    selection: Selection
+    losses_db: dict[str, Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]] = Field(default_factory=dict)
+
+
+class ConductedRehearsalSave(ConductedRehearsalRequest):
+    preview_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    idempotency_key: UUID
+
+
+@router.post("/rehearsals/preview", response_model=ConductedRehearsalPreview)
+def preview_port_rehearsal(request: ConductedRehearsalRequest, db: Session = Depends(get_db)):
+    return resolve(db, request.selection, rehearsal_losses=request.losses_db)
+
+
+@router.post("/rehearsals", response_model=ConductedRehearsalRecord)
+def save_port_rehearsal(request: ConductedRehearsalSave, db: Session = Depends(get_db)):
+    preview = resolve(db, request.selection, rehearsal_losses=request.losses_db)
+    return save_rehearsal(db, preview, request.preview_sha256, request.idempotency_key)
 
 
 class CalibrationApplicability(BaseModel):
@@ -1248,6 +1302,7 @@ class ConductedBinding(BaseModel):
 
 class ConductedPreparation(Selection):
     calibration: dict | None = None
+    simulated_calibration: ConductedRehearsalRecord | None = None
     diagnostic_mac_profile: dict | None = None
     network_test_case: CmwTestCaseTemplate | None = None
     network_test_case_changes: dict | None = None

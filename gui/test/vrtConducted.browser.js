@@ -14,7 +14,7 @@
   if (fixture.missingCalibrationFile) {
     const submitted = page.waitForResponse(r => r.url().endsWith('/conducted/calibrations') && r.request().method() === 'POST')
     await page.getByLabel('实验室已审核目录中的报告文件名').fill(fixture.missingCalibrationFile)
-    await button('登记逐端口校准').click()
+    await button('登记已有实测校准报告').click()
     const response = await submitted
     const { detail } = await response.json()
     check(response.request().postDataJSON().report_file === fixture.missingCalibrationFile, '登记请求缺少报告文件名')
