@@ -453,7 +453,7 @@ def cancel_case_execution(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    """协作式取消用例执行 (ARCH-1 S1): 置 cancelled, runner 在相位间尊重。
+    """协作式取消用例执行：阶段间、开始新方位或测量窗口前检查；不代表设备已停。
 
     只对 case-runner 的执行行有意义; 404 = 行不存在, 409 = 行不在 running
     (已完成/已失败/已取消的执行没有可取消的东西)。挂在本前缀是因为它操作

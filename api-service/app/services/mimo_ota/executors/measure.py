@@ -34,7 +34,7 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -1252,6 +1252,7 @@ class MeasureExecutor(IStepExecutor):
         manifest: BaseStationAdapterManifest | None,
         simulated_diagnostic: bool,
         statistical_basis_subframes: int,
+        check_running: Callable[[], None] | None = None,
     ) -> List[_BaseStationSample]:
         """Collect only adapter-native structured windows through the common SPI."""
 
@@ -1265,6 +1266,8 @@ class MeasureExecutor(IStepExecutor):
 
         samples: List[_BaseStationSample] = []
         for request in requests:
+            if check_running is not None:
+                check_running()
             with capture_scpi_exchanges() as exchanges:
                 window = await base_station.measure_base_station_window(
                     window_s,
@@ -1294,6 +1297,9 @@ class MeasureExecutor(IStepExecutor):
     async def _diagnostic_cmw_windows(base_station, *, rows, check_running, azimuth,
                                       requested_sample_count, **kwargs):
         """Repeat whole closed single-shot transactions, never just FETCH."""
+        from app.services.instrument_hal_service import is_mock_driver
+
+        simulated = is_mock_driver(base_station)
         seen_ids, seen_exchanges = set(), set()
         for index in range(requested_sample_count):
             check_running()
@@ -1301,18 +1307,23 @@ class MeasureExecutor(IStepExecutor):
                 base_station, requested_sample_count=requested_sample_count, **kwargs)
             sample, = samples
             window = sample.window
-            if (not window.trust.formally_confirmed or not window.completed_at
+            if (window.trust.simulated is not simulated
+                    or (not simulated and not window.trust.formally_confirmed)
+                    or not window.completed_at
                     or not window.window_id):
                 raise _BaseStationWindowBlocked(window)
             proof = window.trust.exchange_ids
             if window.window_id in seen_ids or seen_exchanges.intersection(proof):
                 raise RuntimeError("诊断吞吐窗口回执重复，停止采集，不复用旧结果")
+            seen_ids.add(window.window_id)
+            seen_exchanges.update(proof)
+            if simulated:
+                # 每次都走完整窗口，但绝不创建可被实测历史复用的吞吐行。
+                continue
             value = MeasureExecutor._trusted_throughput_value(
                 sample.metrics, required_scope=kwargs["throughput_scope"])
             if value is None:
                 raise RuntimeError(f"诊断吞吐第 {index+1} 个窗口没有有效读数")
-            seen_ids.add(window.window_id)
-            seen_exchanges.update(proof)
             row = dict(window_number=index+1, window_id=window.window_id,
                        started_at=window.started_at.isoformat(),
                        completed_at=window.completed_at.isoformat(), throughput_mbps=value)
@@ -1909,7 +1920,6 @@ class MeasureExecutor(IStepExecutor):
         qualification = execution_config.get(EXECUTION_QUALIFICATION_KEY)
         measurement = getattr(getattr(base_station, "adapter_manifest", None), "measurement", None)
         repeated_cmw = (getattr(measurement, "cardinality", None) == "single"
-                        and not is_mock_driver(base_station)
                         and isinstance(qualification, dict)
                         and validate_frozen_execution_qualification(qualification) is None
                         and qualification.get("policy_mode") == qualification.get("classification") == "diagnostic")
@@ -3973,10 +3983,15 @@ class MeasureExecutor(IStepExecutor):
             dut_disconnect_warnings: List[str] = []
             targets = config.azimuths_deg
             origin = None
+            from app.services.test_case_runner import RUNNER_MARKER
+            case_run = context.test_execution.executed_by == RUNNER_MARKER
+
             def check_running():
                 context.db.refresh(context.test_execution, attribute_names=["status"])
                 if context.test_execution.status != "running":
                     raise RuntimeError("执行已停止，不继续诊断运动或吞吐测量")
+            if case_run:
+                check_running()
             if relative_diag:
                 origin, targets = await positioner.diagnostic_relative_plan(targets, **motion_stop_kwargs)
                 logger.info("诊断相对方位：编码器起点 %s°，目标 %s°；首点原位采样", origin, targets)
@@ -4025,6 +4040,8 @@ class MeasureExecutor(IStepExecutor):
                     num_windows,
                     frozen_stat_count,
                 )
+                if case_run:
+                    check_running()
                 with capture_scpi_exchanges() as position_exchanges:
                     if relative_diag and az_idx == 0:
                         actual = await positioner.diagnostic_stationary_angle(**motion_stop_kwargs)
@@ -4110,7 +4127,7 @@ class MeasureExecutor(IStepExecutor):
                     base_station_samples = await collect(
                         base_station,
                         **(dict(rows=diagnostic_rows, check_running=check_running, azimuth=azimuth)
-                           if repeated_cmw else {}),
+                           if repeated_cmw else dict(check_running=check_running if case_run else None)),
                         window_s=window_s,
                         throughput_scope=throughput_scope,
                         requested_sample_count=num_windows,
@@ -4258,7 +4275,7 @@ class MeasureExecutor(IStepExecutor):
                     az.update(angle_reference="diagnostic_relative", encoder_origin_deg=origin,
                               relative_azimuth_deg=azimuth, encoder_target_deg=targets[az_idx],
                               encoder_before_sampling_deg=encoder)
-                if repeated_cmw:
+                if repeated_cmw and diagnostic_rows:
                     az["diagnostic_throughput_windows"] = diagnostic_rows
                 azimuth_results.append(az)
 

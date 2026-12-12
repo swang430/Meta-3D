@@ -222,7 +222,8 @@ def hal_with_mocks(instrument_categories):
     hal.drivers.update(saved)
 
 
-def _create_fast_session(lab: LabProfile, db, *, set_strict_false: bool = True) -> str:
+def _build_fast_case(lab: LabProfile, db, *, set_strict_false: bool = True,
+                     lte: bool = False, windows: int = 1):
     """Build a TestCase + TestExecution with tight mock timings — same
     factory the looser smoke uses, lifted into this file so the strict
     test is self-contained.
@@ -243,8 +244,21 @@ def _create_fast_session(lab: LabProfile, db, *, set_strict_false: bool = True) 
         "engine_mode": "keysight_gcm",
         "stat_count": 50,
         "settling_time_s": 0.05,
-        "num_samples_per_azimuth": 1,
+        "num_samples_per_azimuth": windows,
     }
+    if lte:
+        overrides.update(
+            frequency_hz=2_565_000_000, bandwidth_mhz=20, stat_count=1000,
+            component_carriers=[{
+                "radio_technology": "lte", "frequency_hz": 2_565_000_000,
+                "bandwidth_mhz": 20, "subcarrier_spacing_khz": None,
+                "band": "B41", "duplex": "tdd", "lte_dl_earfcn": 40340,
+                "lte_transmission_mode": "TM3", "role": "pcell",
+            }],
+            lte_tdd_frame_structure={
+                "uldl_configuration": 2, "special_subframe": 4, "rmc_version": 1,
+            },
+        )
     if set_strict_false:
         # P1-8/P1-9 (2026-05-19): historic smoke path — pin gates off so the
         # 5-phase chain runs without a real cal/DUT. The gates themselves are
@@ -279,6 +293,11 @@ def _create_fast_session(lab: LabProfile, db, *, set_strict_false: bool = True) 
             else None
         ),
     )
+    return test_case, descriptors
+
+
+def _create_fast_session(lab: LabProfile, db, **options) -> str:
+    test_case, descriptors = _build_fast_case(lab, db, **options)
     execution = TestExecution(
         test_case_id=test_case.id,
         status="pending",
@@ -303,13 +322,60 @@ def _create_fast_session(lab: LabProfile, db, *, set_strict_false: bool = True) 
 # P0-6 strict acceptance
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("fault", ["disconnected", "timeout"])
-def test_simulated_link_loss_stops_before_sampling(lab, hal_with_mocks, db, monkeypatch, fault):
+def _bind_mock_cmw(lab, db, hal):
+    from app.models.instrument import InstrumentConnection, InstrumentModel
+
+    category = db.query(InstrumentCategory).filter_by(category_key="baseStation").one()
+    model = InstrumentModel(category_id=category.id, vendor="R&S", model="CMW500", capabilities={})
+    db.add(model)
+    db.flush()
+    category.selected_model_id = model.id
+    endpoint = "127.0.0.1"
+    db.add(InstrumentConnection(
+        category_id=category.id, endpoint=endpoint, created_by="pytest",
+        connection_params={"base_station_adapter_profile": {
+            "schema_version": 1, "adapter": "cmw500",
+            "lte_2x2_internal_route": {
+                "pcc_bb_board": "BB1", "rx_connector": "RF1C", "rx_converter": "RX1",
+                "tx1_connector": "RF1C", "tx1_converter": "TX1",
+                "tx2_connector": "RF2C", "tx2_converter": "TX2",
+            },
+        }},
+    ))
+    lab.instrument_bindings = [
+        {**binding, "instrument_model_id": str(model.id), "connection_endpoint": endpoint}
+        if binding["role"] == "baseStation" else binding
+        for binding in lab.instrument_bindings
+    ]
+    db.commit()
+    hal.drivers["baseStation"] = registered_mock_base_station("mock-cmw", {"model": "CMW500"})
+
+
+@pytest.mark.parametrize("lte", [False, True], ids=["nr", "lte"])
+@pytest.mark.parametrize("fault", ["disconnected", "timeout", "cancel", "cancel_window", "none"])
+@pytest.mark.asyncio
+async def test_simulated_link_from_case_library(
+    lab, hal_with_mocks, db, monkeypatch, fault, lte,
+):
     from unittest.mock import AsyncMock
+    from app.services import test_case_runner as runner
     from app.hal.base_station import CellState
 
+    monkeypatch.setattr(runner, "SessionLocal", TestingSessionLocal)
+    monkeypatch.setattr("app.services.execution_failure_alerts.SessionLocal", TestingSessionLocal)
+    if lte:
+        _bind_mock_cmw(lab, db, hal_with_mocks)
     station = hal_with_mocks.drivers["baseStation"]
-    sample = AsyncMock(wraps=station.get_throughput_metrics)
+    read_metrics = station.get_throughput_metrics
+
+    async def sample_window(**kwargs):
+        metrics = await read_metrics(**kwargs)
+        if fault == "cancel_window" and sample.await_count == 1:
+            with TestingSessionLocal() as operator:
+                assert runner.request_cancel(operator, execution.id)
+        return metrics
+
+    sample = AsyncMock(side_effect=sample_window)
     stop = AsyncMock(wraps=station.stop_signaling)
     monkeypatch.setattr(station, "get_throughput_metrics", sample)
     monkeypatch.setattr(station, "stop_signaling", stop)
@@ -317,22 +383,35 @@ def test_simulated_link_loss_stops_before_sampling(lab, hal_with_mocks, db, monk
 
     async def after_attach():
         state = await original()
-        if state == CellState.CONNECTED:
+        if state == CellState.CONNECTED and fault not in {"none", "cancel_window"}:
+            if fault == "cancel":
+                with TestingSessionLocal() as operator:
+                    assert runner.request_cancel(operator, execution.id)
+                return state
             if fault == "timeout":
                 raise TimeoutError("simulation timeout")
             return CellState.ON
         return state
 
     monkeypatch.setattr(station, "get_cell_state", after_attach)
-    session_id = _create_fast_session(lab, db)
-    response = client.post(f"/api/v1/commissioning/sessions/{session_id}/run-all")
-    assert response.status_code == 200, response.text
+    case, _ = _build_fast_case(lab, db, lte=lte, windows=2)
+    execution = runner.launch_test_case_execution(db, case.id)
+    await runner._RUNNING_TASKS[str(execution.id)]
     db.expire_all()
-    execution = db.get(TestExecution, uuid.UUID(session_id))
-    assert execution.status == "failed"
-    assert "模拟" in execution.error_message
-    sample.assert_not_awaited()
     stop.assert_awaited()
+    if fault == "none":
+        assert execution.status == "completed", execution.config.get("error_message")
+        phases = execution.measurements["phases"]
+        assert phases["measure"]["measurement_verified"] is False
+        assert os.path.getsize(phases["report"]["report_file_path"]) > 0
+        assert sample.await_count == 6  # 3 个方位，每个 2 个独立窗口
+        return
+    if fault in {"cancel", "cancel_window"}:
+        assert execution.status == "cancelled"
+    else:
+        assert execution.status == "failed", execution.config.get("error_message")
+        assert "模拟" in execution.config["error_message"]
+    assert sample.await_count == (1 if fault == "cancel_window" else 0)
     assert not execution.measurements["phases"].get("report")
 
 
@@ -340,10 +419,13 @@ class TestP06MockFirstCall:
     """Pins the four bullets of the P0-6 acceptance section in the
     roadmap — see docs/roadmap-first-call.md."""
 
+    @pytest.mark.parametrize("lte", [False, True], ids=["nr", "lte"])
     def test_run_all_completes_with_pdf_on_disk(
-        self, lab, hal_with_mocks, db,
+        self, lab, hal_with_mocks, db, lte,
     ):
-        session_id = _create_fast_session(lab, db)
+        if lte:
+            _bind_mock_cmw(lab, db, hal_with_mocks)
+        session_id = _create_fast_session(lab, db, lte=lte)
 
         # Drive the pipeline through `/run-all`, not phase-by-phase. The
         # difference matters: run-all is the endpoint the GUI's "run all
@@ -352,6 +434,9 @@ class TestP06MockFirstCall:
         r = client.post(f"/api/v1/commissioning/sessions/{session_id}/run-all")
         assert r.status_code == 200, r.text
         session = r.json()
+        db.expire_all()
+        saved = db.get(TestExecution, uuid.UUID(session_id))
+        assert not saved.error_message, saved.error_message
 
         # Acceptance #1: phase_statuses ends with all 5 phases "completed"
         # (the API derives this from each phase's measurement payload).
@@ -434,6 +519,9 @@ class TestP06MockFirstCall:
             (execution.measurements or {}).get("phases", {}).get("measure", {})
         )
         link = measure_payload["attach_milestones"]["fading_attach"]
+        assert measure_payload["measurement_source"] == "simulated"
+        assert measure_payload["measurement_verified"] is False
+        assert measure_payload["attach_milestones"]["throughput"]["ok"] is None
         assert link["simulated"] is True and link["simulation_connected"] is True
         assert link["attached"] is None
         assert all(item["applied"] is None for item in link["stage_truth"])

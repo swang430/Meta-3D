@@ -179,7 +179,7 @@ export function TestCaseLibrary({
         } else if (st.status === 'cancelled') {
           notifications.show({
             title: '用例执行已取消',
-            message: '已在相位间停止',
+            message: '已记录取消。当前操作可能仍在收尾，请以设备状态为准。',
             color: 'yellow',
           });
         } else {
@@ -235,7 +235,7 @@ export function TestCaseLibrary({
     if (!activeRun) return;
     try {
       await cancelCaseExecution(activeRun.executionId);
-      // 状态推进交给轮询 (cancel 是协作式, 相位间生效)
+      // 状态推进交给轮询；取消记录不等于已确认设备停止。
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
       notifications.show({
