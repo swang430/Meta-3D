@@ -1,4 +1,5 @@
 import { Badge, ScrollArea, Stack, Table, Text } from '@mantine/core'
+import { formatVrtNumber } from './vrtNumber'
 import Plot from 'react-plotly.js'
 import type { EventExecutionScope, TwinInput, TwinScheduledEvent, TwinTimeline } from '../../types/roadTest'
 
@@ -29,7 +30,7 @@ export function TwinEventTable({ events }: { events: TwinScheduledEvent[] }) {
       const scopeInfo = SCOPE_LABELS[ev.execution_scope] ?? { label: ev.execution_scope, color: 'gray' }
       const statusInfo = ev.status ? STATUS_LABELS[ev.status] : (ev.within_route ? STATUS_LABELS.pending : STATUS_LABELS.out_of_route)
       return <Table.Tr key={`${ev.index}-${ev.trigger_time_s}`}>
-        <Table.Td>{ev.trigger_time_s}</Table.Td>
+        <Table.Td>{formatVrtNumber(ev.trigger_time_s)}</Table.Td>
         <Table.Td>{ev.event_type}</Table.Td>
         <Table.Td>{ev.origin_label ?? ev.origin}</Table.Td>
         <Table.Td><Badge size="sm" color={scopeInfo.color} variant="light">{scopeInfo.label}</Badge></Table.Td>
@@ -49,10 +50,10 @@ export function ModelInput({ input }: { input?: TwinInput | null }) {
       {input.playback_basis_label && <Text size="sm">回放依据：{input.playback_basis_label}</Text>}
       {traj && <Text size="sm">
         轨迹来源：{traj.trajectory_origin_label} · {traj.waypoint_count} 个航点 ·
-        车速 {traj.min_speed_kmh ?? '未知'} ~ {traj.max_speed_kmh ?? '未知'} km/h（{traj.variable_speed ? '变速轨迹' : '恒速轨迹'}）
+        车速 {formatVrtNumber(traj.min_speed_kmh)} ~ {formatVrtNumber(traj.max_speed_kmh)} km/h（{traj.variable_speed ? '变速轨迹' : '恒速轨迹'}）
       </Text>}
       {!!input.segments?.length && <Text size="sm">
-        道路区段：{input.segments.map(s => `${s.name}（${s.start_time_s}–${s.end_time_s}s，${s.origin_label ?? s.origin}）`).join('；')}
+        道路区段：{input.segments.map(s => `${s.name}（${formatVrtNumber(s.start_time_s)}–${formatVrtNumber(s.end_time_s)}s，${s.origin_label ?? s.origin}）`).join('；')}
       </Text>}
       {!!input.participants?.length && <Text size="sm">
         道路参与者：{input.participants.map(p => `${p.name}（${p.role}，${p.origin_label ?? p.origin}）`).join('；')}
@@ -89,9 +90,9 @@ export function SimulationTimeline({ timeline }: { timeline: TwinTimeline }) {
         <Table.Th>模拟下行吞吐率（Mbps）</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>{points.map((p, i) => <Table.Tr key={i}>
-        <Table.Td>{p.source_frame_time_s}</Table.Td>
-        <Table.Td>{p.speed_kmh ?? '未记录'}</Table.Td>
-        <Table.Td>{p.provenance === 'simulated' ? p.dl_throughput_mbps : '未核验'}</Table.Td>
+        <Table.Td>{formatVrtNumber(p.source_frame_time_s)}</Table.Td>
+        <Table.Td>{formatVrtNumber(p.speed_kmh, '未记录')}</Table.Td>
+        <Table.Td>{p.provenance === 'simulated' ? formatVrtNumber(p.dl_throughput_mbps) : '未核验'}</Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </Table></ScrollArea.Autosize>
   </Stack>

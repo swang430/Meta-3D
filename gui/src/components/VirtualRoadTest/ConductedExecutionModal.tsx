@@ -12,6 +12,7 @@ import { ConductedBusinessSettings } from './ConductedBusinessSettings'
 import { CmwLteNetworkImport } from './CmwLteNetworkImport'
 import { ConductedCalibration } from './ConductedCalibration'
 import { ConductedNoisePreview } from './ConductedNoisePreview'
+import { formatVrtNumber } from './vrtNumber'
 import { ConductedSetup } from './ConductedSetup'
 import type { ConductedPreparation, ConductedSelection, ExecutionStatus } from '../../types/roadTest'
 import { TestReportModal } from './TestReportModal'
@@ -166,7 +167,7 @@ export function ConductedExecutionModal({ opened, onClose, scenario, initialId, 
       {!id && <Button disabled={!snapshot || preview.isPlaceholderData || preview.isError} loading={save.isPending} onClick={() => save.mutate()}>保存准备记录</Button>}
       {id && <Text>执行编号 {id} · 服务端状态 {partial ? '部分完成' : status ? labels[status] : '尚未取得'}</Text>}
       {partial && <Alert color="orange">已保留完整吞吐窗口。最后一次功率核查跨过播放截止时间，已确认停机；本次诊断未完整完成，不作正式判定。</Alert>}
-      {state.data && <Text>服务端进度 {state.data.progress_percent}% · 已用 {state.data.elapsed_time_s} 秒</Text>}
+      {state.data && <Text>服务端进度 {formatVrtNumber(state.data.progress_percent)}% · 已用 {formatVrtNumber(state.data.elapsed_time_s)} 秒</Text>}
       {state.data?.last_error && <Alert color="red">{state.data.last_error}</Alert>}
       {diagnostic && Object.entries(state.data?.instrument_status ?? {}).filter(([k]) => k.startsWith('diagnostic'))
         .map(([k,value]) => <Text key={k}>{value}</Text>)}
