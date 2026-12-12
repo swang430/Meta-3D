@@ -888,6 +888,11 @@ async def _run_deferred_case_formalization(
     final_result = None
     final_descriptor = None
     for raw in raws:
+        db.refresh(execution, attribute_names=["status"])
+        if execution.status != "running":
+            _finalize_scpi_acceptance(execution)
+            db.commit()
+            return
         descriptor = _descriptor_from_dict(raw)
         result = await dispatch_step(
             build_step_context(db, execution, test_case, descriptor)

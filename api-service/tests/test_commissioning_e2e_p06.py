@@ -352,7 +352,7 @@ def _bind_mock_cmw(lab, db, hal):
 
 
 @pytest.mark.parametrize("lte", [False, True], ids=["nr", "lte"])
-@pytest.mark.parametrize("fault", ["disconnected", "timeout", "cancel", "cancel_window", "none"])
+@pytest.mark.parametrize("fault", ["disconnected", "timeout", "cancel", "cancel_window", "cancel_angle", "none"])
 @pytest.mark.asyncio
 async def test_simulated_link_from_case_library(
     lab, hal_with_mocks, db, monkeypatch, fault, lte,
@@ -367,10 +367,13 @@ async def test_simulated_link_from_case_library(
         _bind_mock_cmw(lab, db, hal_with_mocks)
     station = hal_with_mocks.drivers["baseStation"]
     read_metrics = station.get_throughput_metrics
+    health = AsyncMock(wraps=station.get_ue_info)
+    monkeypatch.setattr(station, "get_ue_info", health)
 
     async def sample_window(**kwargs):
         metrics = await read_metrics(**kwargs)
-        if fault == "cancel_window" and sample.await_count == 1:
+        if sample.await_count == {"cancel_window": 1, "cancel_angle": 2}.get(fault):
+            health.reset_mock()
             with TestingSessionLocal() as operator:
                 assert runner.request_cancel(operator, execution.id)
         return metrics
@@ -383,8 +386,9 @@ async def test_simulated_link_from_case_library(
 
     async def after_attach():
         state = await original()
-        if state == CellState.CONNECTED and fault not in {"none", "cancel_window"}:
+        if state == CellState.CONNECTED and fault in {"cancel", "timeout", "disconnected"}:
             if fault == "cancel":
+                health.reset_mock()
                 with TestingSessionLocal() as operator:
                     assert runner.request_cancel(operator, execution.id)
                 return state
@@ -406,12 +410,13 @@ async def test_simulated_link_from_case_library(
         assert os.path.getsize(phases["report"]["report_file_path"]) > 0
         assert sample.await_count == 6  # 3 个方位，每个 2 个独立窗口
         return
-    if fault in {"cancel", "cancel_window"}:
+    if fault in {"cancel", "cancel_window", "cancel_angle"}:
         assert execution.status == "cancelled"
+        health.assert_not_awaited()
     else:
         assert execution.status == "failed", execution.config.get("error_message")
         assert "模拟" in execution.config["error_message"]
-    assert sample.await_count == (1 if fault == "cancel_window" else 0)
+    assert sample.await_count == {"cancel_window": 1, "cancel_angle": 2}.get(fault, 0)
     assert not execution.measurements["phases"].get("report")
 
 

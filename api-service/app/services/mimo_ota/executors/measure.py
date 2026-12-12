@@ -4013,6 +4013,8 @@ class MeasureExecutor(IStepExecutor):
             context.db.commit()
             for az_idx, azimuth in enumerate(config.azimuths_deg):
                 # --- Phase 2m: DUT health check before each azimuth ---
+                if case_run:
+                    check_running()
                 if az_idx % _DUT_HEALTH_CHECK_EVERY_N_AZIMUTHS == 0 and hasattr(
                     base_station, "get_ue_info"
                 ):
