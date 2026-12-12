@@ -1291,16 +1291,26 @@ export const mockDatabase = {
   getReadiness(): HALReadinessResponse {
     return clone({ ...readinessSnapshot, generated_at_iso: new Date().toISOString() })
   },
+  getDashboardExecutions() {
+    return {
+      items: testExecutions.items.filter(item => item.started_at).slice(0, 5).map(item => ({
+        ...item, mode: null, name: item.case_name, provenance: 'simulated', diagnostic_result: null,
+      })),
+      unavailable_sources: [],
+    }
+  },
   getTestExecutions(
     limit?: number,
     status?: string,
     executedBy?: string[],
+    executionId?: string,
   ): TestExecutionListResponse {
     // 内审 F5: mock 也认 status 过滤 — 否则 mock 开发下 ?status=running
     // 拿到 completed 行, 用例库会恢复出假的执行中徽标。
     // 内审 F4 (二轮): executed_by 同理 — 待归档列表的诊断行排除已挪到
     // 服务端, mock 不认这个参数的话开 mock 时诊断行照样冒出来
     let rows = testExecutions.items
+    if (executionId) rows = rows.filter(r => r.id === executionId)
     if (status) rows = rows.filter((r) => r.status === status)
     if (executedBy && executedBy.length > 0) {
       rows = rows.filter((r) => r.executed_by && executedBy.includes(r.executed_by))

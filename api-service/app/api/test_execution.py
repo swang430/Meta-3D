@@ -2,11 +2,16 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
-from typing import Optional
+import logging
+from typing import Literal, Optional
 from uuid import UUID
 from datetime import datetime, timezone
 
 from app.db.database import get_db
+from app.schemas._datetime import UTCDateTime
+from app.schemas.road_test import ExecutionStatus, TestMode
+from app.services.channel_emulator_binding import CE_FREEZE_CONFIG_KEY
+from app.services.road_test.vrt_execution_service import _diagnostic_result
 from app.schemas.test_plan import (
     ExecutionHistoryItem,
     ExecutionHistoryListResponse,
@@ -254,6 +259,108 @@ def get_recent_tests(
         return RecentTestsResponse(recentTests=[])
 
 
+class DashboardExecution(BaseModel):
+    id: UUID
+    name: str
+    mode: TestMode | None
+    provenance: Literal["software", "simulated", "real_binding", "unknown"]
+    status: str
+    started_at: UTCDateTime
+    duration_sec: float | None
+    executed_by: str | None
+    phases_total: int | None
+    phases_done: int | None
+    phases_failed: int | None
+    error_message: str | None
+    diagnostic_result: Literal["partial"] | None
+
+
+class DashboardExecutions(BaseModel):
+    items: list[DashboardExecution]
+    unavailable_sources: list[Literal["case", "vrt"]]
+
+
+def _mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _dashboard_item(row: TestExecution, case_name=None, test_type=None):
+    history = None
+    provenance = "unknown"
+    if row.mode is None:
+        history = _to_history_item(row, case_name, test_type)
+        name = case_name or "未命名用例"
+        cfg = _mapping(row.config)
+        station = _mapping(_mapping(cfg.get(FREEZE_CONFIG_KEY)).get("resolution"))
+        channel = _mapping(cfg.get(CE_FREEZE_CONFIG_KEY))
+        modes = (station.get("execution_mode"), channel.get("execution_mode"))
+        if "simulated" in modes:
+            provenance = "simulated"
+        elif (modes == ("real", "real")
+              and history.execution_evidence_outcome.compatibility_classification in ("compatible", "diagnostic")):
+            provenance = "real_binding"
+    else:
+        setup = _mapping({
+            "digital_twin": row.vrt_twin_input,
+            "conducted": row.vrt_conducted_setup,
+            "ota": row.vrt_ota_setup,
+        }[row.mode])
+        snapshot = _mapping(setup.get("scenario_snapshot"))
+        name = _str_or_none(snapshot.get("name")) or row.scenario_id or "场景未知"
+        if row.mode == "digital_twin":
+            provenance = "software"
+        else:
+            binding = _mapping(setup.get("binding"))
+            if binding.get("execution_mode") == "simulated":
+                provenance = "simulated"
+            elif (binding.get("execution_mode") == "real" and not binding.get("mock_only")
+                  and not binding.get("simulated_device_project")
+                  and not _mapping(setup.get("asset")).get("mock_only")):
+                provenance = "real_binding"
+    return DashboardExecution(
+        id=row.id, name=name, mode=row.mode, status=row.status, provenance=provenance,
+        started_at=row.started_at, duration_sec=row.duration_sec, executed_by=row.executed_by,
+        error_message=history.error_message if history else row.error_message,
+        phases_total=history.phases_total if history else None,
+        phases_done=history.phases_done if history else None,
+        phases_failed=history.phases_failed if history else None,
+        diagnostic_result=_diagnostic_result(row),
+    )
+
+
+@router.get("/dashboard", response_model=DashboardExecutions)
+def dashboard_executions(db: Session = Depends(get_db)):
+    """主控台只读摘要；任一来源失败时保留另一类，不将读取失败解释为空表。"""
+    recent = {}
+    unavailable = []
+    for source in ("case", "vrt"):
+        try:
+            # 两类按同一排序各取前五，再合并。保存点隔离数据库语句失败。
+            with db.begin_nested():
+                if source == "case":
+                    query = _history_query(db)
+                else:
+                    query = db.query(TestExecution).filter(
+                        TestExecution.mode.in_([mode.value for mode in TestMode]),
+                        TestExecution.status.in_([
+                            ExecutionStatus.RUNNING.value, ExecutionStatus.PAUSED.value,
+                            ExecutionStatus.COMPLETED.value, ExecutionStatus.STOPPED.value,
+                            ExecutionStatus.FAILED.value,
+                        ]),
+                    )
+                rows = (query.filter(TestExecution.started_at.isnot(None))
+                        .order_by(TestExecution.started_at.desc(), TestExecution.id.desc())
+                        .limit(5).all())
+                items = [_dashboard_item(*row) if source == "case" else _dashboard_item(row)
+                         for row in rows]
+            recent.update((item.id, item) for item in items)
+        except Exception:
+            logging.getLogger(__name__).exception("主控台执行记录读取失败：%s", source)
+            unavailable.append(source)
+    items = sorted(recent.values(), key=lambda item: (item.started_at, item.id), reverse=True)
+    return DashboardExecutions(items=items[:5], unavailable_sources=unavailable)
+
+
 @router.get("", response_model=ExecutionHistoryListResponse)
 def get_execution_history(
     skip: int = Query(0, ge=0),
@@ -262,6 +369,7 @@ def get_execution_history(
     executed_by: Optional[List[str]] = Query(None),
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
+    execution_id: Optional[UUID] = None,
     db: Session = Depends(get_db)
 ):
     """执行历史 (ARCH-1 S2: 数据源 = test_executions 本表, 不再是计划级摘要表)。
@@ -276,6 +384,8 @@ def get_execution_history(
     try:
         query = _history_query(db)
 
+        if execution_id is not None:
+            query = query.filter(TestExecution.id == execution_id)
         if status:
             query = query.filter(TestExecution.status == status)
         if executed_by:
@@ -314,6 +424,8 @@ def get_execution_history(
         )
     except Exception as e:
         # Database unavailable - return empty list
+        if execution_id is not None:
+            raise HTTPException(status_code=503, detail="无法读取指定的执行记录。") from e
         import logging
         logger = logging.getLogger(__name__)
         logger.warning(f"Database unavailable for execution history: {e}")

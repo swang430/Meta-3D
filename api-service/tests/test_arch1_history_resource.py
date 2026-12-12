@@ -145,6 +145,99 @@ def _case_runner_execution(
 # ── G-a 列表 = 执行行本表 ──────────────────────────────────────────
 
 
+def _run_id(n):
+    return uuid.UUID(f"abcdef00-0000-4000-8000-{n:012d}")
+
+
+def test_dashboard_merges_started_runs_only_before_limiting(db, lab):
+    ordinary = _case_runner_execution(db, _make_case(db, lab, name="常规快照"), phases_done=3)
+    ordinary.started_at = datetime(2026, 12, 1, 0, 0, 3)
+    for n, mode, status, second in [
+        (1, None, "cancelled", 1), (2, None, "running", 2),
+        (3, "ota", "stopped", 4), (4, "conducted", "paused", 5),
+        (5, "digital_twin", "running", 5),
+    ]:
+        db.add(TestExecution(
+            id=_run_id(n), mode=mode, status=status, executed_by="commissioning_adhoc",
+            started_at=datetime(2026, 12, 1, 0, 0, second),
+            executed_at=datetime(2026, 12, 1, 0, 0, 10-n),
+            vrt_twin_input={"scenario_snapshot": {"name": "高速道路"}, "model_version": "demo-v1"},
+            vrt_conducted_setup={"binding": {"execution_mode": "simulated"}},
+        ))
+    for _ in range(6):
+        db.add(TestExecution(mode="ota", status="idle", executed_at=datetime(2026, 12, 2)))
+        db.add(TestExecution(mode="conducted", status="failed", executed_at=datetime(2026, 12, 2)))
+    db.commit()
+    result = TestClient(app).get("/api/v1/test-executions/dashboard")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["unavailable_sources"] == []
+    rows = body["items"]
+    assert [r["id"] for r in rows] == [
+        str(_run_id(5)), str(_run_id(4)), str(_run_id(3)),
+        str(ordinary.id), str(_run_id(2)),
+    ]
+    assert [(r["mode"], r["status"], r["provenance"]) for r in rows[:3]] == [
+        ("digital_twin", "running", "software"), ("conducted", "paused", "simulated"),
+        ("ota", "stopped", "unknown"),
+    ]
+    assert rows[0]["name"] == "高速道路"
+    assert rows[3]["name"] == "常规快照" and rows[3]["phases_done"] == 3
+    assert rows[4]["executed_by"] == "commissioning_adhoc"
+
+
+@pytest.mark.parametrize("failed_source", ["case", "vrt"])
+def test_dashboard_retains_other_source_on_read_failure(db, failed_source):
+    from sqlalchemy import event
+
+    for mode in (None, "ota"):
+        db.add(TestExecution(mode=mode, started_at=datetime.utcnow(), status="completed",
+                             executed_by="commissioning_api",
+                             vrt_ota_setup={"binding": {"execution_mode": "simulated"}}))
+    db.commit()
+
+    def fail_one_source(conn, cursor, statement, *args):
+        if "FROM test_executions" in statement and ("JOIN test_cases" in statement) == (failed_source == "case"):
+            raise RuntimeError("读取失败")
+
+    event.listen(engine, "before_cursor_execute", fail_one_source)
+    try:
+        result = TestClient(app).get("/api/v1/test-executions/dashboard")
+    finally:
+        event.remove(engine, "before_cursor_execute", fail_one_source)
+    assert result.status_code == 200
+    body = result.json()
+    assert body["unavailable_sources"] == [failed_source]
+    assert [r["mode"] for r in body["items"]] == (["ota"] if failed_source == "case" else [None])
+
+
+def test_dashboard_conflicting_or_invalid_binding_is_unknown(db):
+    db.add(TestExecution(id=_run_id(1), status="completed", started_at=datetime.utcnow(), config={
+        "base_station_adapter_profile_freeze": {"resolution": {"execution_mode": "real"}},
+        "channel_emulator_binding_freeze": {"execution_mode": "real"},
+    }))
+    db.add(TestExecution(id=_run_id(2), status="failed", started_at=datetime.utcnow(),
+                         mode="conducted", vrt_conducted_setup={
+                             "binding": {"execution_mode": "real", "simulated_device_project": True},
+                         }))
+    db.commit()
+    rows = TestClient(app).get("/api/v1/test-executions/dashboard").json()["items"]
+    assert [r["provenance"] for r in rows] == ["unknown", "unknown"]
+
+
+def test_history_focus_is_exact_and_never_exposes_vrt_to_case_actions(db):
+    for n, mode in enumerate((None, None, "ota"), 1):
+        db.add(TestExecution(id=_run_id(n), mode=mode, status="completed",
+                             executed_at=datetime(2026, 12, n), started_at=datetime(2026, 12, n)))
+    db.commit()
+    client = TestClient(app)
+    def focus(n):
+        return client.get("/api/v1/test-executions",
+                          params={"execution_id": str(_run_id(n)), "limit": 1}).json()
+    assert [r["id"] for r in focus(1)["items"]] == [str(_run_id(1))]
+    assert focus(3) == {"total": 0, "items": []}
+
+
 def test_ga_case_run_row_visible_with_snapshot_name(db, lab):
     snapshot = _make_case(db, lab, name="G-a 快照用例")
     execution = _case_runner_execution(db, snapshot, phases_done=3)

@@ -91,10 +91,11 @@ export const fetchReadiness = async (labProfileId?: string, testCaseId?: string)
   return response.data
 }
 
-/**
- * ② 运行态 — terminal-state execution history (completed/failed/cancelled).
- * NOT a live-running stream; the cockpit surfaces it as "最近执行".
- */
+/** 主控台：常规执行和虚拟路测共用最近五个位置。 */
+export const fetchDashboardExecutions = async () =>
+  (await client.get<ApiComponents['schemas']['DashboardExecutions']>('/test-executions/dashboard')).data
+
+/** 常规执行历史，不含虚拟路测。 */
 export const fetchTestExecutions = async (
   params?: { limit?: number; skip?: number; status?: string },
 ): Promise<TestExecutionListResponse> => {

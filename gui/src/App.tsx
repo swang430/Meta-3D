@@ -61,6 +61,7 @@ import { ReportsPage } from './features/Reports/pages/ReportsPage'
 import { CommissioningSandbox } from './components/Commissioning'
 import { DiagnosticsPage } from './features/Diagnostics/DiagnosticsPage'
 import { DashboardCockpit } from './features/Dashboard'
+import type { HistoryTarget } from './features/Dashboard/dashboardExecutions'
 import { formatBaseStationSyncTruth } from './features/Dashboard/baseStationBindingTruth'
 import { TopologyEditor } from './features/TopologyEditor/TopologyEditor'
 import { LabWorkspace } from './features/LabWorkspace/LabWorkspace'
@@ -404,6 +405,7 @@ function App() {
   const [calibrationEntry,setCalibrationEntry]=useState<CalibrationEntry|null>(null)
   const consumeCalibrationEntry=useCallback(()=>setCalibrationEntry(null),[])
   const [activeSection, setActiveSection] = useState<SectionKey>('dashboard')
+  const [historyTarget, setHistoryTarget] = useState<HistoryTarget>()
   const [mobileNavOpened, setMobileNavOpened] = useState(false)
   // P1-39: 执行历史「查看日志」→ 切到报告页并预填日志过滤。
   // ⚠ 存的是**完整 execution_id**, 不是给人看的短标签 —— 过滤要全长。
@@ -666,6 +668,7 @@ function App() {
         selectedResultCount: selectedResultIds.length,
         onResultToggle: handleResultToggle,
         setActiveSection,
+        historyTarget, setHistoryTarget,
         testChannelEntry,setTestChannelEntry,consumeTestChannelEntry,
         calibrationEntry,setCalibrationEntry,consumeCalibrationEntry,
         pendingLogExecutionId,
@@ -685,6 +688,7 @@ function App() {
       }),
     [
       activeSection,
+      historyTarget,
       logEntries,
       selectedResultIds,
       handleResultToggle,
@@ -924,6 +928,8 @@ function App() {
 }
 
 type RenderPayload = {
+  historyTarget?: HistoryTarget
+  setHistoryTarget: (target?: HistoryTarget) => void
   testChannelEntry:Choice|null
   setTestChannelEntry:(choice:Choice)=>void
   consumeTestChannelEntry:()=>void
@@ -957,7 +963,10 @@ function renderSection(section: SectionKey, payload: RenderPayload) {
     case 'dashboard':
       return (
         <DashboardCockpit
-          onNavigateTestManagement={() => payload.setActiveSection('testManagement')}
+          onNavigateTestManagement={target => {
+            payload.setHistoryTarget(target)
+            payload.setActiveSection('testManagement')
+          }}
         />
       )
     case 'labWorkspace':
@@ -974,7 +983,8 @@ function renderSection(section: SectionKey, payload: RenderPayload) {
     case 'channelWorkbench':
       return <ChannelWorkbench onPrepare={choice=>{payload.setTestChannelEntry(choice);payload.setActiveSection('testManagement')}} />
     case 'testManagement':
-      return <TestManagement channelEntry={payload.testChannelEntry} consumeChannelEntry={payload.consumeTestChannelEntry} onViewLogs={payload.onViewExecutionLogs} />
+      return <TestManagement historyTarget={payload.historyTarget} consumeHistoryTarget={payload.setHistoryTarget}
+        channelEntry={payload.testChannelEntry} consumeChannelEntry={payload.consumeTestChannelEntry} onViewLogs={payload.onViewExecutionLogs} />
     case 'results':
       return (
         <ReportsPage

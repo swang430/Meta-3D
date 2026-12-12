@@ -34,20 +34,27 @@ import { HistoryTab } from './components/HistoryTab'
 import { VirtualRoadTest, type ExecutionLink } from '../../components/VirtualRoadTest'
 
 import { VirtualExecutionHistory } from '../../components/VirtualRoadTest/VirtualExecutionHistory'
+import type { HistoryTarget } from '../Dashboard/dashboardExecutions'
 
 interface TestManagementProps {
+  historyTarget?: HistoryTarget
+  consumeHistoryTarget?: () => void
   channelEntry?:Choice|null
   consumeChannelEntry?:()=>void
   /** P1-39: 执行历史里点「查看日志」时回调, 参数是完整 `execution_id`。 */
   onViewLogs?: (executionId: string) => void
 }
 
-export function TestManagement({ onViewLogs,channelEntry,consumeChannelEntry }: TestManagementProps = {}) {
-  const [activeTab, setActiveTab] = useState<string | null>(channelEntry?'virtualRoadTest':'caseLibrary')
+export function TestManagement({ onViewLogs,channelEntry,consumeChannelEntry,historyTarget,consumeHistoryTarget }: TestManagementProps = {}) {
+  const [activeTab, setActiveTab] = useState<string | null>(historyTarget ? 'history' : channelEntry ? 'virtualRoadTest' : 'caseLibrary')
   const [initialChoice]=useState(channelEntry)
   useEffect(()=>{if(channelEntry)consumeChannelEntry?.()},[channelEntry,consumeChannelEntry])
-  const [source, setSource] = useState("case")
-  const [execution, setExecution] = useState<ExecutionLink>()
+  useEffect(() => {
+    if (historyTarget) consumeHistoryTarget?.()
+  }, [historyTarget, consumeHistoryTarget])
+  const [source, setSource] = useState<string>(historyTarget?.source ?? 'case')
+  const [execution, setExecution] = useState<ExecutionLink | undefined>(
+    historyTarget?.source === 'vrt' ? historyTarget : undefined)
   const [scene, setScene] = useState<{ id: string; name: string } | null>(null)
   // 「新建用例」两步流状态: 创建弹窗开关 / 建完待编辑的新用例 id / 库刷新纪元
   const [creating, setCreating] = useState(false)
@@ -94,7 +101,8 @@ export function TestManagement({ onViewLogs,channelEntry,consumeChannelEntry }: 
               <SegmentedControl value={source} onChange={setSource} data={[
                 { value: 'case', label: '常规测试' }, { value: 'vrt', label: '虚拟路测' },
               ]} />
-              {source === 'case' ? <HistoryTab onViewLogs={onViewLogs} /> : <>
+              {source === 'case' ? <HistoryTab onViewLogs={onViewLogs}
+                initialId={historyTarget?.source === 'case' ? historyTarget.id : undefined} /> : <>
                 {scene && <Button variant="subtle" onClick={() => setScene(null)}>当前场景：{scene.name} · 查看全部场景</Button>}
                 <VirtualExecutionHistory key={execution?.id} scenarioId={scene?.id} initialExecution={execution} scenarioName={scene?.name} onDismiss={() => setExecution(undefined)} />
               </>}

@@ -5,7 +5,7 @@
  * 内嵌 Monitoring 演示播放器 (the latter moved to Diagnostics):
  *
  *   ① ZoneReadiness   — 顶部常驻就绪带 (能不能开测 + 阻塞原因)
- *   ② ZoneActiveRun   — 左主区 最近执行 (终结态历史)
+ *   ② ZoneActiveRun   — 左主区 最近执行（常规测试和虚拟路测）
  *   ③ ZoneLogsAlerts  — 右主区 实时日志 + 紧凑告警计数
  *
  * 设计原则: 计数→状态 · 就绪前置 · 排障信息邻接执行 · 消灭死数据/mock.
@@ -13,6 +13,7 @@
 import { Stack, Grid } from '@mantine/core'
 import { ZoneReadiness } from './ZoneReadiness'
 import { ZoneActiveRun } from './ZoneActiveRun'
+import type { NavigateToTests } from './dashboardExecutions'
 import { ZoneLogsAlerts } from './ZoneLogsAlerts'
 import {
   dashboardMainZones,
@@ -21,7 +22,7 @@ import {
 
 function renderMainZone(
   zone: DashboardMainZone,
-  onNavigateTestManagement: () => void,
+  onNavigateTestManagement: NavigateToTests,
 ) {
   if (zone === 'recentExecutions') {
     return <ZoneActiveRun onNavigateTestManagement={onNavigateTestManagement} />
@@ -32,7 +33,7 @@ function renderMainZone(
 export function DashboardCockpit({
   onNavigateTestManagement,
 }: {
-  onNavigateTestManagement: () => void
+  onNavigateTestManagement: NavigateToTests
 }) {
   return (
     <Stack gap="lg">
