@@ -18,7 +18,10 @@ export function halRuntimeView(status?: HALModeStatus, changing = false,
   if (sameReport) {
     for (const row of readiness.drivers) {
       const mode = status.driver_modes[row.category]
-      if (mode === 'mock' || mode === 'real') checks[row.category] = row.status
+      // 连接失败也会导致未加载；此时保留失败原因，但不沿用旧的成功或警告。
+      if (mode === 'mock' || mode === 'real' || row.status === 'fail' || row.status === 'skipped') {
+        checks[row.category] = row.status
+      }
     }
   }
   for (const [category, value] of Object.entries(status.driver_modes)) {

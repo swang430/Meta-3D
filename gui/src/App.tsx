@@ -2029,7 +2029,7 @@ function EquipmentManager() {
       showFeedback(
         variables.categoryKey,
         'error',
-        `保存失败: ${diagnosticErrorMessage(error)}`,
+        `未取得保存成功回执，请核对重新读取的配置：${diagnosticErrorMessage(error)}`,
       )
     },
   })
@@ -3375,7 +3375,7 @@ function EquipmentManager() {
                         } catch (err: any) {
                           if (receiptSession !== editorSession.current) return
                           recordOperation(category.key, { phase: 'save_failed', error: diagnosticErrorMessage(err) })
-                          showFeedback(category.key, 'error', `切换失败: ${err.message}`)
+                          showFeedback(category.key, 'error', `未取得保存成功回执，请核对重新读取的驱动方式：${err.message}`)
                         } finally {
                           void refreshRuntimeSnapshot()
                           await refreshDriverStatus(true)

@@ -23,7 +23,7 @@ export function EquipmentEffectiveState({ category, dirty, savedAvailable, recei
   const driver = sameLab && driverCheckAvailable ? readiness?.drivers.find(row => row.category === category.key) : undefined
   const message = !receipt ? '尚未取得本页操作回执'
     : receipt.phase === 'saving' ? '正在保存；尚未尝试HAL激活'
-    : receipt.phase === 'save_failed' ? '保存失败；未尝试HAL激活'
+    : receipt.phase === 'save_failed' ? '未取得保存成功回执，未尝试激活驱动。请以重新读取的配置为准。'
     : receipt.phase === 'activating' ? '已保存；正在激活HAL'
     : receipt.error ? '已保存，但HAL激活失败'
     : receipt.activation?.status === 'inactive' ? '已保存；类别未启用，未加载驱动'

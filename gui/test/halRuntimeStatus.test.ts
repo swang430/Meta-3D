@@ -27,6 +27,10 @@ test('已卸载类别及不同批次的检查不能沿用旧通过', () => {
   assert.deepEqual(halRuntimeView(mixed, false, check).checks, { channelEmulator: 'ok', baseStation: 'ok' })
   assert.deepEqual(halRuntimeView(mixed, false, { ...check, generated_at_iso: '2026-12-12T11:59:59' }).checks, {})
   assert.deepEqual(halRuntimeView(mixed, true, check).checks, {})
+  for (const status of ['fail', 'skipped'] as const) {
+    const failed = { ...check, drivers: [{ ...check.drivers[2], status }] }
+    assert.equal(halRuntimeView(mixed, false, failed).checks.vna, status)
+  }
 })
 
 test('强制模拟禁用切换，加载身份与默认选择独立', () => {
