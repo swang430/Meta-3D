@@ -26,7 +26,7 @@
 - [ ] 复跑相同用例及真机替身的截止边界，提交 `git commit -m 'fix: 传导演练按接入和播放状态确认独立窗口'`。
 
 ### Task 2: 高速道路流程回归
-**Files:** gui/test/run_vrt_b41_first_run.py、docs/roadmap-first-call.md
+**Files:** api-service/tests/test_vrt_mock_smu.py、docs/roadmap-first-call.md（原拟用的首跑脚本未纳入版本控制，使用当前界面手填 LTE 参数。）
 **Interfaces:** 现有道路准备、执行、停止与归档。
 - [ ] 通过可见 Chrome 验证高速道路预设与 2×2 传导工程，核对报告、摘要、模拟来源和独立窗口；无原件时标明证据限制。
 - [ ] 复核影响范围，运行必要回归，`git diff --check`，提交验证结论，独立审查后外审。

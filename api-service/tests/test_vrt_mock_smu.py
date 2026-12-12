@@ -270,6 +270,15 @@ def test_mock_device_run_with_direct_lte_config_without_history(client, selected
     finally:
         assert client.post(url + "/control", json={"action": "stop"}).is_success
     assert client.get(url).json()["status"] == "stopped"
+    report = client.get(url + "/report").json()
+    setup = report["conducted_setup"]
+    assert setup["asset"]["sha256"] == selected["channel_reference"]["sha256"]
+    assert setup["port_mapping"] == pre["port_mapping"]
+    assert setup["test_settings"]["traffic"]["type"] == "cmw_dl_throughput"
+    assert report["pass_rate"] is None and not report["kpi_summary"]
+    windows = [s for s in report["observations"] if s["metric"] == "dl_throughput_mbps"]
+    assert windows and all(s["provenance"] == "simulated" for s in windows)
+    assert [s["window_id"] for s in windows[:len(samples)]] == [s["window_id"] for s in samples]
 
 
 def test_saved_execution_survives_source_test_case_edit_and_delete(client, selected):
