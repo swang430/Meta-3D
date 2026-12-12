@@ -9,7 +9,7 @@
   → 执行快照 TestCase (参数固化, 不回写原例)
   → TestExecution(config 记 source_test_case_id)
   → 后台 task 逐相位 dispatch, failed 早停
-  → 相位间协作式 cancel
+  → 阶段间及测量中的方位、窗口开始前协作式取消
 
 设计要点 (对应设计稿 §2.3):
 - **全局单飞**: 正式执行与破坏性诊断交错打同一套 HAL 会互相污染。正式执行
@@ -18,7 +18,7 @@
   ARCH-1 S4b 拆掉计划链后, 原先"与计划 runner 互斥"那一条随之删除
   (计划 runner 不存在了, 该分支恒 None)。
 - **协作式 cancel**: cancel 端点把 execution.status 置 "cancelled", task
-  在相位间 refresh 检查 — 反向判定 (非 running 一律停, 不枚举终态)。
+  在阶段之间、开始新方位和新窗口前刷新状态 (非 running 一律停，不枚举终态)。
   不做 pause/resume (拍板: 状态机简化)。
 - **启动残留复位**: 后端重启时把本 runner 的 stale "running" 执行行置
   failed (谓词收窄到 executed_by == RUNNER_MARKER 的行 — 不碰暗室首测 /
@@ -402,7 +402,7 @@ def launch_test_case_execution(
 
 
 def request_cancel(db, execution_id: UUID) -> bool:
-    """cancel 端点调用: 置 cancelled, task 在相位间尊重它。
+    """cancel 端点调用: 置 cancelled，阶段间、开始新方位或测量窗口前检查。
 
     返回是否真的置了 (非 running 行返回 False, API 层转 409)。
     归属收窄 (agent F2): 只认 executed_by == RUNNER_MARKER 的行 — VRT 的
@@ -441,7 +441,7 @@ def request_cancel(db, execution_id: UUID) -> bool:
     # P1-36（Codex #286 R1）：取消也是这次执行的生命周期事件，
     # 不设的话「谁在什么时候取消的」不在这条链上。
     current_execution_id.set(str(execution_id))
-    logger.info("[case-runner] execution %s 被请求取消 (相位间生效)", execution_id)
+    logger.info("[case-runner] execution %s 被请求取消，等待当前操作退出和清理", execution_id)
     return True
 
 
@@ -888,6 +888,11 @@ async def _run_deferred_case_formalization(
     final_result = None
     final_descriptor = None
     for raw in raws:
+        db.refresh(execution, attribute_names=["status"])
+        if execution.status != "running":
+            _finalize_scpi_acceptance(execution)
+            db.commit()
+            return
         descriptor = _descriptor_from_dict(raw)
         result = await dispatch_step(
             build_step_context(db, execution, test_case, descriptor)

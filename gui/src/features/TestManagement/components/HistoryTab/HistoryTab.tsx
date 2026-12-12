@@ -78,6 +78,9 @@ function getStatusLabel(status: string): string {
 }
 
 function getCompletionBadge(record: TestExecutionRecord): { color: string; label: string } {
+  if (record.executed_by === 'test_case_runner' && record.status === 'cancelled') {
+    return { color: 'orange', label: '已登记取消' }
+  }
   const semantic = record.execution_evidence_outcome.completion_semantic
   if (semantic === 'valid_test_completed') {
     return { color: 'green', label: '有效测试完成' }
@@ -107,7 +110,7 @@ function getSourceLabel(executedBy: string | null): string {
 // 相位进度: null = 该执行链不记相位进度 (显示 "—", 不伪造 0/N)
 function formatPhases(record: TestExecutionRecord): string {
   if (record.phases_done === null || record.phases_total === null) return '—'
-  return `${record.phases_done}/${record.phases_total}`
+  return `成功 ${record.phases_done} / 共 ${record.phases_total}`
 }
 
 function formatDurationSec(seconds: number | null): string {
@@ -136,7 +139,7 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined)
   const [currentPage, setCurrentPage] = useState(1)
   const [detailModalOpened, setDetailModalOpened] = useState(false)
-  const [selectedRecord, setSelectedRecord] = useState<TestExecutionRecord | null>(null)
+  const [openedId, setOpenedId] = useState<string>()
   const itemsPerPage = 10
 
   // Query hooks (内审 F2: data 是 {total, items} — total 来自后端,
@@ -147,8 +150,14 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
   })
   const historyRecords = isError ? undefined : historyPage?.items
   const backendTotal = historyPage?.total ?? 0
+  // 完成后会从“进行中”列表移除。按编号重新查，不回退到打开时的旧状态。
+  const listed = historyRecords?.find(row => row.id === openedId)
+  const byId = useTestHistory({ execution_id: openedId }, detailModalOpened && !!openedId && !listed)
+  const selectedRecord = listed ?? (byId.isSuccess && !byId.isFetching
+    ? byId.data.items.find(row => row.id === openedId) ?? null
+    : null)
   const detailQuery = useQuery({
-    queryKey: ['test-execution-detail', selectedRecord?.id],
+    queryKey: ['test-execution-detail', selectedRecord?.id, selectedRecord?.status],
     queryFn: () => getCaseExecutionStatus(selectedRecord!.id),
     enabled: detailModalOpened && selectedRecord !== null,
   })
@@ -185,7 +194,7 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
   const totalPages = Math.ceil(filteredRecords.length / itemsPerPage)
 
   const handleViewDetails = (record: TestExecutionRecord) => {
-    setSelectedRecord(record)
+    setOpenedId(record.id)
     setDetailModalOpened(true)
   }
 
@@ -344,7 +353,7 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
                       并把「状态」列挤到显示「已..」（浏览器实测发现）。 */}
                   <Table.Th w={150}>执行标签</Table.Th>
                   <Table.Th w={92}>状态</Table.Th>
-                  <Table.Th>相位</Table.Th>
+                  <Table.Th>执行阶段</Table.Th>
                   <Table.Th>执行时长</Table.Th>
                   <Table.Th>来源</Table.Th>
                   <Table.Th>完成时间</Table.Th>
@@ -511,6 +520,9 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
         title="执行详情"
         size="lg"
       >
+        {!selectedRecord && (
+          <Text>{byId.isFetching ? '正在读取本次执行…' : '无法核对最新状态，请关闭详情后刷新列表。'}</Text>
+        )}
         {selectedRecord && (
           <Stack gap="md">
             <Paper p="md" withBorder>
@@ -518,6 +530,9 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
                 基本信息
               </Text>
               <Stack gap="xs">
+                {selectedRecord.status === 'cancelled' && selectedRecord.executed_by === 'test_case_runner' && (
+                  <Text size="sm">取消记录不能证明设备已经停止。收尾后请刷新执行历史，核对是否有清理失败。</Text>
+                )}
                 <Group justify="space-between">
                   <Text size="sm" c="dimmed">
                     测试用例:
@@ -640,9 +655,16 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
               <Stack gap="xs">
                 <Group justify="space-between">
                   <Text size="sm" c="dimmed">
-                    相位进度:
+                    执行阶段:
                   </Text>
-                  <Text size="sm">{formatPhases(selectedRecord)}</Text>
+                  <Text size="sm">
+                    {formatPhases(selectedRecord)}
+                    {selectedRecord.phases_done !== null && detailQuery.isSuccess &&
+                      detailQuery.data.execution_id === selectedRecord.id &&
+                      selectedRecord.status === 'completed' && detailQuery.data.status === 'completed' &&
+                      detailQuery.data.phase_progress.length === selectedRecord.phases_total &&
+                      `，跳过 ${detailQuery.data.phase_progress.filter(p => p.status === 'skipped').length} 个阶段`}
+                  </Text>
                 </Group>
                 <Group justify="space-between">
                   <Text size="sm" c="dimmed">

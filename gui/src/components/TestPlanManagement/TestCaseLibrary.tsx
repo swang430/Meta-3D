@@ -41,6 +41,8 @@ import {
   IconEdit,
 } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
+import { useQueryClient } from '@tanstack/react-query';
+import { testHistoryKeys } from '../../features/TestManagement/hooks/useTestHistory';
 import {
   listTestCases,
   executeTestCase,
@@ -100,6 +102,7 @@ export function TestCaseLibrary({
   onCreateNew,
   enableExecute = false,
 }: TestCaseLibraryProps) {
+  const queryClient = useQueryClient();
   const [testCases, setTestCases] = useState<TestCaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -167,6 +170,7 @@ export function TestCaseLibrary({
         }
         finished = true;
         clearInterval(timer);
+        void queryClient.invalidateQueries({ queryKey: testHistoryKeys.lists() });
         setActiveRun(null);
         if (st.status === 'completed') {
           const passed = st.phase_progress.filter(p => p.status === 'success').length;
@@ -178,8 +182,8 @@ export function TestCaseLibrary({
           });
         } else if (st.status === 'cancelled') {
           notifications.show({
-            title: '用例执行已取消',
-            message: '已在相位间停止',
+            title: '已登记取消',
+            message: '当前操作可能仍在收尾。请核对设备状态，收尾后刷新执行历史查看最终结果。',
             color: 'yellow',
           });
         } else {
@@ -196,7 +200,7 @@ export function TestCaseLibrary({
       }
     }, 2000);
     return () => { finished = true; clearInterval(timer); };
-  }, [activeRun?.executionId]);
+  }, [activeRun?.executionId, queryClient]);
 
   const handleExecute = async (tc: TestCaseSummary, labProfileId?: string | null) => {
     setStartingExecution(true);
@@ -212,6 +216,7 @@ export function TestCaseLibrary({
         phaseDone: 0,
       });
       setExecutingCase(null);
+      void queryClient.invalidateQueries({ queryKey: testHistoryKeys.lists() });
       notifications.show({
         title: '执行已启动',
         message: res.lab_profile_overridden
@@ -235,7 +240,7 @@ export function TestCaseLibrary({
     if (!activeRun) return;
     try {
       await cancelCaseExecution(activeRun.executionId);
-      // 状态推进交给轮询 (cancel 是协作式, 相位间生效)
+      // 状态推进交给轮询；取消记录不等于已确认设备停止。
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
       notifications.show({

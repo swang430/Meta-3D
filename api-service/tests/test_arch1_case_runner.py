@@ -425,15 +425,16 @@ class TestSingleFlight:
 
 class TestCancel:
     @pytest.mark.asyncio
-    async def test_cancel_between_phases(self, db, lab):
-        """相位 1 期间发 cancel → 相位 2 前停下 (变异: 砍相位间检查 → 红)。"""
+    @pytest.mark.parametrize("cancel_at", [1, 4])
+    async def test_cancel_between_phases(self, db, lab, cancel_at):
+        """准备或分析期间取消，下一阶段均不得启动。"""
         source = _make_case(db, lab, name="取消")
         calls = {"n": 0}
 
         async def _dispatch(ctx):
             calls["n"] += 1
-            if calls["n"] == 1:
-                # 相位 1 执行中, 外部发 cancel (独立 session, 模拟 API)
+            if calls["n"] == cancel_at:
+                # 独立 session 模拟操作员取消。
                 s2 = TestingSessionLocal()
                 try:
                     ex_id = ctx.test_execution.id
@@ -445,7 +446,7 @@ class TestCancel:
         with patch.object(tcr, "dispatch_step", new=_dispatch):
             ex = await _launch_and_wait(db, source.id)
         assert ex.status == "cancelled"
-        assert calls["n"] == 1, "cancel 后相位 2 不该再跑"
+        assert calls["n"] == cancel_at, "取消后不应再启动新阶段"
 
     @pytest.mark.asyncio
     async def test_cancel_during_final_phase_respected(self, db, lab):

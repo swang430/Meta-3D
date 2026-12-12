@@ -19,17 +19,14 @@ import pytest
 from app.hal.base_station import CellState
 
 
-def _probe_factory(driver, is_mock: bool):
-    """复刻 measure.py 的 `_probe_ue_attached` 判定，用于隔离测试。
+def _probe_factory(driver):
+    """复刻 measure.py 的真机判定。模拟接入直接用 test_commissioning_e2e_p06 走执行器。
 
     ⚠ 这是**镜像**不是被测体 —— 单靠它会变成"测我自己写的副本"。
     下面 `test_measure_uses_the_same_judgement` 用源码结构断言把它跟真实现
     钉在一起：真实现改了判据而这里没跟，那条门会红。
     """
     async def _probe(stage: str) -> Dict[str, Any]:
-        if is_mock:
-            return {"stage": stage, "attached": None, "simulated": True,
-                    "reason": "BS 是 mock 驱动 — 未测（mock 的小区状态是编的）"}
         if not hasattr(driver, "get_cell_state"):
             return {"stage": stage, "attached": None,
                     "reason": "BS 驱动无 get_cell_state — 未测"}
@@ -71,29 +68,16 @@ class TestAttachJudgement:
         (CellState.ERROR, False, "读不到 ≠ 挂上了"),
     ], ids=["CONN", "ON", "IDLE", "OFF", "ERROR"])
     def test_only_connected_counts_as_attached(self, state, expected, why):
-        probe = _probe_factory(_FakeBS(state), is_mock=False)
+        probe = _probe_factory(_FakeBS(state))
         assert asyncio.run(probe("bypass"))["attached"] is expected, why
 
     def test_query_exception_is_not_attached(self):
         """查询抛异常 = 读不到，**不能**当成挂上了。"""
-        probe = _probe_factory(_FakeBS(raises=True), is_mock=False)
+        probe = _probe_factory(_FakeBS(raises=True))
         r = asyncio.run(probe("fading"))
         assert r["attached"] is False
         assert "VI_ERROR_TMO" in r["reason"], "异常细节被吞了，现场没法排查"
 
-    def test_mock_driver_never_produces_a_green_milestone(self):
-        """⭐ 内审 F6 的另一半：mock 下**不许**报 attached=True。
-
-        `hasattr(bs, "get_cell_state")` 恒为真（抽象基类与 MockBaseStation 都有
-        定义），而 mock 的 attach 实现直接把 `_cell_state = CONNECTED`
-        —— 旧判据会让 mock 跑出绿色里程碑并一路写进报告。
-        """
-        probe = _probe_factory(_FakeBS(CellState.CONNECTED), is_mock=True)
-        r = asyncio.run(probe("bypass"))
-        assert r["attached"] is None, (
-            "mock 驱动报出了 attached=True —— 编的状态会进 result_payload 和报告"
-        )
-        assert r.get("simulated") is True, "mock 那格没标 simulated"
 
 
 class TestMeasureUsesTheSameJudgement:
