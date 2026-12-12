@@ -8886,7 +8886,7 @@ export interface components {
              * Source Kind
              * @enum {string}
              */
-            source_kind: "confirmed_route" | "legacy_certificate" | "unavailable";
+            source_kind: "confirmed_route" | "emquest_output_import" | "legacy_certificate" | "unavailable";
             /** Source Id */
             source_id: string | null;
             /** Value Db */
