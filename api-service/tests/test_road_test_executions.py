@@ -658,6 +658,50 @@ def test_vrt_pdf_retry_uses_row_time_not_old_payload_or_retry_time(client, tmp_p
     assert stamp in cover
 
 
+@pytest.mark.parametrize(("initial", "late_after_read"), [("failed", False), ("pending", True)])
+def test_late_vrt_retry_keeps_winning_pdf_and_status(client, tmp_path, monkeypatch, initial, late_after_read):
+    from app.models.report import TestReport
+    from app.services import report_service
+
+    monkeypatch.chdir(tmp_path)
+    with _TestingSessionLocal() as db:
+        report = TestReport(
+            title="模拟路测报告", report_type="single_execution", format="pdf",
+            generated_by="System (Auto-Archive)", status=initial, road_test_execution_id="retry-race",
+            error_message="模拟报告生成失败", content_data={
+                "vrt_archive_trust_schema_version": 2, "mode": "digital_twin", "observations": [],
+            },
+        )
+        db.add(report)
+        db.commit()
+        url = f"/api/v1/reports/{report.id}"
+
+    def publish():
+        assert client.post(url + "/generate").status_code == 200
+        pdf = client.get(url + "/download")
+        assert pdf.is_success and pdf.content.startswith(b"%PDF")
+        return pdf.content
+
+    if late_after_read:
+        # 第二个窗口已读到待重试，恰好在取得写入权前第一个窗口成功。
+        original_claim = report_service.claim_report_generation
+
+        def claim_after_winner(db, report_id, **kwargs):
+            nonlocal winner
+            monkeypatch.setattr(report_service, "claim_report_generation", original_claim)
+            winner = publish()
+            return original_claim(db, report_id, **kwargs)
+
+        monkeypatch.setattr(report_service, "claim_report_generation", claim_after_winner)
+    else:
+        winner = publish()
+
+    late = client.post(url + "/generate")
+    assert late.status_code == 409
+    assert client.get(url).json()["status"] == "completed"
+    assert client.get(url + "/download").content == winner
+
+
 def test_legacy_client_setup_cannot_authorize_or_describe_a_conducted_run(client, monkeypatch):
     from app.api import road_test_conducted
     from app.schemas.road_test.execution import TestMode
