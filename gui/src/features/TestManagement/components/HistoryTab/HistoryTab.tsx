@@ -78,6 +78,9 @@ function getStatusLabel(status: string): string {
 }
 
 function getCompletionBadge(record: TestExecutionRecord): { color: string; label: string } {
+  if (record.executed_by === 'test_case_runner' && record.status === 'cancelled') {
+    return { color: 'orange', label: '已登记取消' }
+  }
   const semantic = record.execution_evidence_outcome.completion_semantic
   if (semantic === 'valid_test_completed') {
     return { color: 'green', label: '有效测试完成' }
@@ -136,7 +139,7 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(undefined)
   const [currentPage, setCurrentPage] = useState(1)
   const [detailModalOpened, setDetailModalOpened] = useState(false)
-  const [openedRecord, setSelectedRecord] = useState<TestExecutionRecord | null>(null)
+  const [openedId, setOpenedId] = useState<string>()
   const itemsPerPage = 10
 
   // Query hooks (内审 F2: data 是 {total, items} — total 来自后端,
@@ -147,7 +150,12 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
   })
   const historyRecords = isError ? undefined : historyPage?.items
   const backendTotal = historyPage?.total ?? 0
-  const selectedRecord = historyRecords?.find(row => row.id === openedRecord?.id) ?? openedRecord
+  // 完成后会从“进行中”列表移除。按编号重新查，不回退到打开时的旧状态。
+  const listed = historyRecords?.find(row => row.id === openedId)
+  const byId = useTestHistory({ execution_id: openedId }, detailModalOpened && !!openedId && !listed)
+  const selectedRecord = listed ?? (byId.isSuccess && !byId.isFetching
+    ? byId.data.items.find(row => row.id === openedId) ?? null
+    : null)
   const detailQuery = useQuery({
     queryKey: ['test-execution-detail', selectedRecord?.id, selectedRecord?.status],
     queryFn: () => getCaseExecutionStatus(selectedRecord!.id),
@@ -186,7 +194,7 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
   const totalPages = Math.ceil(filteredRecords.length / itemsPerPage)
 
   const handleViewDetails = (record: TestExecutionRecord) => {
-    setSelectedRecord(record)
+    setOpenedId(record.id)
     setDetailModalOpened(true)
   }
 
@@ -512,6 +520,9 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
         title="执行详情"
         size="lg"
       >
+        {!selectedRecord && (
+          <Text>{byId.isFetching ? '正在读取本次执行…' : '无法核对最新状态，请关闭详情后刷新列表。'}</Text>
+        )}
         {selectedRecord && (
           <Stack gap="md">
             <Paper p="md" withBorder>
@@ -519,6 +530,9 @@ export function HistoryTab({ onViewLogs, initialId }: HistoryTabProps = {}) {
                 基本信息
               </Text>
               <Stack gap="xs">
+                {selectedRecord.status === 'cancelled' && selectedRecord.executed_by === 'test_case_runner' && (
+                  <Text size="sm">取消记录不能证明设备已经停止。收尾后请刷新执行历史，核对是否有清理失败。</Text>
+                )}
                 <Group justify="space-between">
                   <Text size="sm" c="dimmed">
                     测试用例:

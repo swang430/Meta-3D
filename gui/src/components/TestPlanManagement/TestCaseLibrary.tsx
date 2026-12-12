@@ -182,8 +182,8 @@ export function TestCaseLibrary({
           });
         } else if (st.status === 'cancelled') {
           notifications.show({
-            title: '用例执行已取消',
-            message: '已记录取消。当前操作可能仍在收尾，请以设备状态为准。',
+            title: '已登记取消',
+            message: '当前操作可能仍在收尾。请核对设备状态，收尾后刷新执行历史查看最终结果。',
             color: 'yellow',
           });
         } else {
