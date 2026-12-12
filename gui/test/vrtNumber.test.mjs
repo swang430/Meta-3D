@@ -1,6 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { formatVrtNumber, mockBatchPositions } from '../src/components/VirtualRoadTest/vrtNumber.ts'
+import { roadReportContent } from '../src/components/VirtualRoadTest/roadReportContent.ts'
+
+test('归档详情使用路测实际耗时和模式，保留原始终态和播放依据，不改变普通报告', () => {
+  const data = { mode: 'digital_twin', duration_s: 0.0666, status: 'completed',
+    twin_playback: { finish_reason: 'manual', playback_s: 66.6, wall_time_s: 0.0666 } }
+  const report = roadReportContent(data)
+  assert.equal(report.execution.mode, data.mode)
+  assert.equal(report.execution.duration_s, 0.0666)
+  assert.equal(report.source, 'road_test')
+  assert.equal(report.twin_playback.finish_reason, 'manual')
+  assert.equal(roadReportContent({ ...data, duration_s: 0 }).execution.duration_s, 0)
+  assert.equal(roadReportContent(report), report)
+  const normal = { source: 'test_plan', execution: { status: 'failed' } }
+  assert.equal(roadReportContent(normal), normal)
+})
 
 test('播放和吞吐读数保留千分位，零、未知和微小值可区分', () => {
   assert.equal(formatVrtNumber(66.59999999999859), '66.6')

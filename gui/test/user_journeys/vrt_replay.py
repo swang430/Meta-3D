@@ -8,7 +8,7 @@ from pypdf import PdfReader
 from tasks import button, case_library, tab
 
 
-def archive_copy(page, run, key, pdf, title):
+def archive_copy(page, run, key, pdf, ident):
     pages = [p.extract_text().strip() for p in PdfReader(pdf).pages]
     assert len(pages) >= 2 and all(pages), [len(p) for p in pages]
     text = "\n".join(pages)
@@ -16,8 +16,20 @@ def archive_copy(page, run, key, pdf, title):
     page.keyboard.press("Escape")
     tab(page, "数据归档与报告")
     tab(page, "我的报告")
-    # 每次操作后立刻查最新同名记录；用完整文件摘要排除同名误选。
-    row = page.get_by_role("row").filter(has_text=title).first
+    # 传导和空口可能同名，按执行编号定位，不依赖列表排序。
+    row = page.get_by_role("row").filter(has_text=ident)
+    expect(row).to_have_count(1)
+    row.get_by_role("button").filter(has=page.locator("svg.tabler-icon-eye")).click()
+    detail = page.get_by_role("dialog", name="报告详情")
+    expect(detail.get_by_text("虚拟路测", exact=True)).to_be_visible()
+    if key.startswith("twin-"):
+        expect(detail).to_contain_text("已提前停止" if key == "twin-stop" else "到达路线终点")
+        if key == "twin-stop":
+            expect(detail.get_by_text("未触发", exact=True)).to_have_count(3)
+    else:
+        expect(detail.get_by_text("模拟播放位置（秒）", exact=True)).to_be_visible()
+    run.capture(page, key + "-detail")
+    page.keyboard.press("Escape")
     download = row.get_by_role("button").filter(has=page.locator("svg.tabler-icon-download"))
     download.hover()
     expect(page.get_by_text("下载报告", exact=True).first).to_be_visible()
@@ -45,8 +57,7 @@ def history(page, run, mode):
     assert any(s["metric"] == "playback_position_s" and s["value"] is not None
                and s["provenance"] == "simulated" for s in samples)
     assert all(s.get("device_playback_time_s") is None for s in samples)
-    text = archive_copy(page, run, mode, run.out / (mode + "-archive.pdf"),
-                        record["scenario_name"])
+    text = archive_copy(page, run, mode, run.out / (mode + "-archive.pdf"), ident)
     assert "模拟播放" in text and "设备时间未测" in text
     if mode == "ota":
         assert "假定恒速 5 m/s 推算" in text
@@ -89,7 +100,7 @@ def twin(page, run, action):
         link.click()
     pdf = run.out / (key + ".pdf")
     dl.value.save_as(pdf)
-    text = archive_copy(page, run, key, pdf, "数字孪生模拟报告: Highway High Speed")
+    text = archive_copy(page, run, key, pdf, ident)
     for second in (20, 40, 60):
         status = "未触发" if action == "stop" else "已触发"
         assert f"{second} 秒 · 人工编排 · {status}" in text

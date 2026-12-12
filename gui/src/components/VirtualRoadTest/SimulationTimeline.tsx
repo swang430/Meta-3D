@@ -15,7 +15,7 @@ const STATUS_LABELS: Record<'triggered' | 'pending' | 'out_of_route', { label: s
   out_of_route: { label: '超出路线未测', color: 'orange' },
 }
 
-export function TwinEventTable({ events }: { events: TwinScheduledEvent[] }) {
+export function TwinEventTable({ events, terminal = false }: { events: TwinScheduledEvent[]; terminal?: boolean }) {
   if (!events.length) return <Text size="sm" c="dimmed">当前场景未定义道路事件。</Text>
   return <ScrollArea.Autosize mah={220}><Table>
     <Table.Thead><Table.Tr>
@@ -34,7 +34,7 @@ export function TwinEventTable({ events }: { events: TwinScheduledEvent[] }) {
         <Table.Td>{ev.event_type}</Table.Td>
         <Table.Td>{ev.origin_label ?? ev.origin}</Table.Td>
         <Table.Td><Badge size="sm" color={scopeInfo.color} variant="light">{scopeInfo.label}</Badge></Table.Td>
-        <Table.Td><Badge size="sm" color={statusInfo.color} variant="outline">{statusInfo.label}</Badge></Table.Td>
+        <Table.Td><Badge size="sm" color={statusInfo.color} variant="outline">{terminal && ev.status === 'pending' ? '未触发' : statusInfo.label}</Badge></Table.Td>
         <Table.Td>{ev.description ? `${ev.description} · ` : ''}{ev.handling_note}</Table.Td>
       </Table.Tr>
     })}</Table.Tbody>
@@ -71,7 +71,7 @@ export function ThroughputPlot({ title, axis, x, y }: { title: string; axis: str
     useResizeHandler style={{ width: '100%' }} config={{ displayModeBar: false, responsive: true }} />
 }
 
-export function SimulationTimeline({ timeline }: { timeline: TwinTimeline }) {
+export function SimulationTimeline({ timeline, terminal = false }: { timeline: TwinTimeline; terminal?: boolean }) {
   if (timeline.provenance !== 'simulated' || timeline.formal_kpi !== false || !timeline.points.length)
     return <Text>暂无可核验的模拟样本。</Text>
   const points = timeline.points
@@ -81,7 +81,7 @@ export function SimulationTimeline({ timeline }: { timeline: TwinTimeline }) {
       y={points.map(p => p.provenance === 'simulated' ? p.dl_throughput_mbps : null)} />
     {timeline.events && timeline.events.length > 0 && <>
       <Text fw={600} size="sm">道路事件排程（区分原 RT 传播、实际业务与纯注记）</Text>
-      <TwinEventTable events={timeline.events} />
+      <TwinEventTable events={timeline.events} terminal={terminal} />
     </>}
     <ScrollArea.Autosize mah={220}><Table>
       <Table.Thead><Table.Tr>

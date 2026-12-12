@@ -130,7 +130,9 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
         {(status === 'running' || status === 'paused') && <Button loading={action.isPending} onClick={() => action.mutate('stop')}>停止数字孪生</Button>}
         {status === 'running' && <Button variant="light" loading={action.isPending} onClick={() => action.mutate('complete')}>生成剩余模拟样本并结束</Button>}
         {id && terminal && <Button variant="light" onClick={() => setReport(true)}>查看模拟报告</Button>}
-        {terminal && (receipt?.status === 'missing' || receipt?.status === 'completed') &&
+        {terminal && receipt?.status === 'rebuild' &&
+          <Button loading={archive.isPending} onClick={() => archive.mutate()}>从原执行重建模拟报告</Button>}
+        {terminal && receipt?.status === 'missing' &&
           <Button disabled={archive.isSuccess} loading={archive.isPending} onClick={() => archive.mutate()}>归档模拟报告</Button>}
         {(terminal || missing || (detail.data && !matches)) && !initialId && <Button variant="subtle" onClick={() => {
           sessionStorage.removeItem('vrt-twin:' + scenario.id)
@@ -162,7 +164,7 @@ export function DigitalTwinExecutionModal({ scenario, initialId, onViewExecution
       {[archive.error, observations.error, action.error, detail.error, timeline.error, records.error, comparison.error].map((error, index) => error && <Alert key={index} color="red">{preparationError(error)}</Alert>)}
       {detail.data && !matches && <Alert color="red">保存的执行编号与本场景和模式不符，请重新准备。</Alert>}
       {matches && <ModelInput input={snapshot} />}
-      {data && <SimulationTimeline timeline={data} />}
+      {data && <SimulationTimeline timeline={data} terminal={terminal} />}
       {matches && status !== 'idle' && <Select label="选择传导记录进行对照" searchable clearable value={conducted} onChange={setConducted}
         data={(records.data || []).filter(r => r.mode === 'conducted').map(r => ({ value: r.execution_id, label: r.scenario_name + ' · ' + r.execution_id }))} />}
       {observations.data && <>

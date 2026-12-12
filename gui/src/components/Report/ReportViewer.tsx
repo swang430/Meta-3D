@@ -9,6 +9,8 @@ import { ExecutionObservations } from '../VirtualRoadTest/ExecutionObservations'
  */
 
 import { ModelInput, SimulationTimeline } from '../VirtualRoadTest/SimulationTimeline'
+import { formatVrtNumber } from '../VirtualRoadTest/vrtNumber'
+import { roadReportContent } from '../VirtualRoadTest/roadReportContent'
 import { CopyableId } from '../CopyableId'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -99,7 +101,8 @@ export function ReportViewer({ reportId, contentData, title }: Props) {
   })
 
   // Use direct contentData or from API response
-  const content = contentData || report?.content_data
+  const raw = contentData || report?.content_data
+  const content = raw && !contentData && report?.road_test_execution_id ? roadReportContent(raw) : raw
 
   if (reportId && !contentData) {
     if (isLoading) {
@@ -137,8 +140,13 @@ export function ReportViewer({ reportId, contentData, title }: Props) {
         <CalibrationAuditExport key={report.id} reportId={report.id} />}
       {(content.mode === 'digital_twin' || content.execution?.mode === 'digital_twin') && <Alert title="数字孪生模拟报告">
         模拟样本不参与正式性能判定。
+        {content.twin_playback && <Text>播放时长 {formatVrtNumber(content.twin_playback.playback_s)} 秒 · 实际耗时 {formatVrtNumber(content.twin_playback.wall_time_s)} 秒
+          {content.twin_playback.finish_reason && ' · ' + ({
+            natural: '到达路线终点', manual: '主动补全剩余模拟样本', stopped: '已提前停止', interrupted: '服务中断，仅保留已保存进度',
+          }[content.twin_playback.finish_reason] ?? '结束原因未知')}</Text>}
         <ModelInput input={content.simulation_input} />
-        {content.simulation_timeline && <SimulationTimeline timeline={content.simulation_timeline} />}
+        {content.simulation_timeline && <SimulationTimeline timeline={content.simulation_timeline}
+          terminal={['completed','stopped','failed'].includes(content.execution?.status)} />}
       </Alert>}
       {content.ota_setup && <OtaSetup snapshot={content.ota_setup} />}
       {content.conducted_setup && <ConductedSetup snapshot={content.conducted_setup} />}
@@ -359,7 +367,9 @@ function OverviewTab({ content }: { content: ReportContentData }) {
         <Card withBorder p="sm">
           <Text size="xs" c="dimmed" fw={500}>持续时间</Text>
           <Text size="sm">
-            {content.execution?.duration_s ? `${Math.round(content.execution.duration_s)}s` : '-'}
+            {content.source === 'road_test'
+              ? formatVrtNumber(content.execution?.duration_s) + ' 秒'
+              : content.execution?.duration_s ? `${Math.round(content.execution.duration_s)}s` : '-'}
           </Text>
         </Card>
         <Card withBorder p="sm">
@@ -477,7 +487,7 @@ function ConfigurationTab({ content }: { content: ReportContentData }) {
           <SimpleGrid cols={4} spacing="md">
             <div>
               <Text size="xs" c="dimmed">持续时间</Text>
-              <Text size="sm" fw={500}>{content.route.duration_s.toFixed(1)}s</Text>
+              <Text size="sm" fw={500}>{content.source === 'road_test' ? formatVrtNumber(content.route.duration_s) : content.route.duration_s.toFixed(1)}s</Text>
             </div>
             <div>
               <Text size="xs" c="dimmed">总距离</Text>
@@ -487,10 +497,10 @@ function ConfigurationTab({ content }: { content: ReportContentData }) {
               <Text size="xs" c="dimmed">航点数</Text>
               <Text size="sm" fw={500}>{content.route.waypoint_count}</Text>
             </div>
-            {content.route.avg_speed_kmh && (
+            {content.route.avg_speed_kmh != null && (
               <div>
                 <Text size="xs" c="dimmed">平均速度</Text>
-                <Text size="sm" fw={500}>{content.route.avg_speed_kmh} km/h</Text>
+                <Text size="sm" fw={500}>{content.source === 'road_test' ? formatVrtNumber(content.route.avg_speed_kmh) : content.route.avg_speed_kmh} km/h</Text>
               </div>
             )}
           </SimpleGrid>

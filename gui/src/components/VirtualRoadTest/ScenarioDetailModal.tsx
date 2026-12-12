@@ -4,6 +4,7 @@
  * Display complete scenario configuration and parameters
  */
 
+import { formatVrtNumber } from './vrtNumber'
 import { useQuery } from '@tanstack/react-query'
 import {
   Modal,
@@ -106,7 +107,7 @@ export function ScenarioDetailModal({ opened, onClose, scenario }: Props) {
                 时长 / 距离
               </Text>
               <Text size="sm">
-                {Math.round(scenario.duration_s)}s / {Math.round(scenario.distance_m)}m
+                {formatVrtNumber(scenario.duration_s)}s / {Math.round(scenario.distance_m)}m
               </Text>
             </div>
           </Group>
@@ -318,7 +319,7 @@ export function ScenarioDetailModal({ opened, onClose, scenario }: Props) {
                         路线时长
                       </Text>
                       <Text size="sm">
-                        {scenarioDetail.route?.duration_s || 0} s
+                        {formatVrtNumber(scenarioDetail.route?.duration_s)} s
                       </Text>
                     </div>
                     <div>
@@ -363,7 +364,7 @@ export function ScenarioDetailModal({ opened, onClose, scenario }: Props) {
                           数据率
                         </Text>
                         <Text size="sm">
-                          {scenarioDetail.traffic.data_rate_mbps || 0} Mbps
+                          {formatVrtNumber(scenarioDetail.traffic.data_rate_mbps)} Mbps
                         </Text>
                       </div>
                     </SimpleGrid>

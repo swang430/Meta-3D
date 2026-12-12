@@ -297,6 +297,9 @@ export function ReportList({ onView, onDownload, onDelete }: ReportListProps) {
                 <Table.Tr key={report.id}>
                   <Table.Td>
                     <Text fw={500}>{report.title}</Text>
+                    {report.road_test_execution_id && <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                      路测执行编号：{report.road_test_execution_id}
+                    </Text>}
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm">{report.report_type}</Text>

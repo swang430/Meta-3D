@@ -5880,7 +5880,7 @@ export interface components {
             /** Duration S */
             duration_s: number | null;
             /** Progress Percent */
-            progress_percent: number;
+            progress_percent: number | null;
             /** Created By */
             created_by: string | null;
         };
@@ -5900,14 +5900,14 @@ export interface components {
             status: components["schemas"]["ExecutionStatus"];
             /**
              * Progress Percent
-             * @description Progress percentage (0-100)
+             * @description 进度百分比（0 至 100），数字孪生没有可靠进度时为空
              */
-            progress_percent: number;
+            progress_percent: number | null;
             /**
              * Elapsed Time S
-             * @description Elapsed time in seconds
+             * @description 实际经过秒数，数字孪生中断后无法确认时为空
              */
-            elapsed_time_s: number;
+            elapsed_time_s: number | null;
             /**
              * Remaining Time S
              * @description Estimated remaining time
@@ -5946,6 +5946,11 @@ export interface components {
                 [key: string]: number;
             } | null;
             /**
+             * Conducted Stop Pending
+             * @description 原传导执行仍有设备端口待复核停止
+             */
+            conducted_stop_pending: boolean;
+            /**
              * Instruments Connected
              * @description Instruments connected
              */
@@ -5967,11 +5972,6 @@ export interface components {
              * @description Warning messages
              */
             warnings?: string[];
-            /**
-             * Conducted Stop Pending
-             * @description 原传导执行仍有设备端口待复核停止
-             */
-            conducted_stop_pending: boolean;
         };
         /**
          * BaseStationConfigDetail
@@ -6580,7 +6580,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "missing" | "generating" | "completed" | "failed" | "unknown";
+            status: "missing" | "generating" | "completed" | "failed" | "rebuild" | "unknown";
             /** Report Id */
             report_id?: string | null;
             /** Error */
