@@ -34,18 +34,37 @@ def _row(db,lab_id,job_id):
     return row
 
 
+def _matches_frozen_items(value):
+    """精简历史会裁去计划；不能用剩余进度项自证完整。"""
+    plan=value.get('plan')
+    frozen=plan.get('items') if isinstance(plan,dict) else None
+    if not isinstance(frozen,list) or not frozen or len(frozen)!=len(value['items']):
+        return False
+    seen=set()
+    for expected,actual in zip(frozen,value['items']):
+        ident=actual.get('item_id')
+        if (not isinstance(ident,str) or not ident.strip() or ident in seen or
+                not isinstance(expected,dict) or expected.get('item_id')!=ident or
+                not isinstance(expected.get('request'),dict) or expected['request']!=actual.get('request')):
+            return False
+        seen.add(ident)
+    return True
+
+
 def _record(db,row, *, compact=False):
     """序列化缺损历史只显示unknown，不重建计划或释放证明。"""
     try:
         value=jobs.read_record(db,row)
-        if compact and value.get('plan',{}).get('items'):
-            value={**value,'plan':None}
-        return BatchJobRecord.model_validate(value)
+        if not compact:
+            return BatchJobRecord.model_validate(value)
+        if _matches_frozen_items(value):
+            return BatchJobRecord.model_validate({**value,'plan':None})
     except LookupError as exc:
         raise HTTPException(404,str(exc)) from exc
     except ValidationError:
-        return BatchJobRecord(job_id=row.id,lab_id=row.lab_profile_id,status='incomplete',
-            finalization_committed=False,f64_control_released=None,items=[],error='批审计记录缺损，需现场核验')
+        pass  # 与清单不一致一样，返回未核实记录。
+    return BatchJobRecord(job_id=row.id,lab_id=row.lab_profile_id,status='incomplete',
+        finalization_committed=False,f64_control_released=None,items=[],error='批审计记录缺损，需现场核验')
 
 
 @router.post(BASE+'/preview',response_model=BatchPlan)

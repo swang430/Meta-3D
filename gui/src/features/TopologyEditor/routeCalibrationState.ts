@@ -221,6 +221,9 @@ export function batchPureSimulationEnded(job:BatchJobRecord|undefined,records:Fi
     job.items.length>0&&batchChildrenVerified(job,records)&&job.items.every(item=>item.run_id&&
       records.some(record=>record.run_id===item.run_id&&simulationVerified(item,record))))
 }
+export function damagedBatchSummary(row:BatchJobRecord|undefined) {
+  return row?.status==='incomplete'&&!row.items.length&&!row.plan&&!row.preview_digest&&!row.idempotency_key
+}
 export function findUnsettledBatch(history:BatchJobRecord[]|undefined,records:FixedRouteRecord[]=[]) {
   // 恢复与运行中释放读同一个服务器安全结束判据；中断或缺损不是已停发。
   return history?.find(row=>!batchCanRelease(row,records.filter(r=>r.result?.states?.batch_job_id===row.job_id)))

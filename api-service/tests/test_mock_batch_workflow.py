@@ -54,6 +54,49 @@ def test_same_request_one_batch(client, configured, db_session, topology_two_cha
     assert client.get(url, params={'compact': True}).json()[0]['plan'] is None
 
 
+def test_compact_history_checks_frozen_items(client, configured, db_session, topology_two_chains, batch_mock):
+    jobs, _ = batch_mock
+    url = root(configured)
+    body = preview(client, url, automatic(topology_two_chains))
+    ident = client.post(url, json=body, headers={'Idempotency-Key': str(uuid4())}).json()['job_id']
+    path = url + '/' + ident
+    batch_wait(client, path + '/progress', 'completed')
+    summary = client.get(url, params={'compact': True}).json()[0]
+    assert summary['finalization_committed'] and summary['plan'] is None and len(summary['items']) == 2
+    parent = db_session.get(DiagnosticRun, UUID(ident))
+    original = jobs._payload(parent)
+    for fault in ('truncated', 'reordered', 'duplicate', 'wrong_request', 'empty', 'no_items', 'bad_item', 'missing'):
+        saved = deepcopy(original)
+        items, frozen = saved['items'], saved['plan']['items']
+        if fault == 'truncated':
+            items.pop()
+        elif fault == 'reordered':
+            items.reverse()
+        elif fault == 'duplicate':
+            items[1]['item_id'] = frozen[1]['item_id'] = frozen[0]['item_id']
+        elif fault == 'wrong_request':
+            items[1]['request'] = items[0]['request']
+        elif fault == 'empty':
+            items.clear()
+            frozen.clear()
+        elif fault == 'no_items':
+            del saved['plan']['items']
+        elif fault == 'bad_item':
+            frozen[1] = None
+        else:
+            del saved['plan']
+        jobs._save_parent(parent, saved)
+        db_session.commit()
+        evidence = deepcopy(parent.sequence_evidence)
+        response = client.get(url, params={'compact': True})
+        assert response.status_code == 200
+        record = response.json()[0]
+        assert record['status'] == 'incomplete', fault
+        assert not record['finalization_committed'] and record['f64_control_released'] is None
+        db_session.refresh(parent)
+        assert parent.sequence_evidence == evidence
+
+
 async def test_receipt_during_validation_does_not_dispatch(db_session, configured, topology_two_chains, batch_mock):
     import asyncio
     from app.schemas.route_batch import BatchPlanRequest

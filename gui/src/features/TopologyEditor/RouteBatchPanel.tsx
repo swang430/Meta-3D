@@ -11,7 +11,7 @@ import {MockCalibrationResult} from './MockCalibrationResult'
 import {batchResultRecord} from './calibrationResultView'
 import {withSimulationMarker} from '../LabWorkspace/fixedRouteDisplay'
 import { batchCanRelease, batchItemRoute, batchPureSimulationEnded, batchCounts, batchStartAttempt, batchStartRequest, batchToneState, batchRejectionCanRelease, findUnsettledBatch, buildBatchContinue,
-  afterContinue, batchReviewTarget, batchCableDisplay, batchTableDisplay, buildBatchRequest, changedChildIds, batchChildrenVerified,
+  afterContinue, batchReviewTarget, batchCableDisplay, batchTableDisplay, buildBatchRequest, changedChildIds, batchChildrenVerified, damagedBatchSummary,
   routeMatchesSaved, routeGraphMatchesSaved, type BatchStartAttempt, type BatchReferenceFields, type RouteScope } from './routeCalibrationState'
 
 // 未知启动身份与全局工作锁一起跨卸载保存；只读空历史不能删除它。
@@ -92,9 +92,14 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
       setActiveId(row.job_id);setUnknown(false);setError('')
     }
     if(session.polling)return
+    const observation=['batch-observation',scope.labId,row.job_id]
+    if(checkingHistory&&damagedBatchSummary(row)){
+      // 不以只读详情替代被拒绝的摘要；保留占用，等操作员重新读取历史核对同一批。
+      cache.setQueryData<Observation>(observation,{row,records:[],checkingHistory})
+      return
+    }
     session.polling=true
     const owner=session
-    const observation=['batch-observation',scope.labId,row.job_id]
     cache.setQueryData<Observation>(observation,{records:[],checkingHistory})
     void(async()=>{
       let previous:BatchJobRecord|undefined
@@ -160,12 +165,16 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
   useEffect(()=>{
     const session=sessions.get(key)
     if(session?.jobId&&!activeId){setActiveId(session.jobId);setUnknown(false);return}
+    if(session?.jobId===activeId&&session&&!session.polling&&!history.isFetching&&!history.isError&&history.isFetchedAfterMount){
+      const fresh=history.data?.find(row=>row.job_id===activeId)
+      if(fresh)track(fresh,fresh.finalization_committed||damagedBatchSummary(fresh))
+    }
     if(activeId||session?.attempt||history.isFetching||history.isError||!history.isFetchedAfterMount)return
     const knownChildren=[...verified.current.values()].flat()
     const running=history.data?.find(row=>['running','waiting_manual','paused_failure'].includes(row.status))??
       findUnsettledBatch(history.data,knownChildren)
-    if(running)track(running,running.finalization_committed===true)
-  },[history.data,history.isFetching,history.isFetchedAfterMount,activeId])
+    if(running)track(running,running.finalization_committed||damagedBatchSummary(running))
+  },[history.data,history.isFetching,history.isError,history.isFetchedAfterMount,activeId])
   const clearPreview=()=>{inputVersion.current++;previewRequest.current=null;setPlan(null);setRequest(null);setOperator('');setNote('');setError('')}
   const preview=useMutation({mutationFn:(body:BatchPlanRequest)=>previewRouteCalibrationBatch(scope.labId,body),
     onMutate:body=>{previewRequest.current=body},
@@ -325,7 +334,8 @@ export function RouteBatchPanel({scope,paths,blocked,fieldUnavailable,onSelectRo
       <Button loading={receipt.isFetching} disabled={!attempt} onClick={()=>void receipt.refetch()}>只读核对本次受理状态</Button></Alert>}
     <Button variant="light" loading={history.isFetching} onClick={()=>{void history.refetch();if(viewId)void viewed.refetch()}}>读取批历史／恢复活动批</Button>
     {error&&<Alert color="red" style={{whiteSpace:'pre-wrap'}}>{error}</Alert>}
-    {activeId&&checkingHistory&&<Alert color="yellow">正在核对历史批次 {activeId} 的子项与清理凭据，核实前暂不能启动。{active.data?.error??current?.error}</Alert>}
+    {activeId&&checkingHistory&&<Alert color="yellow">{damagedBatchSummary(current)?
+      '历史批次清单缺损，暂不能启动。核实后请重新读取批历史。':'正在核对历史批次的子项与清理凭据，核实前暂不能启动。'}{activeId} · {active.data?.error??current?.error}</Alert>}
     {activeId&&!checkingHistory&&(!current||active.isError)&&<Alert color="yellow">活动批状态未知，保留锁与取消入口，不认为停发、释放或最终提交。</Alert>}
     {current&&!checkingHistory&&renderJob(current,false)}
     {current&&!checkingHistory&&<MockCalibrationResult key={`${scope.labId}:${current.job_id}`} records={childRecords.filter(r=>r.lab_profile_id===scope.labId&&current.items.some(i=>i.run_id===r.run_id))}/>}

@@ -188,6 +188,14 @@ test('既有仪器JSON保存链序列化保留操作员端口配对，不删掉�
       topology_input_pin:'physical-in',topology_output_pin:'physical-out',note:'现场声明'}}}}})
   }finally{adapter.restore()}
 })
+test('无身份的损坏摘要不能降级到完整记录自动解锁；保留有身份的活动批恢复',()=>{
+  const damaged=job({status:'incomplete',items:[],finalization_committed:false})
+  assert.equal(state.damagedBatchSummary(damaged),true)
+  assert.equal(state.batchCanRelease(damaged),false)
+  assert.equal(state.damagedBatchSummary(job({status:'incomplete',preview_digest:'digest',idempotency_key:'key'})),false)
+  assert.equal(state.damagedBatchSummary(job({status:'running',items:[]})),false)
+  assert.equal(state.damagedBatchSummary(undefined),false)
+})
 test('新页面恢复服务器未安全结束批，不只恢复运行三态，也不锁已安全真实或模拟历史',()=>{
   const safe=job({job_id:'safe',status:'completed',f64_control_released:true,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:true})
   const simulated=job({job_id:'safe-simulated',status:'completed',f64_control_released:null,finalization_committed:true,finalization_id:'final',
