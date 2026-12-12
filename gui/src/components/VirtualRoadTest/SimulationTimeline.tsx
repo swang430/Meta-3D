@@ -72,18 +72,19 @@ export function ThroughputPlot({ title, axis, x, y }: { title: string; axis: str
 }
 
 export function SimulationTimeline({ timeline, terminal = false }: { timeline: TwinTimeline; terminal?: boolean }) {
-  if (timeline.provenance !== 'simulated' || timeline.formal_kpi !== false || !timeline.points.length)
+  if (timeline.provenance !== 'simulated' || timeline.formal_kpi !== false)
     return <Text>暂无可核验的模拟样本。</Text>
   const points = timeline.points
   return <Stack gap="xs"><Text fw={600}>模拟时间轴</Text>
     {timeline.playback_basis_label && <Text size="sm" c="dimmed">{timeline.playback_basis_label}</Text>}
-    <ThroughputPlot title="数字孪生模拟" axis="场景时间（秒）" x={points.map(p => p.source_frame_time_s)}
-      y={points.map(p => p.provenance === 'simulated' ? p.dl_throughput_mbps : null)} />
+    {!points.length ? <Text>暂无可核验的模拟样本。</Text>
+      : <ThroughputPlot title="数字孪生模拟" axis="场景时间（秒）" x={points.map(p => p.source_frame_time_s)}
+        y={points.map(p => p.provenance === 'simulated' ? p.dl_throughput_mbps : null)} />}
     {timeline.events && timeline.events.length > 0 && <>
       <Text fw={600} size="sm">道路事件排程（区分原 RT 传播、实际业务与纯注记）</Text>
       <TwinEventTable events={timeline.events} terminal={terminal} />
     </>}
-    <ScrollArea.Autosize mah={220}><Table>
+    {points.length > 0 && <ScrollArea.Autosize mah={220}><Table>
       <Table.Thead><Table.Tr>
         <Table.Th>场景时间（秒）</Table.Th>
         <Table.Th>车速（km/h）</Table.Th>
@@ -94,6 +95,6 @@ export function SimulationTimeline({ timeline, terminal = false }: { timeline: T
         <Table.Td>{formatVrtNumber(p.speed_kmh, '未记录')}</Table.Td>
         <Table.Td>{p.provenance === 'simulated' ? formatVrtNumber(p.dl_throughput_mbps) : '未核验'}</Table.Td>
       </Table.Tr>)}</Table.Tbody>
-    </Table></ScrollArea.Autosize>
+    </Table></ScrollArea.Autosize>}
   </Stack>
 }
