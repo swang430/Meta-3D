@@ -3016,6 +3016,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/test-executions/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard Executions
+         * @description 主控台只读摘要；任一来源失败时保留另一类，不将读取失败解释为空表。
+         */
+        get: operations["dashboard_executions_api_v1_test_executions_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/test-executions": {
         parameters: {
             query?: never;
@@ -3035,6 +3055,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    execution_id?: string | null;
                     limit?: number;
                     skip?: number;
                     /**
@@ -6054,6 +6075,133 @@ export interface components {
             /** Mock Only */
             mock_only?: boolean | null;
         };
+        /**
+         * CmwTestCaseTemplate
+         * @description 测试用例中登记的 LTE 网络参数，不要求该用例有过成功执行记录。
+         */
+        CmwTestCaseTemplate: {
+            /**
+             * Test Case Id
+             * Format: uuid
+             */
+            test_case_id: string;
+            /** Test Case Name */
+            test_case_name: string;
+            settings: components["schemas"]["CmwSourceSettings"];
+            /** Duplex Mode */
+            duplex_mode: string | null;
+            /** Mimo Layers */
+            mimo_layers: number | null;
+            /** Lte Dl Earfcn */
+            lte_dl_earfcn: number | null;
+            /** Lte Transmission Mode */
+            lte_transmission_mode: string | null;
+            /** Uldl Configuration */
+            uldl_configuration: number | null;
+            /** Special Subframe */
+            special_subframe: number | null;
+            /** Rmc Version */
+            rmc_version: number | null;
+        };
+        /**
+         * RoadParticipant
+         * @description 道路参与者定义与来源标注
+         */
+        RoadParticipant: {
+            /**
+             * Participant Id
+             * @description 参与者标识
+             */
+            participant_id: string;
+            /**
+             * Role
+             * @description 参与者角色
+             * @default other
+             * @enum {string}
+             */
+            role: "ego_vehicle" | "interferer" | "blocker" | "base_station" | "other";
+            /**
+             * Name
+             * @description 参与者名称
+             */
+            name: string;
+            /**
+             * Origin
+             * @description 参与者来源
+             * @default synthetic_demo
+             * @enum {string}
+             */
+            origin: "rt_measured" | "statistical_model" | "synthetic_demo" | "operator_authored" | "unverified";
+            /**
+             * Notes
+             * @description 补充说明
+             */
+            notes?: string | null;
+        };
+        /**
+         * RouteSegment
+         * @description 道路区段定义与来源标注
+         */
+        RouteSegment: {
+            /**
+             * Segment Id
+             * @description 区段标识
+             */
+            segment_id: string;
+            /**
+             * Name
+             * @description 区段名称
+             */
+            name: string;
+            /**
+             * Start Time S
+             * @description 起始时刻（秒）
+             */
+            start_time_s: number;
+            /**
+             * End Time S
+             * @description 结束时刻（秒）
+             */
+            end_time_s: number;
+            /**
+             * Origin
+             * @description 区段数据来源
+             * @default synthetic_demo
+             * @enum {string}
+             */
+            origin: "rt_measured" | "statistical_model" | "synthetic_demo" | "operator_authored" | "unverified";
+            /**
+             * Description
+             * @description 区段说明
+             */
+            description?: string | null;
+        };
+        /**
+         * RtSourceEvidence
+         * @description 原始 RT 射线追踪工程与帧时刻溯源证据（仅具此证据的轨迹才可标为原始 RT 时空重放）。
+         */
+        RtSourceEvidence: {
+            /**
+             * Mpdb Project Id
+             * @description 关联的 MPDB / RT 工程标识
+             */
+            mpdb_project_id: string;
+            /**
+             * Source Sha256
+             * @description 原始工程或清单内容摘要
+             */
+            source_sha256: string;
+            /**
+             * Source Frames
+             * @description 原始射线追踪源帧总数
+             */
+            source_frames: number;
+            /**
+             * Frame Times S
+             * @description 严格递增的原始帧时刻清单（秒）
+             */
+            frame_times_s: number[];
+        };
         /** ConductedOptions */
         ConductedOptions: {
             /** Labs */
@@ -6062,6 +6210,14 @@ export interface components {
             topologies: components["schemas"]["ConductedOption"][];
             /** Assets */
             assets: components["schemas"]["ConductedOption"][];
+            /** Dut Profiles */
+            dut_profiles?: {
+                [key: string]: unknown;
+            }[];
+            /** Sim Profiles */
+            sim_profiles?: {
+                [key: string]: unknown;
+            }[];
         };
         /** ConductedTestSettings */
         ConductedTestSettings: {
@@ -6085,6 +6241,16 @@ export interface components {
             kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
             /** Source Execution Id */
             source_execution_id?: string | null;
+            /** Source Test Case Id */
+            source_test_case_id?: string | null;
+            /** Lte Transmission Mode */
+            lte_transmission_mode?: "TM3" | null;
+            /** Lte Uldl Configuration */
+            lte_uldl_configuration?: (0 | 1 | 2 | 3 | 4 | 5 | 6) | null;
+            /** Lte Special Subframe */
+            lte_special_subframe?: (0 | 1 | 2 | 3 | 4 | 5 | 6 | 7) | null;
+            /** Lte Rmc Version */
+            lte_rmc_version?: (0 | 1) | null;
         };
         /** IdleCellReadback */
         IdleCellReadback: {
@@ -6127,8 +6293,21 @@ export interface components {
             device_configuration_key?: string | null;
             /** Use Lab Wiring */
             use_lab_wiring?: true | null;
+            /** Dut Profile Id */
+            dut_profile_id?: string | null;
+            /** Sim Profile Id */
+            sim_profile_id?: string | null;
+            /** Calibration */
+            calibration?: {
+                [key: string]: unknown;
+            } | null;
             /** Diagnostic Mac Profile */
             diagnostic_mac_profile?: {
+                [key: string]: unknown;
+            } | null;
+            network_test_case?: components["schemas"]["CmwTestCaseTemplate"] | null;
+            /** Network Test Case Changes */
+            network_test_case_changes?: {
                 [key: string]: unknown;
             } | null;
             network_source?: components["schemas"]["CmwNetworkSource"] | null;
@@ -6149,6 +6328,14 @@ export interface components {
             pending_checks?: string[];
             /** Operating Frequency Mhz */
             operating_frequency_mhz?: number | null;
+            /** Dut Profile Snapshot */
+            dut_profile_snapshot?: {
+                [key: string]: unknown;
+            } | null;
+            /** Sim Profile Snapshot */
+            sim_profile_snapshot?: {
+                [key: string]: unknown;
+            } | null;
             /** Playback */
             playback?: {
                 [key: string]: unknown;
@@ -6174,10 +6361,6 @@ export interface components {
             ready: boolean;
             /** Reasons */
             reasons: string[];
-            /** Calibration */
-            calibration?: {
-                [key: string]: unknown;
-            } | null;
         };
         /** DiagnosticRequest */
         DiagnosticRequest: {
@@ -6347,10 +6530,116 @@ export interface components {
              */
             kpi_summary: components["schemas"]["KPISummary"][];
         };
+        /** DashboardExecution */
+        DashboardExecution: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            mode: components["schemas"]["TestMode"] | null;
+            /**
+             * Provenance
+             * @enum {string}
+             */
+            provenance: "software" | "simulated" | "real_binding" | "unknown";
+            /** Status */
+            status: string;
+            /** Started At */
+            started_at: string;
+            /** Duration Sec */
+            duration_sec: number | null;
+            /** Executed By */
+            executed_by: string | null;
+            /** Phases Total */
+            phases_total: number | null;
+            /** Phases Done */
+            phases_done: number | null;
+            /** Phases Failed */
+            phases_failed: number | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Diagnostic Result */
+            diagnostic_result: "partial" | null;
+        };
+        /** DashboardExecutions */
+        DashboardExecutions: {
+            /** Items */
+            items: components["schemas"]["DashboardExecution"][];
+            /** Unavailable Sources */
+            unavailable_sources: ("case" | "vrt")[];
+        };
+        /**
+         * TwinArchive
+         * @description 从当前报告记录读取，不能由执行是否结束推断。
+         */
+        TwinArchive: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "missing" | "generating" | "completed" | "failed" | "unknown";
+            /** Report Id */
+            report_id?: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * TwinPlayback
+         * @description 模型播放进度与真实经过时间分开；重启后不推算中断期间的进度。
+         */
+        TwinPlayback: {
+            /** Playback S */
+            playback_s: number | null;
+            /** Wall Time S */
+            wall_time_s: number | null;
+            /** Finish Reason */
+            finish_reason: ("natural" | "manual" | "stopped" | "interrupted") | null;
+        };
+        /** TwinScheduledEvent */
+        TwinScheduledEvent: {
+            /** Index */
+            index: number;
+            /** Event Type */
+            event_type?: string | null;
+            /** Trigger Time S */
+            trigger_time_s: number;
+            /** Description */
+            description?: string | null;
+            /** Origin */
+            origin: string;
+            /** Origin Label */
+            origin_label?: string | null;
+            /**
+             * Execution Scope
+             * @enum {string}
+             */
+            execution_scope: "rt_embedded_propagation" | "executed_traffic" | "annotation_only";
+            /**
+             * Within Route
+             * @default true
+             */
+            within_route: boolean;
+            /** Segment Id */
+            segment_id?: string | null;
+            /** Participant Ids */
+            participant_ids?: string[];
+            /** Handling Note */
+            handling_note: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "triggered" | "pending" | "out_of_route";
+        };
         /** TwinPoint */
         TwinPoint: {
             /** Source Frame Time S */
             source_frame_time_s: number;
+            /** Speed Kmh */
+            speed_kmh?: number | null;
             /** Dl Throughput Mbps */
             dl_throughput_mbps: number;
             /**
@@ -6363,6 +6652,16 @@ export interface components {
         TwinTimeline: {
             /** Points */
             points: components["schemas"]["TwinPoint"][];
+            /** Events */
+            events?: components["schemas"]["TwinScheduledEvent"][];
+            /** Playback Basis */
+            playback_basis?: ("timed_demo" | "source_spatiotemporal") | null;
+            /** Playback Basis Label */
+            playback_basis_label?: string | null;
+            /** Trajectory Summary */
+            trajectory_summary?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Provenance
              * @constant
@@ -6400,6 +6699,7 @@ export interface components {
          * @description Complete execution report
          */
         ExecutionReport: {
+            twin_playback?: components["schemas"]["TwinPlayback"] | null;
             /** Simulation Input */
             simulation_input?: {
                 [key: string]: unknown;
@@ -7155,6 +7455,8 @@ export interface components {
         TestExecution: {
             /** Diagnostic Result */
             diagnostic_result?: "partial" | null;
+            twin_playback?: components["schemas"]["TwinPlayback"] | null;
+            twin_archive?: components["schemas"]["TwinArchive"] | null;
             /**
              * Execution Id
              * @description Unique execution ID
@@ -11738,6 +12040,26 @@ export interface components {
              */
             description?: string | null;
             /**
+             * Origin
+             * @description 事件来源标注
+             */
+            origin?: ("rt_measured" | "statistical_model" | "synthetic_demo" | "operator_authored" | "unverified") | null;
+            /**
+             * Execution Scope
+             * @description 事件作用类别：rt_embedded_propagation（原 RT 已包含）/ executed_traffic（实际执行业务）/ annotation_only（纯注记）
+             */
+            execution_scope?: ("rt_embedded_propagation" | "executed_traffic" | "annotation_only") | null;
+            /**
+             * Segment Id
+             * @description 关联道路区段标识
+             */
+            segment_id?: string | null;
+            /**
+             * Participant Ids
+             * @description 关联道路参与者标识列表
+             */
+            participant_ids?: string[];
+            /**
              * Impairment Type
              * @description Impairment type
              * @enum {string}
@@ -11971,6 +12293,10 @@ export interface components {
             traffic?: components["schemas"]["TrafficConfig"] | null;
             /** Events */
             events?: (components["schemas"]["HandoverEvent"] | components["schemas"]["BeamSwitchEvent"] | components["schemas"]["RFImpairmentEvent"] | components["schemas"]["TrafficBurstEvent"])[] | null;
+            /** Segments */
+            segments?: components["schemas"]["RouteSegment"][] | null;
+            /** Participants */
+            participants?: components["schemas"]["RoadParticipant"][] | null;
             /** Kpi Definitions */
             kpi_definitions?: components["schemas"]["KPIDefinition"][] | null;
             step_configuration?: components["schemas"]["StepConfiguration"] | null;
@@ -12223,6 +12549,13 @@ export interface components {
              * @description Route description
              */
             description?: string | null;
+            /**
+             * Trajectory Origin
+             * @description 变速轨迹来源（原 RT 实测 / 统计模型 / 软件演示 / 人工编排 / 未核验）
+             */
+            trajectory_origin?: ("rt_measured" | "statistical_model" | "synthetic_demo" | "operator_authored" | "unverified") | null;
+            /** @description 原始 RT 工程、源帧数与帧时刻清单（声明原始 RT 时空重放时必填） */
+            rt_source_evidence?: components["schemas"]["RtSourceEvidence"] | null;
         };
         /**
          * TopologySummary
@@ -12305,6 +12638,18 @@ export interface components {
             standard_station_id?: string | null;
             /** Target Field V M */
             target_field_v_m?: number | null;
+            /** Dut Profile Id */
+            dut_profile_id?: string | null;
+            /** Sim Profile Id */
+            sim_profile_id?: string | null;
+            /** Adaptation Checks */
+            adaptation_checks?: {
+                [key: string]: unknown;
+            }[];
+            /** System Route Calibration */
+            system_route_calibration?: {
+                [key: string]: unknown;
+            } | null;
             /** Calibration Options */
             calibration_options?: {
                 [key: string]: unknown;
@@ -12319,6 +12664,14 @@ export interface components {
             pending_checks?: string[];
             /** Operating Frequency Mhz */
             operating_frequency_mhz?: number | null;
+            /** Dut Profile Snapshot */
+            dut_profile_snapshot?: {
+                [key: string]: unknown;
+            } | null;
+            /** Sim Profile Snapshot */
+            sim_profile_snapshot?: {
+                [key: string]: unknown;
+            } | null;
             /** Playback */
             playback?: {
                 [key: string]: unknown;
@@ -12604,6 +12957,26 @@ export interface components {
              */
             description?: string | null;
             /**
+             * Origin
+             * @description 事件来源标注
+             */
+            origin?: ("rt_measured" | "statistical_model" | "synthetic_demo" | "operator_authored" | "unverified") | null;
+            /**
+             * Execution Scope
+             * @description 事件作用类别：rt_embedded_propagation（原 RT 已包含）/ executed_traffic（实际执行业务）/ annotation_only（纯注记）
+             */
+            execution_scope?: ("rt_embedded_propagation" | "executed_traffic" | "annotation_only") | null;
+            /**
+             * Segment Id
+             * @description 关联道路区段标识
+             */
+            segment_id?: string | null;
+            /**
+             * Participant Ids
+             * @description 关联道路参与者标识列表
+             */
+            participant_ids?: string[];
+            /**
              * Source Cell Id
              * @description Source cell ID
              */
@@ -12647,6 +13020,10 @@ export interface components {
             standard_station_id?: string | null;
             /** Target Field V M */
             target_field_v_m?: number | null;
+            /** Dut Profile Id */
+            dut_profile_id?: string | null;
+            /** Sim Profile Id */
+            sim_profile_id?: string | null;
         };
         /**
          * EventType
@@ -12793,6 +13170,10 @@ export interface components {
             device_configuration_key?: string | null;
             /** Use Lab Wiring */
             use_lab_wiring?: true | null;
+            /** Dut Profile Id */
+            dut_profile_id?: string | null;
+            /** Sim Profile Id */
+            sim_profile_id?: string | null;
         };
         /**
          * RouteType
@@ -12851,6 +13232,26 @@ export interface components {
              * @description Event description
              */
             description?: string | null;
+            /**
+             * Origin
+             * @description 事件来源标注
+             */
+            origin?: ("rt_measured" | "statistical_model" | "synthetic_demo" | "operator_authored" | "unverified") | null;
+            /**
+             * Execution Scope
+             * @description 事件作用类别：rt_embedded_propagation（原 RT 已包含）/ executed_traffic（实际执行业务）/ annotation_only（纯注记）
+             */
+            execution_scope?: ("rt_embedded_propagation" | "executed_traffic" | "annotation_only") | null;
+            /**
+             * Segment Id
+             * @description 关联道路区段标识
+             */
+            segment_id?: string | null;
+            /**
+             * Participant Ids
+             * @description 关联道路参与者标识列表
+             */
+            participant_ids?: string[];
             traffic_type: components["schemas"]["TrafficType"];
             /**
              * Data Volume Mb
@@ -13015,6 +13416,26 @@ export interface components {
              * @description Event description
              */
             description?: string | null;
+            /**
+             * Origin
+             * @description 事件来源标注
+             */
+            origin?: ("rt_measured" | "statistical_model" | "synthetic_demo" | "operator_authored" | "unverified") | null;
+            /**
+             * Execution Scope
+             * @description 事件作用类别：rt_embedded_propagation（原 RT 已包含）/ executed_traffic（实际执行业务）/ annotation_only（纯注记）
+             */
+            execution_scope?: ("rt_embedded_propagation" | "executed_traffic" | "annotation_only") | null;
+            /**
+             * Segment Id
+             * @description 关联道路区段标识
+             */
+            segment_id?: string | null;
+            /**
+             * Participant Ids
+             * @description 关联道路参与者标识列表
+             */
+            participant_ids?: string[];
             /**
              * Source Beam Id
              * @description Source beam ID
@@ -16734,6 +17155,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dashboard_executions_api_v1_test_executions_dashboard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardExecutions"];
                 };
             };
         };
