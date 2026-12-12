@@ -4183,6 +4183,7 @@ class HALModeStatus(BaseModel):
     active_drivers: List[str]
     runtime_state: Literal["ready", "reloading", "unavailable"]
     driver_modes: Dict[str, Literal["mock", "real", "unknown", "unloaded"]]
+    readiness_generated_at_iso: Optional[str]
 
 
 class HALModeSwitchRequest(BaseModel):

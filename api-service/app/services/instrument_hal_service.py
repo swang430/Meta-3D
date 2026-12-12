@@ -1820,12 +1820,14 @@ def hal_runtime_status() -> Dict[str, Any]:
     service = _hal_service
     drivers = dict(service.drivers) if service is not None else {}
     state = "unavailable"
+    report = None
     modes = {}
     if _hal_lifecycle_lock is not None and _hal_lifecycle_lock.locked():
         state = "reloading"
     elif service is not None and service._initialized:
         state = "ready"
-        for key in _MOCK_FALLBACK_BY_CATEGORY.keys() | drivers.keys():
+        report = service.last_readiness_report
+        for key in dict.fromkeys([*_MOCK_FALLBACK_BY_CATEGORY, *drivers]):
             driver = drivers.get(key)
             if driver is None:
                 modes[key] = "unloaded"
@@ -1841,6 +1843,7 @@ def hal_runtime_status() -> Dict[str, Any]:
         "active_drivers": list(drivers),
         "runtime_state": state,
         "driver_modes": modes,
+        "readiness_generated_at_iso": report.generated_at_iso if report is not None else None,
     }
 
 

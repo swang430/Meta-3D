@@ -1,6 +1,6 @@
-// 使用已完成首次配置的独立全模拟实验室，只读状态，不调用切换、重载或连接。
-async (page) => {
-  const status = await page.request.get('/api/v1/instruments/hal/status')
+// 已完成首次配置的独立全模拟实验室。仅在显式声明为临时库时模拟提交后回执丢失。
+async (page, { temporaryLab = false } = {}) => {
+  const status = await page.request.get(new URL('/api/v1/instruments/hal/status', page.url()).href)
   if (!status.ok()) throw new Error('无法核对模拟环境')
   const data = await status.json()
   if (data.runtime_state !== 'ready' || data.mode !== 'mock' ||
@@ -21,4 +21,24 @@ async (page) => {
   await page.getByRole('button', { name: '读取驱动状态' }).click()
   if (!(await refreshed).ok()) throw new Error('读取失败')
   await check()
+  if (!temporaryLab) return
+  const lab = page.getByRole('textbox', { name: '当前 LabProfile' })
+  if (!(await lab.inputValue()).startsWith('P0-10 独立模拟实验室')) throw new Error('非专用模拟实验室')
+  const writes = []
+  page.on('request', request => {
+    if (/\/(driver-mode|hal\/activate)$/.test(request.url())) writes.push(request.method())
+  })
+  await page.route('**/instruments/channelEmulator/driver-mode', async route => {
+    if (route.request().postDataJSON().mode !== 'auto') throw new Error('仅测试跟随全局模拟')
+    const committed = await route.fetch()
+    if (!committed.ok()) throw new Error('测试前提：提交已成功')
+    await route.abort()
+  }, { times: 1 })
+  const catalog = page.waitForResponse(response => response.url().endsWith('/instruments/catalog'))
+  await page.getByText('⚙️ Auto', { exact: true }).first().click()
+  if (!(await catalog).ok()) throw new Error('回执丢失后未重新取得目录')
+  await check()
+  await page.getByRole('button', { name: '替换 / 配置实装', exact: true }).first().click()
+  await page.getByText('已保存驱动模式：auto', { exact: true }).waitFor()
+  if (writes.join(',') !== 'PATCH') throw new Error('回执丢失后重发保存或激活')
 }

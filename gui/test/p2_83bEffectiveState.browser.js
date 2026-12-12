@@ -35,7 +35,7 @@ async (page) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path.endsWith('/lab-profiles')) return route.fulfill({ json: [{ id: '11111111-1111-4111-8111-111111111111', name: '阶段测试实验室', is_active: true }] });
-    if (path.endsWith('/instruments/hal/status')) return route.fulfill({ json: { mode: runtimeMode, driver_count: 1, active_drivers: ['vna'], runtime_state: 'ready', driver_modes: { vna: runtimeMode } } });
+    if (path.endsWith('/instruments/hal/status')) return route.fulfill({ json: { mode: runtimeMode, driver_count: 1, active_drivers: ['vna'], runtime_state: 'ready', driver_modes: { vna: runtimeMode }, readiness_generated_at_iso: '2026-10-06T12:00:00Z' } });
     if (path.endsWith('/instruments/hal/switch')) {
       runtimeMode = request.postDataJSON().mode;
       return route.fulfill({ json: { success: true, message: '模式已切换' } });

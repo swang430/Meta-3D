@@ -1777,9 +1777,11 @@ function ChannelModelsCard({ categoryKey }: { categoryKey: string }) {
 
 function EquipmentManager() {
   const queryClient = useQueryClient()
-  const refreshDriverStatus = useCallback(async () => {
+  const refreshDriverStatus = useCallback(async (includeCatalog = false) => {
     // 丢弃变更前开始的读取，包括首次加载中尚无缓存的请求。
-    await Promise.all([['instruments', 'hal', 'status'], ['cockpit', 'readiness']].map(async queryKey => {
+    const keys = [['instruments', 'hal', 'status'], ['cockpit', 'readiness']]
+    if (includeCatalog) keys.push(['instruments', 'catalog'])
+    await Promise.all(keys.map(async queryKey => {
       await queryClient.cancelQueries({ queryKey })
       await queryClient.invalidateQueries({ queryKey })
     }))
@@ -2019,7 +2021,7 @@ function EquipmentManager() {
     },
     onSettled: () => {
       void refreshRuntimeSnapshot()
-      return refreshDriverStatus()
+      return refreshDriverStatus(true)
     },
     onError: (error: unknown, variables, receiptSession) => {
       if (receiptSession !== editorSession.current) return
@@ -2114,10 +2116,9 @@ function EquipmentManager() {
     },
     onSettled: (_activation, _error, { categoryKey }) => {
       void refreshRuntimeSnapshot()
-      queryClient.invalidateQueries({ queryKey: ['instruments', 'catalog'] })
       queryClient.invalidateQueries({ queryKey: ['instruments', 'channelModels', categoryKey] })
       queryClient.invalidateQueries({ queryKey: ['instruments', 'topologyProfiles', categoryKey] })
-      return refreshDriverStatus()
+      return refreshDriverStatus(true)
     },
   })
 
@@ -2342,10 +2343,14 @@ function EquipmentManager() {
   const updatingDrivers = halSwitching || halReloading || changingCategory
     || instrumentMutation.isPending || activationRetryMutation.isPending
   const halStatus = halQuery.isSuccess && !halQuery.isPaused ? halQuery.data : undefined
-  const runtime = halRuntimeView(halStatus, updatingDrivers || halQuery.isFetching)
   const readiness = selectedLabProfileId && channelEmulatorReadinessQuery.isSuccess
     && !channelEmulatorReadinessQuery.isFetching && !channelEmulatorReadinessQuery.isPaused
-    && channelEmulatorReadinessQuery.data?.available ? channelEmulatorReadinessQuery.data : undefined
+    && channelEmulatorReadinessQuery.data?.lab_profile?.profile_id === selectedLabProfileId
+    ? channelEmulatorReadinessQuery.data : undefined
+  const runtime = halRuntimeView(halStatus, updatingDrivers || halQuery.isFetching,
+    readiness?.available ? readiness : undefined)
+  const catalogCurrent = isSuccess && !isError && !isFetching && !isPaused && !changingCategory
+  const savedAvailable = catalogCurrent && !instrumentMutation.isPending
   const canChooseMode = runtime.switchable && !import.meta.env.VITE_TRAINING_WORKSPACE
 
   const handleHALSwitch = useCallback(async (newMode: string) => {
@@ -2507,10 +2512,10 @@ function EquipmentManager() {
                 <Title order={3}>{category.label}</Title>
               </Group>
               <EquipmentEffectiveState category={category} dirty={hasUnsavedSyncDraft}
-                savedAvailable={isSuccess && !isError && !isFetching && !isPaused}
+                savedAvailable={savedAvailable || (catalogCurrent && operationReceipts[category.key]?.phase === 'activating')}
                 receipt={operationReceipts[category.key]} labId={selectedLabProfileId}
-                readiness={channelEmulatorReadinessQuery.isSuccess && !channelEmulatorReadinessQuery.isFetching
-                  && !channelEmulatorReadinessQuery.isPaused ? channelEmulatorReadinessQuery.data : undefined} />
+                driverCheckAvailable={Boolean(runtime.checks[category.key])}
+                readiness={readiness} />
 
               <Stack gap="md">
                 <Select
@@ -3246,14 +3251,14 @@ function EquipmentManager() {
             <Text size="xs" c="dimmed">当前可用情况来自上次初始化检查，不是实时连接状态。是否可执行以本次测试检查为准。</Text>
             <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing="xs">
               {Object.entries(runtime.rows).map(([key, label]) => {
-                const check = readiness?.drivers.find(row => row.category === key)
-                const result = check && ({ ok: '通过', fail: '失败', warn: '有警告', skipped: '未检查' })[check.status]
+                const check = runtime.checks[key]
+                const result = check && ({ ok: '通过', fail: '失败', warn: '有警告', skipped: '未检查' })[check]
                 return <Paper key={key} withBorder p="xs">
                   <Group justify="space-between">
                     <Text size="sm" fw={500}>{categories.find(item => item.key === key)?.label ?? key}</Text>
                     <Text size="sm">{label}</Text>
                   </Group>
-                  <Text size="xs" c={check?.status === 'fail' ? 'red' : 'dimmed'}>上次检查：{result ?? '未知'}</Text>
+                  <Text size="xs" c={check === 'fail' ? 'red' : 'dimmed'}>上次检查：{result ?? '未知'}</Text>
                 </Paper>
               })}
             </SimpleGrid>
@@ -3327,6 +3332,7 @@ function EquipmentManager() {
                 </Group>
                 
                 <Group gap="md">
+                  {!savedAvailable ? <Text size="sm" c="dimmed">保存的驱动方式尚未确认</Text> :
                   <Tooltip label={`Auto 跟随默认方式（${runtime.defaultLabel}）。此处是保存的选择，实际驱动见上方。`} position="bottom">
                     <SegmentedControl
                       size="xs"
@@ -3350,7 +3356,6 @@ function EquipmentManager() {
                           )
                           recordOperation(category.key, { phase: 'finished', activation,
                             error: activationError ? diagnosticErrorMessage(activationError) : undefined }, receiptSession)
-                          queryClient.invalidateQueries({ queryKey: ['instruments', 'catalog'] })
                           if (receiptSession !== editorSession.current) return
                           const modeLabels: Record<string, string> = { auto: 'Auto', mock: 'Mock', real: 'Real' }
                           if (activationError) {
@@ -3373,7 +3378,7 @@ function EquipmentManager() {
                           showFeedback(category.key, 'error', `切换失败: ${err.message}`)
                         } finally {
                           void refreshRuntimeSnapshot()
-                          await refreshDriverStatus()
+                          await refreshDriverStatus(true)
                           setChangingCategory(false)
                         }
                       }}
@@ -3389,7 +3394,7 @@ function EquipmentManager() {
                       }
                       disabled={!canChooseMode || category.isActive === false}
                     />
-                  </Tooltip>
+                  </Tooltip>}
                   <Switch
                     checked={category.isActive !== false}
                     color="teal"

@@ -3856,12 +3856,13 @@ components:
       required: [available, drivers, lab_profile, calibration, dut_attach, base_station_binding, channel_emulator_binding, base_station_testcase_compatibility, base_station_site_certification, base_station_site_certification_status, base_station_site_certification_error, channel_emulator_site_certification_preview, cmw500_lte_2x2, generated_at_iso, subnets]
     HALModeStatus:
       type: object
-      required: [mode, driver_count, active_drivers, runtime_state, driver_modes]
+      required: [mode, driver_count, active_drivers, runtime_state, driver_modes, readiness_generated_at_iso]
       properties:
         mode: {type: string, enum: [mock, real, mock_force, unknown]}
         driver_count: {type: integer}
         active_drivers: {type: array, items: {type: string}}
         runtime_state: {type: string, enum: [ready, reloading, unavailable]}
+        readiness_generated_at_iso: {type: string, nullable: true, description: 仅用于与初始化检查的生成时间核对，不是实时连接证明。}
         driver_modes:
           type: object
           additionalProperties: {type: string, enum: [mock, real, unknown, unloaded]}

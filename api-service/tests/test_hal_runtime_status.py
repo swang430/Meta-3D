@@ -1,5 +1,6 @@
 """Read the process driver inventory through the real route without starting hardware."""
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -29,6 +30,7 @@ def test_read_does_not_install_an_implicit_mock_service(status):
     assert data["runtime_state"] == "unavailable"
     assert data["mode"] == "unknown"
     assert data["driver_modes"] == {}
+    assert data["readiness_generated_at_iso"] is None
 
 
 def test_global_mock_does_not_hide_real_override_or_missing_driver(status):
@@ -45,7 +47,9 @@ def test_global_mock_does_not_hide_real_override_or_missing_driver(status):
     }
     assert status()["runtime_state"] == "unavailable"
     service._initialized = True
+    service.last_readiness_report = SimpleNamespace(generated_at_iso="2026-12-12T12:00:00.123456")
     data = status()
+    assert data["readiness_generated_at_iso"] == "2026-12-12T12:00:00.123456"
     assert data["mode"] == "mock"
     assert data["driver_count"] == 5
     assert data["active_drivers"] == list(service.drivers)

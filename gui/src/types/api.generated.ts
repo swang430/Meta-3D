@@ -12108,6 +12108,8 @@ export interface components {
             active_drivers: string[];
             /** @enum {string} */
             runtime_state: "ready" | "reloading" | "unavailable";
+            /** @description 仅用于与初始化检查的生成时间核对，不是实时连接证明。 */
+            readiness_generated_at_iso: string | null;
             driver_modes: {
                 [key: string]: "mock" | "real" | "unknown" | "unloaded";
             };

@@ -5,7 +5,7 @@ import type { HALModeStatus } from '../src/types/api.ts'
 
 const mixed: HALModeStatus = {
   mode: 'mock', runtime_state: 'ready', driver_count: 2,
-  active_drivers: ['channelEmulator', 'baseStation'],
+  active_drivers: ['channelEmulator', 'baseStation'], readiness_generated_at_iso: '2026-12-12T12:00:00',
   driver_modes: { channelEmulator: 'mock', baseStation: 'real', vna: 'unloaded' },
 }
 
@@ -15,6 +15,18 @@ test('全局模拟下有真机覆盖时仍显示混合及缺项', () => {
   assert.equal(view.defaultLabel, '模拟')
   assert.equal(view.rows.baseStation, '真机驱动')
   assert.equal(view.rows.vna, '未加载')
+})
+
+test('已卸载类别及不同批次的检查不能沿用旧通过', () => {
+  const check = {
+    generated_at_iso: '2026-12-12T12:00:00',
+    drivers: ['channelEmulator', 'baseStation', 'vna'].map(category => ({
+      category, model: '仪表', endpoint: '', status: 'ok' as const, detail: '',
+    })),
+  }
+  assert.deepEqual(halRuntimeView(mixed, false, check).checks, { channelEmulator: 'ok', baseStation: 'ok' })
+  assert.deepEqual(halRuntimeView(mixed, false, { ...check, generated_at_iso: '2026-12-12T11:59:59' }).checks, {})
+  assert.deepEqual(halRuntimeView(mixed, true, check).checks, {})
 })
 
 test('强制模拟禁用切换，加载身份与默认选择独立', () => {
