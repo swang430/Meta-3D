@@ -176,7 +176,7 @@ export function batchCableDisplay(manual:BatchReferenceFields,simulated:boolean,
   return {cable:String(row?.receive_cable_loss_db??''),cableSource:row?.receive_cable_source??''}
 }
 
-function simulationVerified(item:BatchJobRecord['items'][number],record:FixedRouteRecord) {
+function simulationSourceMatches(item:BatchJobRecord['items'][number],record:FixedRouteRecord) {
   const result=record.result
   const binding=result?.configuration?.binding as {execution_mode?:unknown;runtime_driver?:{simulated?:unknown}}|undefined
   const analyzer=result?.configuration?.analyzer_binding as {driver_mode?:unknown}|undefined
@@ -188,8 +188,12 @@ function simulationVerified(item:BatchJobRecord['items'][number],record:FixedRou
     !result.error&&!item.error&&result.exchanges?.length&&result.exchanges.every(e=>e.simulated===true&&!e.error)&&
     // 进度不带最新回执，数量与开关身份由子项接口按冻结步骤核对；已知冲突也不能放行。
     (item.switch_receipts??[]).every(r=>r.simulated===true&&r.kind==='command_preview'&&r.command&&!r.error&&
-      r.job_id===result.states?.batch_job_id&&r.item_id===item.item_id)&&
-    result.states?.measurement_provenance==='simulated'&&result.states.simulated_cleanup_confirmed===true
+      r.job_id===result.states?.batch_job_id&&r.item_id===item.item_id)
+}
+
+function simulationVerified(item:BatchJobRecord['items'][number],record:FixedRouteRecord) {
+  const states=record.result?.states
+  return simulationSourceMatches(item,record)&&states?.measurement_provenance==='simulated'&&states.simulated_cleanup_confirmed===true
 }
 
 export function batchTableDisplay(item:BatchJobRecord['items'][number],record:FixedRouteRecord,childrenVerified:boolean) {
@@ -224,17 +228,33 @@ export function batchCanRelease(job:BatchJobRecord|undefined,records:FixedRouteR
 }
 export function batchPureSimulationEnded(job:BatchJobRecord|undefined,records:FixedRouteRecord[]=[]) {
   // 仅结束纯模拟软件锁；不补写真实控制释放，不授予采用资格。
+  return allSimulatedItemsMatch(job,records,simulationVerified)
+}
+function allSimulatedItemsMatch(job:BatchJobRecord|undefined,records:FixedRouteRecord[],matches:typeof simulationVerified) {
   return Boolean(job&&job.status==='completed'&&!job.cancel_requested&&!job.persistence_failed&&
     job.f64_control_released===null&&job.finalization_committed===true&&job.finalization_id&&job.lease_id&&
     job.items.length>0&&batchChildrenVerified(job,records)&&job.items.every(item=>item.run_id&&
-      records.some(record=>record.run_id===item.run_id&&simulationVerified(item,record))))
+      records.some(record=>record.run_id===item.run_id&&matches(item,record))))
+}
+/** 只供历史恢复和说明；不用于运行中的继续、单音清理、数值展示或正式采用。 */
+export function legacyPreviewEnded(job:BatchJobRecord,records:FixedRouteRecord[]) {
+  return job.all_started_cleanup_confirmed===false&&allSimulatedItemsMatch(job,records,(item,record)=>{
+    const context=record.batch_context,states=record.result?.states
+    return context?.legacy_preview_only===true&&context.active===false&&context.finalized===false&&
+      context.job_id===job.job_id&&context.lease_id===job.lease_id&&context.finalization_id===job.finalization_id&&
+      !!item.request.mock_input&&!item.request.mock_model&&!!states&&
+      !('measurement_provenance' in states)&&!('simulated_cleanup_confirmed' in states)&&simulationSourceMatches(item,record)
+  })
 }
 export function damagedBatchSummary(row:BatchJobRecord|undefined) {
   return row?.status==='incomplete'&&!row.items.length&&!row.plan&&!row.preview_digest&&!row.idempotency_key
 }
 export function findUnsettledBatch(history:BatchJobRecord[]|undefined,records:FixedRouteRecord[]=[]) {
   // 恢复与运行中释放读同一个服务器安全结束判据；中断或缺损不是已停发。
-  return history?.find(row=>!batchCanRelease(row,records.filter(r=>r.result?.states?.batch_job_id===row.job_id)))
+  return history?.find(row=>{
+    const children=records.filter(r=>r.result?.states?.batch_job_id===row.job_id)
+    return !batchCanRelease(row,children)&&!legacyPreviewEnded(row,children)
+  })
 }
 export function batchCounts(job:BatchJobRecord) {
   return {total:job.items.length,completed:job.items.filter(i=>i.status==='completed').length,

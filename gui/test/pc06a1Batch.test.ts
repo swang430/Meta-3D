@@ -259,6 +259,30 @@ test('服务器声明字段排序及等价时区/尾零不拒绝开始，实际�
     assert.throws(()=>state.batchStartRequest(scope as never,body,{...plan,switch_wiring_confirmation:{...echoed,...changed}} as never))
   }
 })
+test('仅整批已核实的旧版预览可退出历史核对，不代表清理、采用或允许继续',()=>{
+  const req={...item.request,mock_input:{samples:[]}}
+  const oldItem={...item,status:'simulated',request:req}
+  const old=job({status:'completed',finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:false,items:[oldItem]})
+  const row:any=verified('job',true)
+  row.batch_context.legacy_preview_only=true
+  row.result.request=req
+  row.result.simulation_input_source='operator_supplied_synthetic'
+  delete row.result.states.measurement_provenance
+  delete row.result.states.simulated_cleanup_confirmed
+  assert.equal(state.findUnsettledBatch([old],[row]),undefined)
+  assert.equal(state.batchCanRelease(old,[row]),false)
+  assert.equal(state.batchToneState(old,[row]),'unknown')
+  assert.equal(state.batchChildReady(row),false)
+  for(const patch of [{legacy_preview_only:false},{active:true},{job_id:'other'}]){
+    assert.equal(state.findUnsettledBatch([old],[{...row,batch_context:{...row.batch_context,...patch}}]),old)
+  }
+  assert.equal(state.findUnsettledBatch([job({...old,status:'interrupted'})],[row])?.job_id,'job')
+  const second:any=verified('job',true)
+  second.run_id=second.result.run_id='r2'
+  second.result.states.batch_item_id='i2'
+  const mixed=job({...old,items:[oldItem,{...item,item_id:'i2',run_id:'r2',status:'simulated'}]})
+  assert.equal(state.findUnsettledBatch([mixed],[row,second]),mixed)
+})
 test('真实lease的null不伪造释放：仅完整服务器纯模拟来源与父子最终身份可结束软件锁',()=>{
   const simulated=job({status:'completed',f64_control_released:null,finalization_committed:true,finalization_id:'final',all_started_cleanup_confirmed:false,
     items:[{...item,status:'simulated'}]})

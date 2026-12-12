@@ -27,6 +27,65 @@ def preview(client, url, body):
     return dict(body, preview_digest=response.json()['preview_digest'])
 
 
+def test_legacy_preview_history_is_read_only(client, configured, db_session, topology_two_chains, batch_mock):
+    from app.hal.propsim_f64 import RealPropsimF64Driver
+    from app.hal.rs_fsva import fixed_route_spectrum_commands
+
+    url = root(configured)
+    body = preview(client, url, batch_body(topology_two_chains))
+    ident = client.post(url, json=body, headers={'Idempotency-Key': str(uuid4())}).json()['job_id']
+    path = url + '/' + ident
+    waiting = batch_wait(client, path, 'waiting_manual')
+    assert client.post(path + '/continue', json=continuation(waiting)).status_code == 200
+    run = batch_wait(client, path, 'completed')['items'][0]['run_id']
+    parent = db_session.get(DiagnosticRun, UUID(ident))
+    child = db_session.get(DiagnosticRun, UUID(run))
+    before = deepcopy(parent.sequence_evidence)
+    before['extra']['route_calibration_batch']['request'].pop('auto_virtual_steps')
+    parent.sequence_evidence = before
+    old = deepcopy(child.sequence_evidence)
+    raw = old['extra']['fixed_route_acquisition']
+    raw['states'] = {key: raw['states'][key] for key in (
+        'batch_job_id', 'lease_id', 'batch_item_id', 'batch_finalization_id', 'f64_control_released')}
+    raw['request'].pop('mock_model', None)
+    raw.pop('receive_cable_calibration', None)
+    # 旧版 collect_fixed_route 的预览顺序；无应答、无真实停发凭据。
+    tone = 'pc04_' + UUID(run).hex
+    port = RealPropsimF64Driver._ce_port_to_output_num(raw['configuration']['chain']['ce_port'])
+    hz = raw['request']['frequency_mhz'] * 1e6
+    commands = [*RealPropsimF64Driver.calibration_tone_commands(str(port), tone, hz, raw['request']['requested_power_dbm']),
+                f'OUTPut:MEASure:RESult:GET? {port},1', *fixed_route_spectrum_commands(hz),
+                f'OUTPut:INTERFerence:STatus {tone},0', f'OUTPut:INTERFerence:REMove {tone}']
+    raw['exchanges'] = [dict(raw['exchanges'][0], command=cmd, response=None) for cmd in commands]
+    child.sequence_evidence = old
+    db_session.commit()
+    read = lambda: client.get(path + '/children', params={'run_ids': [run]})
+    response = read()
+    assert response.status_code == 200, response.text
+    result = response.json()[0]
+    assert result['batch_context']['legacy_preview_only'] and not result['batch_context']['finalized']
+    assert result['result']['cleanup_confirmed'] is None and not result['formal_eligible']
+    assert 'simulated_cleanup_confirmed' not in result['result']['states']
+    db_session.refresh(parent)
+    db_session.refresh(child)
+    assert parent.sequence_evidence == before and child.sequence_evidence == old
+    for change in (
+        lambda r: r['states'].update(simulated_cleanup_confirmed=False),
+        lambda r: r['states'].update(measurement_provenance=None),
+        lambda r: r['states'].update(batch_finalization_id='other'),
+        lambda r: r['request'].update(mock_model=None),
+        lambda r: r['configuration']['binding']['runtime_driver'].update(simulated=False),
+        lambda r: r['exchanges'][0].update(simulated=False),
+        lambda r: r['exchanges'][0].update(response='1'),
+        lambda r: r['exchanges'].pop(),
+    ):
+        damaged = deepcopy(old)
+        change(damaged['extra']['fixed_route_acquisition'])
+        child.sequence_evidence = damaged
+        db_session.commit()
+        assert read().status_code == 409
+
+
 def test_same_request_one_batch(client, configured, db_session, topology_two_chains, batch_mock):
     url = root(configured)
     body = preview(client, url, batch_body(topology_two_chains))

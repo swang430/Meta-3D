@@ -9853,6 +9853,11 @@ export interface components {
             lease_id?: string | null;
             /** Finalization Id */
             finalization_id?: string | null;
+            /**
+             * Legacy Preview Only
+             * @default false
+             */
+            legacy_preview_only: boolean;
         };
         /** RoutePort */
         RoutePort: {

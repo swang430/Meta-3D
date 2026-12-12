@@ -132,6 +132,8 @@ class FixedRouteBatchContext(BaseModel):
     job_id: UUID | None=None
     lease_id: str | None=None
     finalization_id: str | None=None
+    # 只由批次子项查询按原始证据判定，不等同于清理或正式采用资格。
+    legacy_preview_only: bool = False
 
 
 class FixedRouteRecord(BaseModel):
