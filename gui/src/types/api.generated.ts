@@ -3122,6 +3122,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instruments/hal/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前服务的默认方式和已加载驱动，不探测连接或判定执行资格 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 未就绪或重载时不返回逐类身份 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HALModeStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instruments/hal/readiness": {
         parameters: {
             query?: never;
@@ -3137,10 +3173,8 @@ export interface paths {
          *     omitting it keeps the unique-active compatibility behaviour.
          *     `available=false` means HAL-owned driver/subnet data is unavailable,
          *     while the database-only LabProfile and calibration sections remain live.
-         *     Sibling HAL endpoints (`/hal/status`, `/hal/reload`, `/hal/switch`)
-         *     are not currently in this contract; the GUI consumes them via
-         *     inline-typed `axios.get`. Bringing them under generated types is
-         *     out of scope for P3-5.
+         *     See /hal/status for loaded driver identities. /hal/reload and
+         *     /hal/switch remain outside this contract.
          */
         get: {
             parameters: {
@@ -12066,6 +12100,19 @@ export interface components {
              * @default []
              */
             subnets: components["schemas"]["SubnetReachability"][];
+        };
+        HALModeStatus: {
+            /** @enum {string} */
+            mode: "mock" | "real" | "mock_force" | "unknown";
+            driver_count: number;
+            active_drivers: string[];
+            /** @enum {string} */
+            runtime_state: "ready" | "reloading" | "unavailable";
+            /** @description 仅用于与初始化检查的生成时间核对，不是实时连接证明。 */
+            readiness_generated_at_iso: string | null;
+            driver_modes: {
+                [key: string]: "mock" | "real" | "unknown" | "unloaded";
+            };
         };
         DriverReadinessRow: {
             category: string;

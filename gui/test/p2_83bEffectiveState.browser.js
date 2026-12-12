@@ -35,7 +35,7 @@ async (page) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path.endsWith('/lab-profiles')) return route.fulfill({ json: [{ id: '11111111-1111-4111-8111-111111111111', name: '阶段测试实验室', is_active: true }] });
-    if (path.endsWith('/instruments/hal/status')) return route.fulfill({ json: { mode: runtimeMode, driver_count: 1, active_drivers: ['vna'] } });
+    if (path.endsWith('/instruments/hal/status')) return route.fulfill({ json: { mode: runtimeMode, driver_count: 1, active_drivers: ['vna'], runtime_state: 'ready', driver_modes: { vna: runtimeMode }, readiness_generated_at_iso: '2026-10-06T12:00:00Z' } });
     if (path.endsWith('/instruments/hal/switch')) {
       runtimeMode = request.postDataJSON().mode;
       return route.fulfill({ json: { success: true, message: '模式已切换' } });
@@ -108,7 +108,7 @@ async (page) => {
   await panel.getByText('草稿尚未保存', { exact: true }).waitFor();
   await panel.getByText('已保存端点：saved-endpoint', { exact: true }).waitFor();
   await page.getByRole('button', { name: '保存配置', exact: true }).click();
-  await panel.getByText('保存失败；未尝试HAL激活', { exact: true }).waitFor();
+  await panel.getByText('未取得保存成功回执，未尝试激活驱动。请以重新读取的配置为准。', { exact: true }).waitFor();
   if (activations !== 1) throw new Error('保存失败仍激活');
   saveFails = false;
   holdActivation = true;

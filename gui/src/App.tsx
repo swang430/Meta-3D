@@ -134,6 +134,7 @@ import { EquipmentEffectiveState, type EquipmentOperationReceipt } from './featu
 import type {
   DemoRunPlan,
   DemoRunResult,
+  HALModeStatus,
   InstrumentsResponse,
   InstrumentStatus,
   MetricItem,
@@ -142,6 +143,7 @@ import type {
   UpdateProbePayload,
   UpdateInstrumentPayload,
 } from './types/api'
+import { halRuntimeView } from './halRuntimeStatus'
 import {
   buildBaseStationAdapterProfile,
   emptyBaseStationProfileDraft,
@@ -1775,6 +1777,15 @@ function ChannelModelsCard({ categoryKey }: { categoryKey: string }) {
 
 function EquipmentManager() {
   const queryClient = useQueryClient()
+  const refreshDriverStatus = useCallback(async (includeCatalog = false) => {
+    // 丢弃变更前开始的读取，包括首次加载中尚无缓存的请求。
+    const keys = [['instruments', 'hal', 'status'], ['cockpit', 'readiness']]
+    if (includeCatalog) keys.push(['instruments', 'catalog'])
+    await Promise.all(keys.map(async queryKey => {
+      await queryClient.cancelQueries({ queryKey })
+      await queryClient.invalidateQueries({ queryKey })
+    }))
+  }, [queryClient])
   const refreshRuntimeSnapshot = useCallback(async () => {
     // HAL 已变更：连尚无 data 的首次请求也必须作废，不能让迟到响应补回旧驱动。
     const queryKey = ['instruments', 'f64RuntimeSnapshot']
@@ -1989,9 +2000,6 @@ function EquipmentManager() {
       // already be newer than this mutation's response when two saves race.
       // Refetch instead of letting the earlier response remain a second truth.
       queryClient.invalidateQueries({ queryKey: ['instruments', 'catalog'] })
-      queryClient.invalidateQueries({ queryKey: ['instruments', 'hal', 'status'] })
-      void refreshRuntimeSnapshot()
-      queryClient.invalidateQueries({ queryKey: ['cockpit', 'readiness'] })
       if (updatedCategory.key === 'baseStation') {
         queryClient.invalidateQueries({ queryKey: ['cmw500-lte-2x2-readiness'] })
       }
@@ -2011,13 +2019,17 @@ function EquipmentManager() {
         `配置已保存；${activation?.message ?? '该类别 HAL 已激活'}。LabProfile 同步仍需单独执行。`,
       )
     },
+    onSettled: () => {
+      void refreshRuntimeSnapshot()
+      return refreshDriverStatus(true)
+    },
     onError: (error: unknown, variables, receiptSession) => {
       if (receiptSession !== editorSession.current) return
       recordOperation(variables.categoryKey, { phase: 'save_failed', error: diagnosticErrorMessage(error) })
       showFeedback(
         variables.categoryKey,
         'error',
-        `保存失败: ${diagnosticErrorMessage(error)}`,
+        `未取得保存成功回执，请核对重新读取的配置：${diagnosticErrorMessage(error)}`,
       )
     },
   })
@@ -2104,11 +2116,9 @@ function EquipmentManager() {
     },
     onSettled: (_activation, _error, { categoryKey }) => {
       void refreshRuntimeSnapshot()
-      queryClient.invalidateQueries({ queryKey: ['instruments', 'catalog'] })
-      queryClient.invalidateQueries({ queryKey: ['instruments', 'hal', 'status'] })
       queryClient.invalidateQueries({ queryKey: ['instruments', 'channelModels', categoryKey] })
       queryClient.invalidateQueries({ queryKey: ['instruments', 'topologyProfiles', categoryKey] })
-      queryClient.invalidateQueries({ queryKey: ['cockpit', 'readiness'] })
+      return refreshDriverStatus(true)
     },
   })
 
@@ -2321,14 +2331,27 @@ function EquipmentManager() {
   }, [categories])
 
   // HAL 模式管理
-  const { data: halStatus, refetch: refetchHAL } = useQuery({
+  const halQuery = useQuery({
     queryKey: ['instruments', 'hal', 'status'],
-    queryFn: async () => {
-      const resp = await client.get('/instruments/hal/status')
-      return resp.data as { mode: string; driver_count: number; active_drivers: string[] }
-    },
+    queryFn: async ({ signal }) => (await client.get<HALModeStatus>('/instruments/hal/status', { signal })).data,
+    retry: false,
+    refetchOnMount: 'always',
   })
   const [halSwitching, setHalSwitching] = useState(false)
+  const [changingCategory, setChangingCategory] = useState(false)
+  const [halReloading, setHalReloading] = useState(false)
+  const updatingDrivers = halSwitching || halReloading || changingCategory
+    || instrumentMutation.isPending || activationRetryMutation.isPending
+  const halStatus = halQuery.isSuccess && !halQuery.isPaused ? halQuery.data : undefined
+  const readiness = selectedLabProfileId && channelEmulatorReadinessQuery.isSuccess
+    && !channelEmulatorReadinessQuery.isFetching && !channelEmulatorReadinessQuery.isPaused
+    && channelEmulatorReadinessQuery.data?.lab_profile?.profile_id === selectedLabProfileId
+    ? channelEmulatorReadinessQuery.data : undefined
+  const runtime = halRuntimeView(halStatus, updatingDrivers || halQuery.isFetching,
+    readiness?.available ? readiness : undefined)
+  const catalogCurrent = isSuccess && !isError && !isFetching && !isPaused && !changingCategory
+  const savedAvailable = catalogCurrent && !instrumentMutation.isPending
+  const canChooseMode = runtime.switchable && !import.meta.env.VITE_TRAINING_WORKSPACE
 
   const handleHALSwitch = useCallback(async (newMode: string) => {
     setHalSwitching(true)
@@ -2340,17 +2363,15 @@ function EquipmentManager() {
       } else {
         showFeedback('__hal__', 'error', `❌ ${result.message}`)
       }
-      refetchHAL()
-      void queryClient.invalidateQueries({ queryKey: ['cockpit', 'readiness'] })
     } catch (err: any) {
       showFeedback('__hal__', 'error', `切换失败: ${err.message}`)
     } finally {
-      setHalSwitching(false)
       void refreshRuntimeSnapshot()
+      await refreshDriverStatus()
+      setHalSwitching(false)
     }
-  }, [queryClient, refetchHAL, refreshRuntimeSnapshot, showFeedback])
+  }, [refreshDriverStatus, refreshRuntimeSnapshot, showFeedback])
 
-  const [halReloading, setHalReloading] = useState(false)
   // P3-1: two-stage confirm flow. Reload tears down every VISA/SOCKET
   // session — if it happens mid-test, the in-flight diagnostic dies
   // with a closed-session error after a ~30s timeout. Stage 1 is the
@@ -2376,8 +2397,6 @@ function EquipmentManager() {
           'success',
           `${prefix} ${result.drivers_loaded} 个驱动 (${result.duration_ms}ms): ${result.drivers.join(', ')}`,
         )
-        refetchHAL()
-        void queryClient.invalidateQueries({ queryKey: ['cockpit', 'readiness'] })
         // Channel-models endpoint is driver-bound; invalidate the cache so
         // any open dropdown refetches against the freshly-loaded driver.
         queryClient.invalidateQueries({ queryKey: ['instruments', 'channelModels'] })
@@ -2418,11 +2437,12 @@ function EquipmentManager() {
           showFeedback('__hal__', 'error', `❌ 重新加载失败: ${err.message}`)
         }
       } finally {
-        setHalReloading(false)
         void refreshRuntimeSnapshot()
+        await refreshDriverStatus()
+        setHalReloading(false)
       }
     },
-    [queryClient, refetchHAL, refreshRuntimeSnapshot, showFeedback],
+    [queryClient, refreshDriverStatus, refreshRuntimeSnapshot, showFeedback],
   )
   const handleHALReload = useCallback(() => {
     // POST /instruments/hal/reload is the whole-HAL recovery fallback.
@@ -2492,10 +2512,10 @@ function EquipmentManager() {
                 <Title order={3}>{category.label}</Title>
               </Group>
               <EquipmentEffectiveState category={category} dirty={hasUnsavedSyncDraft}
-                savedAvailable={isSuccess && !isError && !isFetching && !isPaused}
+                savedAvailable={savedAvailable || (catalogCurrent && operationReceipts[category.key]?.phase === 'activating')}
                 receipt={operationReceipts[category.key]} labId={selectedLabProfileId}
-                readiness={channelEmulatorReadinessQuery.isSuccess && !channelEmulatorReadinessQuery.isFetching
-                  && !channelEmulatorReadinessQuery.isPaused ? channelEmulatorReadinessQuery.data : undefined} />
+                driverCheckAvailable={Boolean(runtime.checks[category.key])}
+                readiness={readiness} />
 
               <Stack gap="md">
                 <Select
@@ -3194,41 +3214,56 @@ function EquipmentManager() {
           <Stack gap={4}>
             <Group gap="sm" align="center">
               <Title order={4}>驱动模式</Title>
-              <Badge
-                color={halStatus?.mode === 'real' ? 'teal' : 'blue'}
-                variant="light"
-                size="lg"
-              >
-                {halStatus?.mode === 'real' ? '🔌 硬件连接' : '🧪 仿真模拟'}
-              </Badge>
+              <Badge variant="light" size="lg">{runtime.summary}</Badge>
             </Group>
+            <Text size="sm">默认方式：{runtime.defaultLabel}</Text>
             <Text size="xs" c="dimmed">
-              Mock 模式使用软件仿真驱动（开发调试）；Real 模式从数据库读取配置连接真实硬件。
-              已激活 {halStatus?.driver_count ?? 0} 个驱动
-              {halStatus?.active_drivers?.length ? `（${halStatus.active_drivers.join(', ')}）` : ''}
+              单台设置可覆盖默认方式，强制模拟时例外。下表是当前服务的驱动，不代表本次测试会使用全部仪器。
             </Text>
           </Stack>
           <Group gap="md" align="center">
-            <SegmentedControl
-              value={import.meta.env.VITE_TRAINING_WORKSPACE ? 'mock' : (halStatus?.mode ?? 'mock')}
+            {canChooseMode && halStatus && <SegmentedControl
+              aria-label="默认驱动方式"
+              value={halStatus.mode}
               onChange={handleHALSwitch}
-              disabled={halSwitching || import.meta.env.VITE_TRAINING_WORKSPACE}
               data={[
                 { label: '🧪 Mock', value: 'mock' },
                 { label: '🔌 Real', value: 'real' },
               ]}
-            />
+            />}
+            <Button variant="default" onClick={() => void refreshDriverStatus()}
+              loading={halQuery.isFetching} disabled={updatingDrivers}>读取驱动状态</Button>
             <Button
               variant="light"
               color="brand"
               onClick={handleHALReload}
               loading={halReloading}
+              disabled={updatingDrivers}
               title="重新初始化所有驱动（故障恢复使用；日常保存会自动激活对应类别）"
             >
               ↻ 重新加载驱动
             </Button>
           </Group>
         </Group>
+        {halQuery.isError && <Text c="red" size="sm">读取驱动状态失败，请重新读取。未使用上次结果。</Text>}
+        {Object.keys(runtime.rows).length > 0 && (
+          <Stack gap="xs" mt="sm">
+            <Text size="xs" c="dimmed">当前可用情况来自上次初始化检查，不是实时连接状态。是否可执行以本次测试检查为准。</Text>
+            <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }} spacing="xs">
+              {Object.entries(runtime.rows).map(([key, label]) => {
+                const check = runtime.checks[key]
+                const result = check && ({ ok: '通过', fail: '失败', warn: '有警告', skipped: '未检查' })[check]
+                return <Paper key={key} withBorder p="xs">
+                  <Group justify="space-between">
+                    <Text size="sm" fw={500}>{categories.find(item => item.key === key)?.label ?? key}</Text>
+                    <Text size="sm">{label}</Text>
+                  </Group>
+                  <Text size="xs" c={check === 'fail' ? 'red' : 'dimmed'}>上次检查：{result ?? '未知'}</Text>
+                </Paper>
+              })}
+            </SimpleGrid>
+          </Stack>
+        )}
         {feedback['__hal__'] ? (
           <Alert
             color={feedback['__hal__'].type === 'error' ? 'red' : 'green'}
@@ -3297,11 +3332,13 @@ function EquipmentManager() {
                 </Group>
                 
                 <Group gap="md">
-                  <Tooltip label={`Auto = 跟随全局 (当前: ${halStatus?.mode?.toUpperCase() || 'MOCK'})`} position="bottom">
+                  {!savedAvailable ? <Text size="sm" c="dimmed">保存的驱动方式尚未确认</Text> :
+                  <Tooltip label={`Auto 跟随默认方式（${runtime.defaultLabel}）。此处是保存的选择，实际驱动见上方。`} position="bottom">
                     <SegmentedControl
                       size="xs"
                       value={(category as any).driverMode || 'auto'}
                       onChange={async (val) => {
+                        setChangingCategory(true)
                         const receiptSession = editorSession.current
                         recordOperation(category.key, { phase: 'saving' })
                         try {
@@ -3319,10 +3356,6 @@ function EquipmentManager() {
                           )
                           recordOperation(category.key, { phase: 'finished', activation,
                             error: activationError ? diagnosticErrorMessage(activationError) : undefined }, receiptSession)
-                          queryClient.invalidateQueries({ queryKey: ['instruments', 'catalog'] })
-                          queryClient.invalidateQueries({ queryKey: ['instruments', 'hal', 'status'] })
-                          void refreshRuntimeSnapshot()
-                          queryClient.invalidateQueries({ queryKey: ['cockpit', 'readiness'] })
                           if (receiptSession !== editorSession.current) return
                           const modeLabels: Record<string, string> = { auto: 'Auto', mock: 'Mock', real: 'Real' }
                           if (activationError) {
@@ -3342,7 +3375,11 @@ function EquipmentManager() {
                         } catch (err: any) {
                           if (receiptSession !== editorSession.current) return
                           recordOperation(category.key, { phase: 'save_failed', error: diagnosticErrorMessage(err) })
-                          showFeedback(category.key, 'error', `切换失败: ${err.message}`)
+                          showFeedback(category.key, 'error', `未取得保存成功回执，请核对重新读取的驱动方式：${err.message}`)
+                        } finally {
+                          void refreshRuntimeSnapshot()
+                          await refreshDriverStatus(true)
+                          setChangingCategory(false)
                         }
                       }}
                       data={[
@@ -3355,9 +3392,9 @@ function EquipmentManager() {
                           : (category as any).driverMode === 'mock' ? 'orange'
                           : 'blue'
                       }
-                      disabled={category.isActive === false}
+                      disabled={!canChooseMode || category.isActive === false}
                     />
-                  </Tooltip>
+                  </Tooltip>}
                   <Switch
                     checked={category.isActive !== false}
                     color="teal"
